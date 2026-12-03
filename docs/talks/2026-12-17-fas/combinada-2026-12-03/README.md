@@ -1,4 +1,10 @@
-# protoST por dentro — FAST, 3/12/2026
+# protoST por dentro — FAST, 3/12/2026 (versión combinada, archivada)
+
+> **Archivada.** Esta es la versión combinada (una sesión de protoST y otra de
+> protoBaseST) preparada para el 3/12/2026. El taller se postergó al 17/12 y se
+> rehízo con el 90 % del tiempo en protoST: el material vigente está en el
+> directorio de arriba, `../`. Este directorio queda como estaba, con sus
+> rutas originales (`docs/talks/2026-12-03-fas-workshop/`) en las slides.
 
 Primera sesión del taller de la Fundación Argentina de Smalltalk (de 2 a 3
 horas en total): el modelo de inmutabilidad de protoCore, su recolector, la
@@ -13,7 +19,7 @@ propio deck y su menú de proyectos voluntarios:
 
 Este material reemplaza al del taller previsto para el 12/11 (que estaba en
 `docs/talks/2026-11-12-fas-workshop/`), puesto al día para protoST 0.17.0. La
-charla anterior, del 15/10, está en `../2026-10-15-fas/`.
+charla anterior, del 15/10, está en `../../2026-10-15-fas/`.
 
 | Archivo | Qué es |
 | --- | --- |

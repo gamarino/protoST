@@ -1,0 +1,9 @@
+old understands #double: true
+new understands #describe: true
+old understands #describe: false
+old isKindOf: Dot: false
+new understands #triple: true
+old understands #triple: false
+the old cell understands #b: true
+and its b is: nil
+same class: true
