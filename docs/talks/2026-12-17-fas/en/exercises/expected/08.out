@@ -1,0 +1,6 @@
+1. a Pair (actor) / isNil: false / balance: Future
+2. deadlock:
+3. 43
+4. a Future
+5. Error: too much
+6. balance after the error: 30

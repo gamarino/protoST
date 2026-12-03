@@ -3,6 +3,37 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
+## Unreleased
+
+### Documentation
+
+- **FAST talk of 2026-12-17, Spanish and English** (`docs/talks/2026-12-17-fas/`).
+  The workshop planned for 2026-12-03 moved to 2026-12-17 and was rebuilt as
+  one two-hour session. Ninety percent of it is protoST; protoBaseST gets a
+  six-minute preview for a talk of its own.
+  - **New parts I and II.** They draw protoCore's structures from the 3.6.2
+    source: the cell and the tagged word, identity and value through the
+    256-shard table, shared shapes and the transition table, the 4·6^d value
+    tree, the write path, the RRB list, ropes and inline strings, hashed maps,
+    and the perennial structures. Each Smalltalk class is mapped to the
+    structure beneath it.
+  - **Exercise 11** (`11-estructuras.st`) measures what part II draws.
+  - **Files.** The deck in both languages (`deck.html`, `en/deck.html`), the
+    PDFs, the workbook, the timed script, the hard questions, and the eleven
+    exercises in both languages (`ejercicios/`, `en/exercises/`). Both runners
+    pass on 0.17.2.
+  - **Archive.** The combined protoST + protoBaseST material prepared for
+    2026-12-03 moved unchanged to `docs/talks/2026-12-17-fas/combinada-2026-12-03/`.
+- **Three findings from preparing the talk, shown in the deck and not yet
+  fixed:**
+  - `OrderedCollection>>add:beforeIndex:` and `removeAt:` shift the tail in
+    Smalltalk. That is O(n), about 75 ms per insertion at 100,000 elements,
+    while protoCore's `insertAt` is O(log n).
+  - `Dictionary>>at:put:` publishes `__data__` and `__size__` with two
+    separate `setAttribute` calls, although `setHashedData`'s comment says they
+    are published together.
+  - `docs/VM.md` gives SmallInteger as 56 bits; it is 54 bits signed (±2^53).
+
 ## 0.17.2 — 2026-11-25
 
 Patch release. **Requires protoCore 3.6.1**, as 0.17.1 did (the floor is

@@ -1,0 +1,5 @@
+original untouched: true
+copy modified: true
+the alias sees the change: 42
+String: ModificationForbidden
+abc

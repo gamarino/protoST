@@ -1,0 +1,15 @@
+'before'
+'handler'
+'resumed'
+'after'
+'end'
+'retry 1'
+'retry 2'
+3
+'handler ZeroDivide'
+'curtailed'
+'ensure'
+-1
+42
+'outer returned 5'
+'inner continued'

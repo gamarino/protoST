@@ -1,0 +1,6 @@
+primero y último después de addFirst: 100000 1
+tamaño después de insertar: 100001
+largo: 10000
+'abcdef' == 'abcdef': true
+'abcdefg' == 'abcdefg': false
+#foo == 'foo': true
