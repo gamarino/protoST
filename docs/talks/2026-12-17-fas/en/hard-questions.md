@@ -40,7 +40,9 @@ Because it is written in Smalltalk (`lib/kernel/collection.st`) and shifts the
 tail with `removeLast` and `addLast:`. protoCore has `insertAt` in O(log n)
 (23 cells, 584 ns at 100,000 elements, `docs/LIST_RRB_DESIGN.md`). It is a
 performance bug known since December 3 and is on the list of first
-contributions. Exercise 11 measures it: 75 ms per insertion.
+contributions (issue #39). Exercise 11 measures it: 75 ms per insertion.
+Worse than the time: every step publishes a version, so another thread can
+see the collection half rebuilt during the insertion.
 
 **Is a `Dictionary` safe across threads?**
 Not as a unit. Each `at:put:` publishes a whole new version of the map, so

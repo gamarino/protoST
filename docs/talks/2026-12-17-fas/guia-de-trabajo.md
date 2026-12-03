@@ -149,7 +149,7 @@ La parte II del deck dibuja cada estructura de protoCore desde su código (proto
 
 **Discusión.** Medido el 3/12 con 0.17.2: 100 000 `add:` en 44 ms y 100 000 `addFirst:` en 111 ms. El append llena la cola abierta del árbol RRB (2 celdas por operación en protoCore); el prepend reconstruye el borde izquierdo (unas 20 celdas). 100 000 `at:` tardan 23 ms y 100 000 `at:put:` 56 ms: cada `at:put:` copia dos caminos, el de la lista y el del objeto que la guarda.
 
-La inserción en el medio tarda **75 ms**, y es la sorpresa del ejercicio. protoCore inserta en O(log n), en 23 celdas y 584 ns. Pero `OrderedCollection>>add:beforeIndex:` está escrito en Smalltalk (`lib/kernel/collection.st`) y desplaza la cola entera con `removeLast` y `addLast:`, así que cuesta O(n). Es un primer aporte posible (ver "Dónde meterse").
+La inserción en el medio tarda **75 ms**, y es la sorpresa del ejercicio. protoCore inserta en O(log n), en 23 celdas y 584 ns. Pero `OrderedCollection>>add:beforeIndex:` está escrito en Smalltalk (`lib/kernel/collection.st`) y desplaza la cola entera con `removeLast` y `addLast:`, así que cuesta O(n). Y hay algo peor que el tiempo: cada `removeLast` y cada `addLast:` publica una versión, así que durante la inserción otro hilo puede ver la colección truncada o a medio armar. Ese segundo problema apareció recién al escribir el issue del primero ([#39](https://github.com/gamarino/protoST/issues/39)). Seguro quedan más: el mejor primer aporte es encontrar el próximo (ver "Dónde meterse").
 
 Las 10 000 concatenaciones tardan unos 7 ms, porque cada `,` arma un nodo de cuerda nuevo sobre los dos operandos, sin copiar. En un Smalltalk clásico cada `,` copia el string entero, y el bucle copia unos 50 millones de bytes. Las tres comparaciones dan `true`, `false` y `true`: hasta 6 bytes el string *es* la palabra, y por eso un símbolo corto es el mismo objeto que el `String` igual (D35).
 
@@ -329,9 +329,9 @@ Ninguna de estas tiene respuesta cerrada; elijan la que les interese. Un issue o
 
 | Línea abierta | Dónde mirar | La pregunta de fondo |
 | --- | --- | --- |
-| Insertar y borrar en `OrderedCollection` en O(log n) | `lib/kernel/collection.st` (`add:beforeIndex:`, `removeAt:`), `ProtoList::insertAt` y `removeAt` de protoCore | Un primer aporte: usar la operación nativa; el ejercicio 11 lo mide |
-| Publicar `Dictionary at:put:` en una sola versión | `src/primitives/collection_prims.cpp` (`setHashedData`), `setAttributes` de protoCore | Que otro hilo no vea el mapa nuevo con el tamaño viejo; hace falta un test con dos actores |
-| Poner la documentación al día con el código | `docs/VM.md` (SmallInteger tiene 54 bits con signo, no 56), comentarios en `Bootstrap.cpp` | Nueve desacuerdos encontrados preparando esta charla; en todos tiene razón el código |
+| Insertar y borrar en `OrderedCollection` en O(log n) | `lib/kernel/collection.st` (`add:beforeIndex:`, `removeAt:`), `ProtoList::insertAt` y `removeAt` de protoCore | Usar la operación nativa, en O(log n) y en una sola versión ([#39](https://github.com/gamarino/protoST/issues/39)); el ejercicio 11 lo mide |
+| Publicar `Dictionary at:put:` en una sola versión | `src/primitives/collection_prims.cpp` (`setHashedData`), `setAttributes` de protoCore | Que otro hilo no vea el mapa nuevo con el tamaño viejo; hace falta un test con dos actores ([#40](https://github.com/gamarino/protoST/issues/40)) |
+| Poner la documentación al día con el código | `docs/VM.md` (SmallInteger tiene 54 bits con signo, no 56), comentarios en `Bootstrap.cpp` | Nueve desacuerdos encontrados preparando esta charla; en todos tiene razón el código ([#41](https://github.com/gamarino/protoST/issues/41)). Seguro hay más |
 | Clases valor (0.18.0) y el resto de la spec de estado explícito | [PR #25](https://github.com/gamarino/protoST/pull/25), §15 y §18 | ¿Son los nombres, las reglas y el orden correctos para un programador Smalltalk, ahora que la parte I se puede probar? |
 | Equidad entre actores | `docs/STATUS.md` D59 (cola de listos LIFO) | ¿Una cola FIFO compra equidad sin perder lo que da el turno por buzón entero? Hay que medirlo |
 | Contextos y depuración: un mínimo de `thisContext` | `ExecutionEngine.h` (`snapshotFrames`, que ya materializa frames para el yield de los actores) | ¿Qué necesita de verdad un depurador Smalltalk? |

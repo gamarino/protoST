@@ -41,7 +41,9 @@ Porque está escrito en Smalltalk (`lib/kernel/collection.st`) y desplaza la
 cola con `removeLast` y `addLast:`. protoCore tiene `insertAt` en O(log n)
 (23 celdas, 584 ns a 100 000 elementos, `docs/LIST_RRB_DESIGN.md`). Es un
 bug de rendimiento conocido desde el 3/12 y está en la lista de primeros
-aportes. El ejercicio 11 lo mide: 75 ms por inserción.
+aportes (issue #39). El ejercicio 11 lo mide: 75 ms por inserción. Peor
+que el tiempo: cada paso publica una versión, así que otro hilo puede ver la
+colección a medio armar durante la inserción.
 
 **¿Un `Dictionary` es seguro entre hilos?**
 No como unidad. Cada `at:put:` publica una versión entera del mapa, así que
