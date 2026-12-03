@@ -349,9 +349,11 @@ void setHashedData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoOb
         ctx, reinterpret_cast<const proto::ProtoObject*>(updated));
     const proto::ProtoObject* sizeVal = ctx->fromLong(size);
     TransientPin pinSize(ctx, sizeVal);
-    const_cast<proto::ProtoObject*>(coll)->setAttribute(
-        ctx, dataKey(rt), updated->asObject(ctx));
-    const_cast<proto::ProtoObject*>(coll)->setAttribute(ctx, sizeKey(rt), sizeVal);
+    // One setAttributes: one snapshot, one compare-and-swap, so no reader
+    // sees the new map with the old count (#40).
+    const proto::ProtoString* names[2] = {dataKey(rt), sizeKey(rt)};
+    const proto::ProtoObject* values[2] = {updated->asObject(ctx), sizeVal};
+    coll->setAttributes(ctx, 2, names, values);
 }
 
 // True when `obj` descends from `target`, stopping at protoST's Object root
