@@ -68,8 +68,9 @@ Notable deliberate departures from Smalltalk-80:
   `ChangeSet`, no `become:`, no world snapshot.
 - **A thin metaclass.** Class-side methods, class variables and
   class-instance variables exist, and `3 class class` answers
-  `SmallInteger class`, but there is no `Metaclass` / `ClassDescription`
-  hierarchy to program against.
+  `SmallInteger class`. `Behavior`, `Class` and `Metaclass` exist as named
+  classes and carry the class protocol (§4.7, D52); there is no
+  `ClassDescription`, and no method objects.
 - **Prototype-based kernel.** A class is a prototype object; an instance is a
   child of that prototype. Inheritance is prototype-chain delegation.
 - **Actors and futures are built in**, not a library.
@@ -1784,7 +1785,7 @@ limit on the number of keyword parts.
 ### 6.1 Block syntax
 
 A block `[ :args | temps body ]` is a literal closure object — an instance of
-`Block`. Evaluating a block *literal* produces the closure; it does not run the
+`BlockClosure`. Evaluating a block *literal* produces the closure; it does not run the
 body. The body runs only when the block is *evaluated* with `value`/`value:`/…
 
 A closure is an immutable value (since 0.10.0): it has no instance variables,
@@ -4178,9 +4179,9 @@ commits. Summary as of 0.4.0, updated for changes merged since:
   (D38); one runtime per process (D2); `addBehavior:` reaches future
   instances only (D21).
 - **Not implemented:** `thisContext` is reserved: using it is a compile error (D17); the
-  metaclass hierarchy is thin (`x class class` works; there is no
-  `Metaclass`/`ClassDescription` protocol beyond the reflective messages of
-  §14 of the tutorial).
+  metaclass protocol is partial (`Behavior`, `Class` and `Metaclass` exist,
+  §4.7, D52; there is no `ClassDescription` and no method objects, so
+  `lookupSelector:` answers a class, not a CompiledMethod).
 - **Explicit state (0.17.0):** instance-variable modifiers, with constants
   checked at the end of construction and a write-once assignment silent for
   an equal value (D60); waits refused inside `update:with:` (D61); the checked

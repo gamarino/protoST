@@ -53,7 +53,7 @@ std::string articleAndClassName(STRuntime& rt, proto::ProtoContext* ctx,
 //   * a SmallInteger    -> its decimal digits via `asLong`
 //   * a LargeInteger    -> its exact decimal digits, extracted with repeated
 //                         protoCore `divmod` by 10 (so a value far past the
-//                         56-bit inline range still prints exactly)
+//                         54-bit inline range still prints exactly)
 //
 // `isNumber` answers whether `v` is any number; `formatNumber` renders one
 // (the caller must have established it is a number, e.g. via `isNumber`).
