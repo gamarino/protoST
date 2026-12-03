@@ -2,7 +2,7 @@
 
 Each answer says what is verified and where. If the answer is "we do not
 know" or "it does not work yet", it says so. References to protoCore are to
-version 3.6.2; those to protoST, to 0.17.2.
+version 3.6.2; those to protoST, to 0.17.3.
 
 ## The structures
 
@@ -39,8 +39,9 @@ program.
 In 0.17.2, because it is written in Smalltalk (`lib/kernel/collection.st`) and shifts the
 tail with `removeLast` and `addLast:`. protoCore has `insertAt` in O(log n)
 (23 cells, 584 ns at 100,000 elements, `docs/LIST_RRB_DESIGN.md`). We
-found it on December 3 while preparing this talk, and it is fixed on `main`
-(issue #39): it is now a primitive over `insertAt`. Exercise 11 measures it: 75 ms per insertion.
+found it on December 3 while preparing this talk, and it is fixed in 0.17.3
+(issue #39): it is now a primitive over `insertAt`. Exercise 11 measures it:
+75 ms per insertion with 0.17.2; 10,000 insertions in 8 ms with 0.17.3.
 Worse than the time: every step publishes a version, so another thread could
 see the collection half rebuilt during the insertion.
 
@@ -50,7 +51,7 @@ nobody sees a broken map. But two concurrent `at:put:` can lose one (it is the
 `n := n + 1` of part I). In 0.17.2, in addition, the map and the size counter
 were published with two separate writes (`setHashedData` in
 `collection_prims.cpp`): another thread could see the new map with the old
-size. It is fixed on `main` (issue #40) with one `setAttributes`. To share a dictionary: let an
+size. It is fixed in 0.17.3 (issue #40) with one `setAttributes`. To share a dictionary: let an
 actor own it, or an `Atom`, or an `atomic` variable.
 
 **Why is `#foo == 'foo'` true? In Pharo it is false.**

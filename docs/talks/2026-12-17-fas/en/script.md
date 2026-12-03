@@ -18,7 +18,7 @@ Rules for the whole script:
 - What is published and what is a proposal are named differently: the state
   modifiers shipped in 0.17.0; value classes are a proposal for 0.18.0.
 
-Before starting: `protost --version` must say `protoST 0.17.2`; terminal with
+Before starting: `protost --version` must say `protoST 0.17.3`; terminal with
 a large font in `docs/talks/2026-12-17-fas/en/exercises`; `./verify.sh` run
 once that morning.
 
@@ -73,9 +73,9 @@ each message?
   persistent value (the holder pattern). String and Symbol do not: they are
   the value itself.
 - **RRB (16) and what was measured (17).** Width 6, open tail, up to 5
-  elements inline. Reading does not allocate; `at:put:` copies a path. Leave
-  the orange row of the table (75 ms for one insertion) unexplained: it comes
-  back on slide 22.
+  elements inline. Reading does not allocate; `at:put:` copies a path. The orange
+  row of the table is the before: with 0.17.2 one insertion took 75 ms; with
+  0.17.3, 10,000 take 8 ms. Tell it briefly: it comes back on slide 22.
 - **Two paths (18).** `at:put:` copies the list's path and the object's path.
   That is why `copy` is O(1) and why two concurrent `at:put:` can lose one.
 - **Ropes (19).** Up to 6 bytes, the string is the word: `#foo == 'foo'`.
@@ -86,7 +86,7 @@ each message?
   forever, on purpose. `ByteArray`: the only structure that writes in place.
 - **What we found (22).** Three findings from preparing the talk: O(n)
   insertion in the kernel, a `Dictionary` that publishes twice and
-  documentation that lags behind. They are already fixed on `main` (#39 to
+  documentation that lags behind. They are already fixed in 0.17.3 (#39 to
   #41); the message is that there are surely more, and finding the next one
   is the best first contribution.
 
@@ -103,8 +103,8 @@ each message?
 ## 0:55 — Lab 1 (15 min · slide 29)
 
 Exercises 1, 11 and 2, in that order. Before 11, ask for a prediction of how
-long **one** insertion in the middle takes: almost everyone will say
-microseconds.
+long **one** insertion in the middle takes. With 0.17.3, under a
+microsecond; if someone brought 0.17.2, have them run it: 75 ms.
 
 ## 1:10 — Part IV: the VM and the actors (20 min · slides 30 to 42)
 

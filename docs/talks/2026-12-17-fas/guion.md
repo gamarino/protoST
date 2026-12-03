@@ -19,7 +19,7 @@ Reglas para todo el guion:
   modificadores de estado salieron en 0.17.0; las clases valor son una
   propuesta para 0.18.0.
 
-Antes de empezar: `protost --version` debe decir `protoST 0.17.2`; terminal
+Antes de empezar: `protost --version` debe decir `protoST 0.17.3`; terminal
 con fuente grande en `docs/talks/2026-12-17-fas/ejercicios`; `./verificar.sh`
 corrido una vez esa mañana.
 
@@ -75,8 +75,9 @@ mensaje?
 - **El mapa (15).** Cada colección es un objeto mutable que guarda un valor
   persistente (el patrón holder). String y Symbol no: son el valor mismo.
 - **RRB (16) y lo medido (17).** Ancho 6, cola abierta, hasta 5 elementos
-  inline. Leer no asigna; `at:put:` copia un camino. Dejar la línea naranja
-  de la tabla (75 ms por una inserción) sin explicar: vuelve en la slide 22.
+  inline. Leer no asigna; `at:put:` copia un camino. La línea naranja
+  de la tabla es el antes: con 0.17.2 una inserción tardaba 75 ms; con 0.17.3,
+  10 000 tardan 8 ms. Contarlo rápido: vuelve en la slide 22.
 - **Dos caminos (18).** `at:put:` copia el camino de la lista y el del
   objeto. Por eso `copy` es O(1) y por eso dos `at:put:` concurrentes pueden
   perder uno.
@@ -89,7 +90,7 @@ mensaje?
   lugar.
 - **Lo que encontramos (22).** Tres hallazgos de preparar la charla:
   inserción O(n) en el kernel, `Dictionary` que publica dos veces y
-  documentación atrasada. Ya están arreglados en `main` (#39 a #41); el
+  documentación atrasada. Ya están arreglados en 0.17.3 (#39 a #41); el
   mensaje es que seguro hay más y que encontrar el próximo es el mejor
   primer aporte.
 
@@ -106,7 +107,8 @@ mensaje?
 ## 0:55 — Laboratorio 1 (15 min · slide 29)
 
 Ejercicios 1, 11 y 2, en ese orden. Antes del 11, pedir la predicción de
-cuánto tarda **una** inserción al medio: casi todos dirán microsegundos.
+cuánto tarda **una** inserción al medio. Con 0.17.3, menos de un
+microsegundo; si alguien trajo 0.17.2, que lo corra: 75 ms.
 
 ## 1:10 — Parte IV: la VM y los actores (20 min · slides 30 a 42)
 

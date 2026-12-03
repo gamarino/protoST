@@ -4,7 +4,7 @@
  ProtoList (an RRB tree); a String is a rope; strings of up to six bytes
  live inside the word itself. Before running it, write down:
    a) which is more expensive: 100 000 add: or 100 000 addFirst:?
-   b) how long does it take to insert ONE element in the middle of 100 000?
+   b) how long does it take to insert ONE element in the middle of 100 000? And 10 000?
    c) how long does it take to build a 10 000-character String with , in a loop?
    d) what do the three comparisons with == print?
  Lines that start with ~ are measurements: they vary from machine to machine."
@@ -26,10 +26,13 @@ t := Time millisecondsToRun: [ 1 to: n do: [:i | a at: i] ].
 t := Time millisecondsToRun: [ 1 to: n do: [:i | a at: i put: 0] ].
 ('~ 100 000 at:put: ', t printString, ' ms') displayNl.
 
-"b) Insert in the middle. protoCore inserts in O(log n); the protoST kernel
- (lib/kernel/collection.st) shifts the tail element by element."
+"b) Insert in the middle. protoCore inserts in O(log n), and since 0.17.3
+ add:beforeIndex: is that operation. Up to 0.17.2 the kernel shifted the
+ tail element by element: 75 ms per insertion (issue #39)."
 t := Time millisecondsToRun: [ oc add: 0 beforeIndex: 50000 ].
 ('~ one insertion in the middle: ', t printString, ' ms') displayNl.
+t := Time millisecondsToRun: [ 1 to: 10000 do: [:i | oc add: i beforeIndex: 50000] ].
+('~ 10 000 insertions in the middle: ', t printString, ' ms') displayNl.
 ('size after inserting: ', oc size printString) displayNl.
 
 "c) Concatenate in a loop: each , builds a rope node, it does not copy."

@@ -2,7 +2,7 @@
 
 Cada respuesta dice qué está verificado y dónde. Si la respuesta es "no
 sabemos" o "no funciona todavía", se dice así. Las referencias a protoCore
-son de la versión 3.6.2; las de protoST, de 0.17.2.
+son de la versión 3.6.2; las de protoST, de 0.17.3.
 
 ## Las estructuras
 
@@ -40,8 +40,9 @@ asignados por escritura en un programa real.
 En 0.17.2, porque está escrito en Smalltalk (`lib/kernel/collection.st`) y desplaza la
 cola con `removeLast` y `addLast:`. protoCore tiene `insertAt` en O(log n)
 (23 celdas, 584 ns a 100 000 elementos, `docs/LIST_RRB_DESIGN.md`). Lo
-encontramos el 3/12 preparando esta charla y ya está arreglado en `main`
-(issue #39): ahora es una primitiva sobre `insertAt`. El ejercicio 11 lo mide: 75 ms por inserción. Peor
+encontramos el 3/12 preparando esta charla y está arreglado en 0.17.3
+(issue #39): ahora es una primitiva sobre `insertAt`. El ejercicio 11 lo mide:
+75 ms por inserción con 0.17.2; 10 000 inserciones en 8 ms con 0.17.3. Peor
 que el tiempo: cada paso publica una versión, así que otro hilo podía ver la
 colección a medio armar durante la inserción.
 
@@ -51,7 +52,7 @@ nadie ve un mapa roto. Pero dos `at:put:` concurrentes pueden perder uno (es
 el `n := n + 1` de la parte I). En 0.17.2, además, el mapa y el contador de
 tamaño se publicaban con dos escrituras separadas (`setHashedData` en
 `collection_prims.cpp`): otro hilo podía ver el mapa nuevo con el tamaño
-viejo. Está arreglado en `main` (issue #40) con un solo `setAttributes`. Para compartir un diccionario:
+viejo. Está arreglado en 0.17.3 (issue #40) con un solo `setAttributes`. Para compartir un diccionario:
 que lo tenga un actor, o un `Atom`, o una variable `atomic`.
 
 **¿Por qué `#foo == 'foo'` es true? En Pharo es false.**
