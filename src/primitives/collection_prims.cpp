@@ -349,9 +349,11 @@ void setHashedData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoOb
         ctx, reinterpret_cast<const proto::ProtoObject*>(updated));
     const proto::ProtoObject* sizeVal = ctx->fromLong(size);
     TransientPin pinSize(ctx, sizeVal);
-    const_cast<proto::ProtoObject*>(coll)->setAttribute(
-        ctx, dataKey(rt), updated->asObject(ctx));
-    const_cast<proto::ProtoObject*>(coll)->setAttribute(ctx, sizeKey(rt), sizeVal);
+    // One setAttributes: one snapshot, one compare-and-swap, so no reader
+    // sees the new map with the old count (#40).
+    const proto::ProtoString* names[2] = {dataKey(rt), sizeKey(rt)};
+    const proto::ProtoObject* values[2] = {updated->asObject(ctx), sizeVal};
+    coll->setAttributes(ctx, 2, names, values);
 }
 
 // True when `obj` descends from `target`, stopping at protoST's Object root
@@ -1105,6 +1107,50 @@ const proto::ProtoObject* prim_OC_addFirst(STRuntime& rt, proto::ProtoContext* c
     const proto::ProtoObject* e = a[0] ? a[0] : PROTO_NONE;
     setData(rt, ctx, r, listData(rt, ctx, r)->appendFirst(ctx, e));
     return e;
+}
+
+// anOrderedCollection add: anObject beforeIndex: index → insert so that the
+// element ends at `index` (1..size+1). Returns the element. One protoCore
+// insertAt: O(log n), and one published version, so no other thread sees a
+// half-shifted collection. A non-Integer index signals Error; one outside
+// 1..size+1 signals SubscriptOutOfBounds (the rule of IndexArg.h).
+const proto::ProtoObject* prim_OC_addBeforeIndex(STRuntime& rt, proto::ProtoContext* ctx,
+                                                 const proto::ProtoObject* r,
+                                                 const proto::ProtoObject* const* a, int argc) {
+    if (argc != 2) throw NativeError("add:beforeIndex: expects 2 args (element, index)");
+    const proto::ProtoList* data = listData(rt, ctx, r);
+    const IndexArg index = indexArg(ctx, a[1], "OrderedCollection>>add:beforeIndex:");
+    long long idx1 = index.value;
+    long long n    = static_cast<long long>(data->getSize(ctx));
+    if (idx1 < 1 || idx1 > n + 1) {
+        throw ClassedErrorSignal("SubscriptOutOfBounds",
+            "OrderedCollection>>add:beforeIndex: index " + index.text(ctx) +
+            " out of range 1.." + std::to_string(n + 1));
+    }
+    const proto::ProtoObject* e = a[0] ? a[0] : PROTO_NONE;
+    setData(rt, ctx, r, data->insertAt(ctx, listIndex(idx1 - 1), e));
+    return e;
+}
+
+// anOrderedCollection removeAt: index → remove and return the element at the
+// 1-based index. One protoCore removeAt: O(log n), one published version.
+// Index errors as in add:beforeIndex:, with the range 1..size.
+const proto::ProtoObject* prim_OC_removeAt(STRuntime& rt, proto::ProtoContext* ctx,
+                                           const proto::ProtoObject* r,
+                                           const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("removeAt: expects 1 arg (index)");
+    const proto::ProtoList* data = listData(rt, ctx, r);
+    const IndexArg index = indexArg(ctx, a[0], "OrderedCollection>>removeAt:");
+    long long idx1 = index.value;
+    long long n    = static_cast<long long>(data->getSize(ctx));
+    if (idx1 < 1 || idx1 > n) {
+        throw ClassedErrorSignal("SubscriptOutOfBounds",
+            "OrderedCollection>>removeAt: index " + index.text(ctx) +
+            " out of range 1.." + std::to_string(n));
+    }
+    const proto::ProtoObject* e = data->getAt(ctx, listIndex(idx1 - 1));
+    setData(rt, ctx, r, data->removeAt(ctx, listIndex(idx1 - 1)));
+    return e ? e : PROTO_NONE;
 }
 
 // anOrderedCollection addAll: aCollection → append every element of the
@@ -2606,6 +2652,10 @@ void installCollectionPrimitives(STRuntime& rt) {
                   primitiveMethod<prim_OC_removeFirst>);
     bindPrimitive(rt, b.orderedCollectionProto, "removeLast",
                   primitiveMethod<prim_OC_removeLast>);
+    bindPrimitive(rt, b.orderedCollectionProto, "add:beforeIndex:",
+                  primitiveMethod<prim_OC_addBeforeIndex>);
+    bindPrimitive(rt, b.orderedCollectionProto, "removeAt:",
+                  primitiveMethod<prim_OC_removeAt>);
     bindPrimitive(rt, b.orderedCollectionProto, "remove:",
                   primitiveMethod<prim_OC_remove>);
     bindPrimitive(rt, b.orderedCollectionProto, "remove:ifAbsent:",

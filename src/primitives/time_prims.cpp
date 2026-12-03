@@ -37,7 +37,7 @@ namespace protoST {
 //     CLOCK_REALTIME), GetSystemTimePreciseAsFileTime on Windows): the basis
 //     of `Time utcMicroseconds` and `DateTime nowUTC`. Not monotonic.
 //
-// All four values comfortably fit a 56-bit SmallInteger: epoch milliseconds
+// All four values comfortably fit a 54-bit SmallInteger: epoch milliseconds
 // in 2026 are ~1.8e12, epoch microseconds ~1.8e15 (2^55 is ~3.6e16, reached
 // about the year 3112), and steady-clock microseconds on a host up a year are
 // ~3e13, all far inside 2^55, so no LargeInteger promotion is needed.

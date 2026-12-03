@@ -77,7 +77,7 @@ std::string formatFloat(double d) {
 // Render an arbitrary-precision integer exactly. protoCore does not expose a
 // number -> string conversion, so the exact decimal digits are extracted with
 // repeated protoCore `divmod` by 10 — every step stays in protoCore's
-// arbitrary-precision integer domain, so a `LargeInteger` far past the 56-bit
+// arbitrary-precision integer domain, so a `LargeInteger` far past the 54-bit
 // inline range prints exactly (no `asLong` overflow).
 std::string formatBigInteger(proto::ProtoContext* ctx,
                              const proto::ProtoObject* v) {

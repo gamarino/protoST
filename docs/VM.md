@@ -660,7 +660,7 @@ class is a C++ `std::runtime_error`, impossible in compiler output.
 
 | Op | # | Operand | Stack | Semantics | Emitted by |
 |---|---|---|---|---|---|
-| `PUSH_CONST` | 1 | constant index (wide) | `-> v` | Pushes the constant, materialised on the executing thread's context (`STRuntime::materialize`): an integer as a SmallInteger (or `LargeInteger` past 56 bits); a float, a string and a large integer allocate a new object on every execution; a symbol is the interned symbol; a char a `Character`; the unset marker the bootstrap singleton. | number, string, symbol and character literals; the elements of `#(...)`; the selector of a method install; the call-form prologue's unset marker |
+| `PUSH_CONST` | 1 | constant index (wide) | `-> v` | Pushes the constant, materialised on the executing thread's context (`STRuntime::materialize`): an integer as a SmallInteger (or `LargeInteger` outside the 54-bit signed range, -2^53 … 2^53 - 1); a float, a string and a large integer allocate a new object on every execution; a symbol is the interned symbol; a char a `Character`; the unset marker the bootstrap singleton. | number, string, symbol and character literals; the elements of `#(...)`; the selector of a method install; the call-form prologue's unset marker |
 | `PUSH_NIL` | 8 | — | `-> nil` | | `nil`; the value of an empty body, of an inlined `ifTrue:` not taken and of an inlined loop; top-level temporaries |
 | `PUSH_TRUE` | 9 | — | `-> true` | | `true`; the value of an inlined `or:` whose receiver is true |
 | `PUSH_FALSE` | 10 | — | `-> false` | | `false`; the value of an inlined `and:` whose receiver is false |

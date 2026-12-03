@@ -171,8 +171,8 @@ void bindPrimitive(STRuntime& rt, const proto::ProtoObject* proto, const char* s
                    proto::ProtoMethod method) {
     auto* ctx = rt.rootCtx();
     // F6 v3 E5: intern the selector as a STRONG SYMBOL via createSymbol. A
-    // strong symbol is eternal — recorded in the per-space SymbolTable and
-    // never reclaimed by the GC — so the method binding installed under it
+    // strong symbol is eternal — recorded in protoCore's process-wide symbol
+    // table and never reclaimed by the GC — so the method binding installed under it
     // can never lose its key. Previously this used fromUTF8String()->asString
     // which, for selectors longer than 6 bytes (INLINE_STRING_MAX_BYTES),
     // produced an ordinary heap ProtoString reachable from no GC root: a GC
@@ -1812,14 +1812,15 @@ STRuntime::materialize(proto::ProtoContext* ctx, const BytecodeModule& m,
             return makeString(ctx, m.constString(i));
         case K::Symbol: {
             // F6 v3 E5: a Smalltalk symbol literal (`#foo`) is interned as a
-            // STRONG SYMBOL via createSymbol — eternal, recorded in the
-            // per-space SymbolTable, never GC-reclaimed. This matters because
+            // STRONG SYMBOL via createSymbol — eternal, recorded in
+            // protoCore's process-wide symbol table, never GC-reclaimed. This matters because
             // these materialised symbols are used as attribute KEYS (notably
             // the selector argument of `__installMethod:as:`); an ordinary
             // heap ProtoString key would be reachable from no GC root once it
             // left the operand stack and could be reclaimed mid-program.
             // The module caches the interned symbol (constSym), so a literal
-            // in a loop does not take the SymbolTable shard lock each time.
+            // in a loop does not repeat the symbol-table lookup (a lock-free,
+            // process-wide table) each time.
             return reinterpret_cast<const proto::ProtoObject*>(m.constSym(ctx, i));
         }
         case K::Char:

@@ -36,21 +36,21 @@ We have no published measurement of bytes allocated per write in a real
 program.
 
 **Why is `OrderedCollection add:beforeIndex:` O(n) if the list is a tree?**
-Because it is written in Smalltalk (`lib/kernel/collection.st`) and shifts the
+In 0.17.2, because it is written in Smalltalk (`lib/kernel/collection.st`) and shifts the
 tail with `removeLast` and `addLast:`. protoCore has `insertAt` in O(log n)
-(23 cells, 584 ns at 100,000 elements, `docs/LIST_RRB_DESIGN.md`). It is a
-performance bug known since December 3 and is on the list of first
-contributions (issue #39). Exercise 11 measures it: 75 ms per insertion.
-Worse than the time: every step publishes a version, so another thread can
+(23 cells, 584 ns at 100,000 elements, `docs/LIST_RRB_DESIGN.md`). We
+found it on December 3 while preparing this talk, and it is fixed on `main`
+(issue #39): it is now a primitive over `insertAt`. Exercise 11 measures it: 75 ms per insertion.
+Worse than the time: every step publishes a version, so another thread could
 see the collection half rebuilt during the insertion.
 
 **Is a `Dictionary` safe across threads?**
 Not as a unit. Each `at:put:` publishes a whole new version of the map, so
 nobody sees a broken map. But two concurrent `at:put:` can lose one (it is the
-`n := n + 1` of part I). In addition, the map and the size counter are
-published with two separate writes (`setHashedData` in
-`collection_prims.cpp`), even though the comment says otherwise: another
-thread can see the new map with the old size. To share a dictionary: let an
+`n := n + 1` of part I). In 0.17.2, in addition, the map and the size counter
+were published with two separate writes (`setHashedData` in
+`collection_prims.cpp`): another thread could see the new map with the old
+size. It is fixed on `main` (issue #40) with one `setAttributes`. To share a dictionary: let an
 actor own it, or an `Atom`, or an `atomic` variable.
 
 **Why is `#foo == 'foo'` true? In Pharo it is false.**

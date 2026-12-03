@@ -89,7 +89,9 @@ mensaje?
   lugar.
 - **Lo que encontramos (22).** Tres hallazgos de preparar la charla:
   inserción O(n) en el kernel, `Dictionary` que publica dos veces y
-  documentación atrasada. Ofrecerlos como primeros aportes.
+  documentación atrasada. Ya están arreglados en `main` (#39 a #41); el
+  mensaje es que seguro hay más y que encontrar el próximo es el mejor
+  primer aporte.
 
 ## 0:45 — Parte III: el recolector (10 min · slides 23 a 28)
 

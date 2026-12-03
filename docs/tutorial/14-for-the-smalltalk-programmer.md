@@ -89,7 +89,7 @@ aMixin` composes a mixin into a class *at runtime*, no recompilation.
 [Chapter 11](11-advanced-object-model.md) covers both. Two things a Smalltalker
 should note. The object model *presents* as classes (`subclass:`, `>>`,
 `super`) but *is* prototype-chain delegation underneath; the metaclass is
-thin (see §14.4). And `uses:` is not Pharo's traits. A Pharo trait is a
+thinner than Pharo's (see §14.4). And `uses:` is not Pharo's traits. A Pharo trait is a
 composition mechanism: a class composes traits with a trait expression; a
 method that two composed traits both define is marked as a conflict (calling
 it signals an error) until the class resolves it; and the expression can
@@ -247,9 +247,13 @@ milliseconds: 1500) printString` is `'0:00:00:01.500'`.
 
 `3 class class` is `SmallInteger class` and class-side methods, class
 variables and class-instance variables (`Foo class instanceVariableNames:
-'default'`) all work. There is no full `Metaclass`/`Behavior`/`ClassDescription`
-hierarchy to program against: the reflective protocol is the one listed in
-§14.6 (`instVarNames`, `selectors`, `canUnderstand:`, `subclasses`, …).
+'default'`) all work. `Behavior`, `Class` and `Metaclass` exist as named
+classes: `Foo class class == Metaclass`, `Class superclass == Behavior`, and
+the class protocol (`instVarNames`, `selectors`, `canUnderstand:`,
+`subclasses`, …, §14.6) is defined on `Behavior`. What is missing is
+`ClassDescription` and method objects (`lookupSelector:` answers the class
+that holds the method, not a CompiledMethod), so the hierarchy is thinner
+than Pharo's.
 
 ### Classes and syntax not present
 
@@ -260,16 +264,16 @@ accepted:
 - **Processes:** `Process`, `Processor`, `Semaphore`, `Mutex`,
   `SharedQueue`, `Delay`, and `[ … ] fork` (`doesNotUnderstand: fork`).
   Concurrency is actors and futures (§14.1).
-- **Collections:** `IdentityDictionary`, `IdentitySet`, `ByteArray` and the
-  byte-array literal `#[1 2 3]` (a parse error).
+- **Collections:** `IdentityDictionary` and `IdentitySet`. `ByteArray` and its
+  literal `#[1 2 3]` exist since 0.9.0 (see "Bytes, binary files and deadlines" above).
 - **Numbers:** `ScaledDecimal` and its literal `1.5s2` (read as `1.5 s2`, a
   `doesNotUnderstand:`).
 - **Abstract classes:** `Magnitude`, `ArrayedCollection`, `Stream`,
   `PositionableStream`, `ReadWriteStream`. `ReadStream` and `WriteStream`
   exist and are subclasses of `Object`; `3 class superclass superclass` is
   `Number`.
-- **The metaclass hierarchy:** `Metaclass`, `Class`, `ClassDescription` and
-  `Behavior` are not classes you can name.
+- **`ClassDescription`:** not defined. `Behavior`, `Class` and `Metaclass`
+  are classes you can name (see "The metaclass is thin" above).
 - **Booleans:** `True` and `False`; `true class` and `false class` are both
   `Boolean`.
 

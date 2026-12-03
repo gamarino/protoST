@@ -263,29 +263,11 @@ Object >> __checkIndex: anIndex between: low and: high for: aSelectorName
   ^ anIndex.
 
 "--- OrderedCollection ----------------------------------------------------------
- Insertion and removal at an index shift the tail through the primitive
- removeLast / addLast:."
-
-OrderedCollection >> add: anObject beforeIndex: anIndex
-  | tail |
-  self __checkIndex: anIndex between: 1 and: self size + 1 for: 'OrderedCollection>>add:beforeIndex:'.
-  tail := OrderedCollection new.
-  [self size >= anIndex] whileTrue: [tail addFirst: self removeLast].
-  self addLast: anObject.
-  tail do: [:each | self addLast: each].
-  ^ anObject.
+ add:beforeIndex: and removeAt: are primitives (src/primitives/collection_prims.cpp):
+ one protoCore insertAt / removeAt each, O(log n) and one published version."
 
 OrderedCollection >> add: anObject afterIndex: anIndex
   ^ self add: anObject beforeIndex: anIndex + 1.
-
-OrderedCollection >> removeAt: anIndex
-  | tail removed |
-  self __checkIndex: anIndex between: 1 and: self size for: 'OrderedCollection>>removeAt:'.
-  tail := OrderedCollection new.
-  [self size > anIndex] whileTrue: [tail addFirst: self removeLast].
-  removed := self removeLast.
-  tail do: [:each | self addLast: each].
-  ^ removed.
 
 OrderedCollection >> removeFirst: n
   "Remove the first n elements and answer them, in order, in an Array."

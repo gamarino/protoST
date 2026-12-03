@@ -253,7 +253,7 @@ const proto::ProtoObject* prim_Odd(STRuntime&, proto::ProtoContext* ctx,
 
 // `factorial` — iterative product `1 * 2 * ... * n` on a non-negative integer.
 // Each step is a protoCore `multiply`, so the running product promotes to a
-// LargeInteger the instant it leaves the 56-bit SmallInteger range; `30
+// LargeInteger the instant it leaves the 54-bit SmallInteger range; `30
 // factorial` is therefore the exact 265252859812191058636308480000000.
 const proto::ProtoObject* prim_Factorial(STRuntime&, proto::ProtoContext* ctx,
                                          const proto::ProtoObject* r,

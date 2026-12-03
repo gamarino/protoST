@@ -23,7 +23,7 @@ namespace protoST {
 // arithmetic already handles
 //   * SmallInteger + LargeInteger + Float operands,
 //   * mixed-mode coercion (`1 + 2.5` -> a Float),
-//   * transparent promotion — an integer result that exceeds the 56-bit
+//   * transparent promotion — an integer result that exceeds the 54-bit
 //     inline `SmallInteger` range becomes a heap `LargeInteger` and stays
 //     exact; a Float result becomes a heap `Double`.
 //

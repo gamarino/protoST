@@ -101,7 +101,7 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     out.setProto                    = const_cast<proto::ProtoObject*>(out.hashedCollectionProto)->newChild(ctx, /*isMutable=*/true);
     out.bagProto                    = const_cast<proto::ProtoObject*>(out.hashedCollectionProto)->newChild(ctx, /*isMutable=*/true);
     // Track 2 slice d (COL-d): `Dictionary` — a key->value map with arbitrary
-    // object keys, backed by a hash->bucket `ProtoSparseList`. `Association` is
+    // object keys, backed by a protoCore `ProtoMap` (see collection_prims.cpp). `Association` is
     // a minimal key->value pair (a direct child of `Object`, NOT a collection)
     // supporting `associationsDo:` and the `aKey -> aValue` literal.
     out.dictionaryProto             = const_cast<proto::ProtoObject*>(out.hashedCollectionProto)->newChild(ctx, /*isMutable=*/true);
@@ -123,9 +123,9 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     // walk up through our Smalltalk prototypes.  This mirrors protoJS's
     // NumberPrototype.cpp pattern (space->smallIntegerPrototype = const_cast<...>).
     //
-    // Booleans (PROTO_TRUE/PROTO_FALSE) and PROTO_NONE remain bound to the
-    // protoCore-built-in prototypes; once we attach our own primitives we will
-    // re-point them.  For F2 the bare prototypes suffice.
+    // Booleans (PROTO_TRUE/PROTO_FALSE) and nil (PROTO_NONE) are re-pointed
+    // below to booleanProto and nilProto, so they too resolve through our
+    // Smalltalk prototypes.
     // Only in a space protoST owns: another runtime's space keeps its owner's
     // slots, and protoST's sends resolve through methodHolder instead.
     if (bindSpaceSlots) {
