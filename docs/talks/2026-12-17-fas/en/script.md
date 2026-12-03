@@ -86,7 +86,9 @@ each message?
   forever, on purpose. `ByteArray`: the only structure that writes in place.
 - **What we found (22).** Three findings from preparing the talk: O(n)
   insertion in the kernel, a `Dictionary` that publishes twice and
-  documentation that lags behind. Offer them as first contributions.
+  documentation that lags behind. They are already fixed on `main` (#39 to
+  #41); the message is that there are surely more, and finding the next one
+  is the best first contribution.
 
 ## 0:45 — Part III: the collector (10 min · slides 23 to 28)
 

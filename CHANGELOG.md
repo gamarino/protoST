@@ -24,15 +24,37 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
     pass on 0.17.2.
   - **Archive.** The combined protoST + protoBaseST material prepared for
     2026-12-03 moved unchanged to `docs/talks/2026-12-17-fas/combinada-2026-12-03/`.
-- **Three findings from preparing the talk, shown in the deck and not yet
-  fixed:**
-  - `OrderedCollection>>add:beforeIndex:` and `removeAt:` shift the tail in
-    Smalltalk. That is O(n), about 75 ms per insertion at 100,000 elements,
-    while protoCore's `insertAt` is O(log n).
-  - `Dictionary>>at:put:` publishes `__data__` and `__size__` with two
-    separate `setAttribute` calls, although `setHashedData`'s comment says they
-    are published together.
-  - `docs/VM.md` gives SmallInteger as 56 bits; it is 54 bits signed (±2^53).
+- **Three findings from preparing the talk**, fixed below (#39, #40, #41).
+  The deck now says they were found and fixed after 0.17.2 and invites
+  attendees to find the next one.
+
+### Fixed
+
+- **`OrderedCollection>>add:beforeIndex:` and `removeAt:` run in O(log n)
+  and publish one version (#39).**
+  - **Before.** Both were kernel methods that shifted the tail through
+    `removeLast` / `addLast:`. One insertion in the middle of 100,000
+    elements took about 75 ms, and each insertion published about
+    2·(size − index) intermediate versions, so another thread could see the
+    collection shrink while an insertion was running.
+  - **Now.** Both are primitives over protoCore's `ProtoList::insertAt` and
+    `removeAt`.
+  - **Test.** `09-collections/oc-insert-publishes-once.st` has one actor watch
+    the size while another inserts.
+- **`Dictionary` and `Set` publish the new map and the new size in one
+  version (#40).**
+  - **Before.** `setHashedData` made two `setAttribute` calls, so a reader
+    could see the new map with the old size.
+  - **Now.** It makes one protoCore `setAttributes` call.
+  - **Test.** `09-collections/dictionary-publishes-map-and-size-together.st`.
+- **Docs and comments now match the code (#41).**
+  - SmallInteger is 54 bits signed, not 56.
+  - Dictionary is a `ProtoMap`.
+  - D32 describes the numeric hash correctly.
+  - `Behavior`, `Class`, `Metaclass` and `ByteArray` exist.
+  - A block is a `BlockClosure`.
+  - Booleans and nil are re-pointed to protoST's prototypes.
+  - protoCore's symbol table is process-wide and lock-free.
 
 ## 0.17.2 — 2026-11-25
 

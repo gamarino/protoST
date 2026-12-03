@@ -37,21 +37,21 @@ asignados por escritura en un programa real.
 
 **¿Por qué `OrderedCollection add:beforeIndex:` es O(n) si la lista es un
 árbol?**
-Porque está escrito en Smalltalk (`lib/kernel/collection.st`) y desplaza la
+En 0.17.2, porque está escrito en Smalltalk (`lib/kernel/collection.st`) y desplaza la
 cola con `removeLast` y `addLast:`. protoCore tiene `insertAt` en O(log n)
-(23 celdas, 584 ns a 100 000 elementos, `docs/LIST_RRB_DESIGN.md`). Es un
-bug de rendimiento conocido desde el 3/12 y está en la lista de primeros
-aportes (issue #39). El ejercicio 11 lo mide: 75 ms por inserción. Peor
-que el tiempo: cada paso publica una versión, así que otro hilo puede ver la
+(23 celdas, 584 ns a 100 000 elementos, `docs/LIST_RRB_DESIGN.md`). Lo
+encontramos el 3/12 preparando esta charla y ya está arreglado en `main`
+(issue #39): ahora es una primitiva sobre `insertAt`. El ejercicio 11 lo mide: 75 ms por inserción. Peor
+que el tiempo: cada paso publica una versión, así que otro hilo podía ver la
 colección a medio armar durante la inserción.
 
 **¿Un `Dictionary` es seguro entre hilos?**
 No como unidad. Cada `at:put:` publica una versión entera del mapa, así que
 nadie ve un mapa roto. Pero dos `at:put:` concurrentes pueden perder uno (es
-el `n := n + 1` de la parte I). Además el mapa y el contador de tamaño se
-publican con dos escrituras separadas (`setHashedData` en
-`collection_prims.cpp`), aunque el comentario diga lo contrario: otro hilo
-puede ver el mapa nuevo con el tamaño viejo. Para compartir un diccionario:
+el `n := n + 1` de la parte I). En 0.17.2, además, el mapa y el contador de
+tamaño se publicaban con dos escrituras separadas (`setHashedData` en
+`collection_prims.cpp`): otro hilo podía ver el mapa nuevo con el tamaño
+viejo. Está arreglado en `main` (issue #40) con un solo `setAttributes`. Para compartir un diccionario:
 que lo tenga un actor, o un `Atom`, o una variable `atomic`.
 
 **¿Por qué `#foo == 'foo'` es true? En Pharo es false.**
