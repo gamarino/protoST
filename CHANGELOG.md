@@ -3,7 +3,12 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
-## Unreleased
+## 0.17.3 — 2026-12-03
+
+Patch release. **Requires protoCore 3.6.1**, as 0.17.2 did (the floor is
+unchanged), and protoIO 0.7.1 at build time. The `.deb` is built against
+protoCore 3.6.2. No API change; the fixes below change only cost and what
+another thread can observe.
 
 ### Documentation
 
@@ -25,8 +30,12 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   - **Archive.** The combined protoST + protoBaseST material prepared for
     2026-12-03 moved unchanged to `docs/talks/2026-12-17-fas/combinada-2026-12-03/`.
 - **Three findings from preparing the talk**, fixed below (#39, #40, #41).
-  The deck now says they were found and fixed after 0.17.2 and invites
-  attendees to find the next one.
+  The talk now installs 0.17.3. Its deck, workbook and script say how 0.17.2
+  behaved, and invite attendees to find the next finding.
+  - **Exercise 11.** It also times 10,000 insertions in the middle: about
+    8 ms on 0.17.3. A single insertion took 75 ms on 0.17.2.
+  - **Installed copy.** The 0.17.3 package installs the talk's exercises
+    under `/usr/share/protoST/talks/2026-12-17-fas/`.
 
 ### Fixed
 

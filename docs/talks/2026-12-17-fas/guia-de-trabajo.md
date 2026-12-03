@@ -32,7 +32,7 @@ Trabajen de a dos si pueden: uno predice, el otro corre. Lo que no termine en la
 
 ## Preparación (antes del 17/12)
 
-Instalen antes de venir: en la sala no hay tiempo para compilar. Necesitan **protoST 0.17.2 sobre protoCore 3.6.2** (0.17.2 acepta protoCore 3.6.1 o posterior, pero el `.deb` está compilado contra 3.6.2).
+Instalen antes de venir: en la sala no hay tiempo para compilar. Necesitan **protoST 0.17.3 sobre protoCore 3.6.2** (0.17.3 acepta protoCore 3.6.1 o posterior, pero el `.deb` está compilado contra 3.6.2). No usen 0.17.2: no tiene los arreglos de los hallazgos de esta charla, y el ejercicio 11 da otra cosa.
 
 **Ubuntu 24.04 o Windows con WSL2 (recomendado).** Son dos paquetes `.deb` de las releases de GitHub:
 
@@ -40,16 +40,16 @@ Instalen antes de venir: en la sala no hay tiempo para compilar. Necesitan **pro
 # Windows, una sola vez, en PowerShell:
 #   wsl --install -d Ubuntu-24.04
 wget https://github.com/numaes/protoCore/releases/download/v3.6.2/protoCore-3.6.2-Linux.deb
-wget https://github.com/gamarino/protoST/releases/download/v0.17.2/protost-0.17.2-Linux.deb
-sudo apt install ./protoCore-3.6.2-Linux.deb ./protost-0.17.2-Linux.deb
-protost --version          # protoST 0.17.2
+wget https://github.com/gamarino/protoST/releases/download/v0.17.3/protost-0.17.3-Linux.deb
+sudo apt install ./protoCore-3.6.2-Linux.deb ./protost-0.17.3-Linux.deb
+protost --version          # protoST 0.17.3
 ```
 
 Si ya tenían una versión anterior, el mismo `apt install` actualiza las dos; el `.deb` de protoST declara la dependencia de protoCore.
 
 **macOS y Windows nativo.** No hay paquete publicado: se compila desde las fuentes (C++20, CMake 3.20+, protoCore 3.6.2 instalado, protoIO 0.7.1 o un 0.7.x posterior, OpenSSL; en macOS también readline). Los pasos están en `docs/INSTALLATION.md`, incluida la sección *Windows (MSVC)*. Cuenten con una hora la primera vez.
 
-**El repositorio.** Clonen `https://github.com/gamarino/protoST` y usen los ejercicios de `docs/talks/2026-12-17-fas/ejercicios/` en `main` (en inglés: `docs/talks/2026-12-17-fas/en/exercises/`). El paquete 0.17.2 instala en `/usr/share/protoST/talks/` copias anteriores a este taller, sin el ejercicio 11.
+**El repositorio.** Clonen `https://github.com/gamarino/protoST` y usen los ejercicios de `docs/talks/2026-12-17-fas/ejercicios/` (en inglés: `docs/talks/2026-12-17-fas/en/exercises/`). El paquete 0.17.3 instala los mismos en `/usr/share/protoST/talks/2026-12-17-fas/`.
 
 **Verificación en dos minutos.**
 
@@ -58,15 +58,15 @@ Si ya tenían una versión anterior, el mismo `apt install` actualiza las dos; e
 3. `protost -e "Float fsum: #(1.0e100 1.0 -1.0e100)"` responde `1.0` (la suma ingenua da `0.0`; ver "Lo nuevo").
 4. `protost -i` abre el REPL; salen con Ctrl-D.
 5. `protost --disasm docs/vm-examples/05-fib.st` imprime el bytecode y después corre el programa. Los mismos listados, ya generados, están en `docs/vm-examples/*.txt`; un test verifica que no se desactualicen.
-6. En la carpeta de ejercicios, `./verificar.sh` corre los once programas y compara con la salida esperada; ninguno tarda más de unos segundos. Con 0.17.2 tiene que terminar en `todos los ejercicios dan lo esperado` (verificado el 3/12/2026).
+6. En la carpeta de ejercicios, `./verificar.sh` corre los once programas y compara con la salida esperada; ninguno tarda más de unos segundos. Con 0.17.3 tiene que terminar en `todos los ejercicios dan lo esperado` (verificado el 3/12/2026).
 
 **Opcional: el depurador.** La extensión de VS Code (`editor-integration/vscode/`) habla DAP con `protost --dap`: breakpoints, paso a paso, excepciones y varios hilos detenidos a la vez cuando hay actores. Ver `docs/debugging.md`.
 
 **Máquina.** Cualquier x86-64 con 4 núcleos o más sirve. Las mediciones de paralelismo dependen de la carga: cierren lo que puedan y, en una notebook, conéctenla a la corriente.
 
-**Las cifras de esta guía.** Las mediciones marcadas "medido el 23/11" son corridas de 0.16.1 (protoCore 3.6.1) en una notebook Ryzen 5 5500U (6 núcleos, 12 hilos) que **no estaba en reposo**: corrían otras tareas (carga de 3 a 4). Son órdenes de magnitud, no curvas. Los diez ejercicios de entonces dan la misma salida con 0.17.2. Las del ejercicio 11 son del 3/12, con 0.17.2, en la misma máquina. Las demás cifras citan su fuente.
+**Las cifras de esta guía.** Las mediciones marcadas "medido el 23/11" son corridas de 0.16.1 (protoCore 3.6.1) en una notebook Ryzen 5 5500U (6 núcleos, 12 hilos) que **no estaba en reposo**: corrían otras tareas (carga de 3 a 4). Son órdenes de magnitud, no curvas. Los diez ejercicios de entonces dan la misma salida con 0.17.3. Las del ejercicio 11 son del 3/12, con 0.17.3 (y, para comparar, con 0.17.2), en la misma máquina. Las demás cifras citan su fuente.
 
-## Lo nuevo desde el taller de noviembre (0.9.0 → 0.17.2)
+## Lo nuevo desde el taller de noviembre (0.9.0 → 0.17.3)
 
 Todo esto está en `CHANGELOG.md` y `docs/STATUS.md`; acá va lo que cambia algo de lo que van a ver.
 
@@ -78,7 +78,8 @@ Todo esto está en `CHANGELOG.md` y `docs/STATUS.md`; acá va lo que cambia algo
 - **0.17.0, estado explícito I.** Modificadores de variables de instancia (`constantNames:`, `writeOnceNames:`, `atomicNames:`) con `update:with:` y `compareAndSet:from:to:` (ver "Dirección"). Cambio de nombre: el CAS sobre una variable es `compareAndSet:from:to:`, y el viejo nombre queda deprecado (ver "Dirección").
 - **0.17.1 y 0.17.2, parches.** 0.17.2 arregla S51: en macOS arm64 un mensaje a un actor podía quedar sin correr, y el programa que esperaba su `Future` se colgaba; `schedule()` y `finishDrain()` ahora ponen una barrera completa entre su escritura y su lectura. x86 no estaba afectado.
 - **protoCore 3.6.2, debajo.** Una tabla de transiciones de formas: los objetos que agregan los mismos nombres en el mismo orden comparten una sola cadena de formas; y agregar atributos a un objeto que ya tiene más de 64 vuelve a ser lineal.
-- **Tests.** 1632 casos de `ctest` en Linux, todos pasando con 0.17.2 sobre protoCore 3.6.2 (`docs/STATUS.md`); los del grupo `tsan` también bajo ThreadSanitizer. Son programas propios: no hay suite ANSI.
+- **0.17.3, parche (3/12).** Los tres hallazgos de preparar esta charla: insertar y borrar por índice en `OrderedCollection` en O(log n) y en una sola versión ([#39](https://github.com/gamarino/protoST/issues/39)), `Dictionary` y `Set` que publican mapa y tamaño juntos ([#40](https://github.com/gamarino/protoST/issues/40)) y la documentación al día ([#41](https://github.com/gamarino/protoST/issues/41)).
+- **Tests.** 1634 casos de `ctest` en Linux, todos pasando con 0.17.3 sobre protoCore 3.6.2 (`docs/STATUS.md`); los del grupo `tsan` también bajo ThreadSanitizer. Son programas propios: no hay suite ANSI.
 
 ## Laboratorio 1 — Identidad, estado y valor
 
@@ -145,17 +146,17 @@ La parte II del deck dibuja cada estructura de protoCore desde su código (proto
 
 `protost 11-estructuras.st`
 
-**Pregunta.** ¿Qué es más caro: 100 000 `add:` o 100 000 `addFirst:`? ¿Cuánto tarda **una** inserción en el medio de una `OrderedCollection` de 100 000 elementos? ¿Cuánto tarda armar un `String` de 10 000 caracteres con `,` en un bucle? ¿Qué imprimen `'abcdef' == 'abcdef'`, `'abcdefg' == 'abcdefg'` y `#foo == 'foo'`?
+**Pregunta.** ¿Qué es más caro: 100 000 `add:` o 100 000 `addFirst:`? ¿Cuánto tarda **una** inserción en el medio de una `OrderedCollection` de 100 000 elementos? ¿Y 10 000? ¿Cuánto tarda armar un `String` de 10 000 caracteres con `,` en un bucle? ¿Qué imprimen `'abcdef' == 'abcdef'`, `'abcdefg' == 'abcdefg'` y `#foo == 'foo'`?
 
-**Discusión.** Medido el 3/12 con 0.17.2: 100 000 `add:` en 44 ms y 100 000 `addFirst:` en 111 ms. El append llena la cola abierta del árbol RRB (2 celdas por operación en protoCore); el prepend reconstruye el borde izquierdo (unas 20 celdas). 100 000 `at:` tardan 23 ms y 100 000 `at:put:` 56 ms: cada `at:put:` copia dos caminos, el de la lista y el del objeto que la guarda.
+**Discusión.** Medido el 3/12 con 0.17.3: 100 000 `add:` en 44 ms y 100 000 `addFirst:` en 111 ms. El append llena la cola abierta del árbol RRB (2 celdas por operación en protoCore); el prepend reconstruye el borde izquierdo (unas 20 celdas). 100 000 `at:` tardan 23 ms y 100 000 `at:put:` 56 ms: cada `at:put:` copia dos caminos, el de la lista y el del objeto que la guarda.
 
-La inserción en el medio tarda **75 ms**, y es la sorpresa del ejercicio. protoCore inserta en O(log n), en 23 celdas y 584 ns. Pero `OrderedCollection>>add:beforeIndex:` está escrito en Smalltalk (`lib/kernel/collection.st`) y desplaza la cola entera con `removeLast` y `addLast:`, así que cuesta O(n). Y hay algo peor que el tiempo: cada `removeLast` y cada `addLast:` publica una versión, así que durante la inserción otro hilo puede ver la colección truncada o a medio armar. Ese segundo problema apareció recién al escribir el issue del primero ([#39](https://github.com/gamarino/protoST/issues/39)). Los dos problemas están arreglados en `main` desde el 3/12, después de 0.17.2: con el paquete 0.17.2 van a ver los 75 ms; compilando `main`, menos de 1 ms. Seguro quedan más: el mejor primer aporte es encontrar el próximo (ver "Dónde meterse").
+Una inserción en el medio tarda menos de un milisegundo, y 10 000 tardan unos 8 ms: menos de un microsegundo cada una, porque desde 0.17.3 `add:beforeIndex:` es el `insertAt` de protoCore (O(log n), 23 celdas, 584 ns). **Hasta 0.17.2 una sola tardaba 75 ms**: el método estaba escrito en Smalltalk (`lib/kernel/collection.st`) y desplazaba la cola entera con `removeLast` y `addLast:`, así que costaba O(n). Y había algo peor que el tiempo: cada `removeLast` y cada `addLast:` publicaba una versión, así que durante la inserción otro hilo podía ver la colección truncada o a medio armar. Ese segundo problema apareció recién al escribir el issue del primero ([#39](https://github.com/gamarino/protoST/issues/39)). Si tienen 0.17.2 a mano, corran el ejercicio con los dos (sin las 10 000 inserciones, que con 0.17.2 tardan más de diez minutos). Seguro quedan más: el mejor primer aporte es encontrar el próximo (ver "Dónde meterse").
 
 Las 10 000 concatenaciones tardan unos 7 ms, porque cada `,` arma un nodo de cuerda nuevo sobre los dos operandos, sin copiar. En un Smalltalk clásico cada `,` copia el string entero, y el bucle copia unos 50 millones de bytes. Las tres comparaciones dan `true`, `false` y `true`: hasta 6 bytes el string *es* la palabra, y por eso un símbolo corto es el mismo objeto que el `String` igual (D35).
 
 **Para discutir.** Sabiendo lo que hay debajo, ¿qué colección harían distinta? ¿Les sirve un `Bag` que cuenta con `=` sobre una lista, o preferirían el `ProtoMultiset` de protoCore, que cuenta por identidad? ¿Qué idioms de Smalltalk asumen que `,` es caro y `WriteStream` es barato, y qué cambia si los dos son baratos?
 
-**Otro hallazgo, sin ejercicio.** `Dictionary>>at:put:` publica `__data__` y `__size__` con dos `setAttribute` separados, aunque el comentario del código dice que se publican juntos: otro hilo puede ver el mapa nuevo con el tamaño viejo. Ya está arreglado en `main` ([#40](https://github.com/gamarino/protoST/issues/40)): un solo `setAttributes` de protoCore los publica en una versión.
+**Otro hallazgo, sin ejercicio.** Hasta 0.17.2, `Dictionary>>at:put:` publicaba `__data__` y `__size__` con dos `setAttribute` separados, aunque el comentario del código decía que se publicaban juntos: otro hilo podía ver el mapa nuevo con el tamaño viejo. 0.17.3 lo arregla ([#40](https://github.com/gamarino/protoST/issues/40)): un solo `setAttributes` de protoCore los publica en una versión.
 
 ## Laboratorio 1 (cont.) — El recolector
 
@@ -190,7 +191,7 @@ Cuatro actores hacen cuatro veces el trabajo de un hilo en 566 a 852 ms, contra 
 
 ## Laboratorio 2 — La VM
 
-La referencia de esta parte es `docs/VM.md`: el orden de lectura del código (parser, compilador, módulo de bytecode, engine, primitivas), la codificación, el frame y la tabla de opcodes. Ténganlo abierto. `src/runtime/Opcodes.h` define en 0.17.2 62 opcodes más el prefijo `EXTEND` (0.17.0 sumó `STORE_CONST_INSTVAR`, `STORE_ONCE_INSTVAR` y `PUSH_CONST_INSTVAR`); dos de ellos (`PUSH_LATE_VAR`, `STORE_LATE_VAR`) nunca se ejecutan: se reescriben al instalar el método.
+La referencia de esta parte es `docs/VM.md`: el orden de lectura del código (parser, compilador, módulo de bytecode, engine, primitivas), la codificación, el frame y la tabla de opcodes. Ténganlo abierto. `src/runtime/Opcodes.h` define en 0.17.3 62 opcodes más el prefijo `EXTEND` (0.17.0 sumó `STORE_CONST_INSTVAR`, `STORE_ONCE_INSTVAR` y `PUSH_CONST_INSTVAR`); dos de ellos (`PUSH_LATE_VAR`, `STORE_LATE_VAR`) nunca se ejecutan: se reescriben al instalar el método.
 
 ### Ejercicio 5 — Leer el bytecode (15 min, para casa)
 
@@ -329,7 +330,7 @@ Ninguna de estas tiene respuesta cerrada; elijan la que les interese. Un issue o
 
 | Línea abierta | Dónde mirar | La pregunta de fondo |
 | --- | --- | --- |
-| Encontrar el próximo hallazgo | Cualquier comentario o documento contra el código que describe; los métodos de `lib/kernel/collection.st` contra las operaciones de protoCore que podrían usar | Preparar esta charla encontró tres ([#39](https://github.com/gamarino/protoST/issues/39), [#40](https://github.com/gamarino/protoST/issues/40), [#41](https://github.com/gamarino/protoST/issues/41)), arreglados en `main` después de 0.17.2. Seguro hay más |
+| Encontrar el próximo hallazgo | Cualquier comentario o documento contra el código que describe; los métodos de `lib/kernel/collection.st` contra las operaciones de protoCore que podrían usar | Preparar esta charla encontró tres ([#39](https://github.com/gamarino/protoST/issues/39), [#40](https://github.com/gamarino/protoST/issues/40), [#41](https://github.com/gamarino/protoST/issues/41)), arreglados en 0.17.3. Seguro hay más |
 | Clases valor (0.18.0) y el resto de la spec de estado explícito | [PR #25](https://github.com/gamarino/protoST/pull/25), §15 y §18 | ¿Son los nombres, las reglas y el orden correctos para un programador Smalltalk, ahora que la parte I se puede probar? |
 | Equidad entre actores | `docs/STATUS.md` D59 (cola de listos LIFO) | ¿Una cola FIFO compra equidad sin perder lo que da el turno por buzón entero? Hay que medirlo |
 | Contextos y depuración: un mínimo de `thisContext` | `ExecutionEngine.h` (`snapshotFrames`, que ya materializa frames para el yield de los actores) | ¿Qué necesita de verdad un depurador Smalltalk? |
@@ -349,7 +350,7 @@ Ninguna de estas tiene respuesta cerrada; elijan la que les interese. Un issue o
 | Lo que cambia para un programador Smalltalk | `docs/tutorial/14-for-the-smalltalk-programmer.md` |
 | La VM, opcodes y ejemplos con su bytecode | `docs/VM.md`, `docs/vm-examples/` |
 | Estado vivo, desvíos y bugs con su test | `docs/STATUS.md`, `KNOWN_ISSUES.md` |
-| Qué cambió en cada versión | `CHANGELOG.md` (0.10.0 a 0.17.2 para este taller) |
+| Qué cambió en cada versión | `CHANGELOG.md` (0.10.0 a 0.17.3 para este taller) |
 | Actores, futures y la espera que ayuda | `docs/LANGUAGE.md` §10 (§10.4), capítulo 10 del tutorial |
 | Estado explícito: lo publicado y la propuesta | `docs/LANGUAGE.md` §4.13, [release v0.17.0](https://github.com/gamarino/protoST/releases/tag/v0.17.0), spec en [PR #25](https://github.com/gamarino/protoST/pull/25) |
 | Interoperación | `docs/INTEROP.md` (§4.0 y §4.3 están al día; §0 es del 29/9) |
