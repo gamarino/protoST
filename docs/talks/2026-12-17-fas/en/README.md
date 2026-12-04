@@ -34,7 +34,7 @@ at the talk root, one level up ([`../README.md`](../README.md)).
 
 `exercises/verify.sh` runs the eleven programs and compares their output with
 the expected one, except for lines that start with `~` (times and counts that
-depend on the machine). It passes with protoST 0.17.4 (verified on December 3,
+depend on the machine). It passes with protoST 0.17.5 (verified on December 4,
 2026), the version to install for the workshop. The first ten are the ones from the December 3 workshop. Number 11,
 `11-structures.st`, is new: it measures what part II draws.
 

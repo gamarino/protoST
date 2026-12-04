@@ -238,7 +238,9 @@ several cores without locks.
 
 ## Status
 
-Version 0.17.4 (2026-12-03), a patch release: the demo scripts of the
+Version 0.17.5 (2026-12-04), a patch release with no runtime change: the
+2026-12-17 FAST talk deck is rewritten as 30 slides plus an appendix, so the
+package installs the new deck. Version 0.17.4 (2026-12-03), a patch release: the demo scripts of the
 2026-10-15 FAST talk accept protoST 0.6.6 or later instead of exactly 0.6.6,
 so they run from the installed package again. Version 0.17.3 (2026-12-03), a patch release: `OrderedCollection` inserts
 and removes by index in O(log n) and in one published version (#39), so one
@@ -287,7 +289,7 @@ protoST uses protoCore's public API only. Built from source it requires
 protoCore 3.6.1 or newer (SOVERSION 5, `ProtoObject::newClone`) and protoIO
 0.7.1 (tag `v0.7.1`) or a later 0.7.x; its `.deb` (below) is built against
 protoCore 3.6.2 and requires it. CI builds against protoCore 3.6.2 (tag
-`v3.6.2`); the floor job builds 3.6.1. Before the 0.17.4 release, `ctest` ran 1634 cases on Linux locally, all
+`v3.6.2`); the floor job builds 3.6.1. Before the 0.17.5 release, `ctest` ran 1634 cases on Linux locally, all
 passing (687 of them carry the `tsan` label, which CI also runs under
 ThreadSanitizer). Since 0.6.2 protoST lets
 protoCore's adaptive heap controller size the heap (budget: 75 % of physical
@@ -360,7 +362,7 @@ commands, and what differs on Windows, are in
 
 ## Installation
 
-protoST can be packaged with CPack. The 0.17.4 release has a Linux `.deb`
+protoST can be packaged with CPack. The 0.17.5 release has a Linux `.deb`
 attached to its GitHub release (below, with protoCore 3.6.2); other packages
 are built from source as shown below. Every package depends on
 [protoCore](https://github.com/numaes/protoCore) — install protoCore's package
@@ -388,11 +390,11 @@ the GitHub releases (or built as below):
 wsl --install -d Ubuntu-24.04        # in PowerShell, once
 # then, in the Ubuntu shell:
 wget https://github.com/numaes/protoCore/releases/download/v3.6.2/protoCore-3.6.2-Linux.deb
-wget https://github.com/gamarino/protoST/releases/download/v0.17.4/protost-0.17.4-Linux.deb
-sudo apt install ./protoCore-3.6.2-Linux.deb ./protost-0.17.4-Linux.deb
+wget https://github.com/gamarino/protoST/releases/download/v0.17.5/protost-0.17.5-Linux.deb
+sudo apt install ./protoCore-3.6.2-Linux.deb ./protost-0.17.5-Linux.deb
 ```
 
-These are the 0.17.4 release packages. Built from source, protoST 0.17.4 needs
+These are the 0.17.5 release packages. Built from source, protoST 0.17.5 needs
 protoCore 3.6.1 or later; the `.deb` was built against 3.6.2, the release
 to install with it, and depends on `protocore (>= 3.6.2)` through protoCore's
 shlibs file (an older protoCore package is not enough: upgrade it with the

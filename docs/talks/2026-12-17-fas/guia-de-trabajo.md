@@ -31,7 +31,7 @@ Trabajen de a dos si pueden: uno predice, el otro corre. Lo que no termine en la
 
 ## Preparación (antes del 17/12)
 
-Instalen antes de venir: en la sala no hay tiempo para compilar. Necesitan **protoST 0.17.4 sobre protoCore 3.6.2** (0.17.4 acepta protoCore 3.6.1 o posterior, pero el `.deb` está compilado contra 3.6.2). No usen 0.17.2 ni anteriores: no tienen los arreglos de los hallazgos de esta charla, y el ejercicio 11 da otra cosa.
+Instalen antes de venir: en la sala no hay tiempo para compilar. Necesitan **protoST 0.17.5 sobre protoCore 3.6.2** (0.17.5 acepta protoCore 3.6.1 o posterior, pero el `.deb` está compilado contra 3.6.2). No usen 0.17.2 ni anteriores: no tienen los arreglos de los hallazgos de esta charla, y el ejercicio 11 da otra cosa.
 
 **Ubuntu 24.04 o Windows con WSL2 (recomendado).** Son dos paquetes `.deb` de las releases de GitHub:
 
@@ -39,16 +39,16 @@ Instalen antes de venir: en la sala no hay tiempo para compilar. Necesitan **pro
 # Windows, una sola vez, en PowerShell:
 #   wsl --install -d Ubuntu-24.04
 wget https://github.com/numaes/protoCore/releases/download/v3.6.2/protoCore-3.6.2-Linux.deb
-wget https://github.com/gamarino/protoST/releases/download/v0.17.4/protost-0.17.4-Linux.deb
-sudo apt install ./protoCore-3.6.2-Linux.deb ./protost-0.17.4-Linux.deb
-protost --version          # protoST 0.17.4
+wget https://github.com/gamarino/protoST/releases/download/v0.17.5/protost-0.17.5-Linux.deb
+sudo apt install ./protoCore-3.6.2-Linux.deb ./protost-0.17.5-Linux.deb
+protost --version          # protoST 0.17.5
 ```
 
 Si ya tenían una versión anterior, el mismo `apt install` actualiza las dos; el `.deb` de protoST declara la dependencia de protoCore.
 
 **macOS y Windows nativo.** No hay paquete publicado: se compila desde las fuentes (C++20, CMake 3.20+, protoCore 3.6.2 instalado, protoIO 0.7.1 o un 0.7.x posterior, OpenSSL; en macOS también readline). Los pasos están en `docs/INSTALLATION.md`, incluida la sección *Windows (MSVC)*. Cuenten con una hora la primera vez.
 
-**El repositorio.** Clonen `https://github.com/gamarino/protoST` y usen los ejercicios de `docs/talks/2026-12-17-fas/ejercicios/` (en inglés: `docs/talks/2026-12-17-fas/en/exercises/`). El paquete 0.17.4 instala los mismos en `/usr/share/protoST/talks/2026-12-17-fas/`.
+**El repositorio.** Clonen `https://github.com/gamarino/protoST` y usen los ejercicios de `docs/talks/2026-12-17-fas/ejercicios/` (en inglés: `docs/talks/2026-12-17-fas/en/exercises/`). El paquete 0.17.5 instala los mismos en `/usr/share/protoST/talks/2026-12-17-fas/`.
 
 **Verificación en dos minutos.**
 
@@ -57,15 +57,15 @@ Si ya tenían una versión anterior, el mismo `apt install` actualiza las dos; e
 3. `protost -e "Float fsum: #(1.0e100 1.0 -1.0e100)"` responde `1.0` (la suma ingenua da `0.0`; ver "Lo nuevo").
 4. `protost -i` abre el REPL; salen con Ctrl-D.
 5. `protost --disasm docs/vm-examples/05-fib.st` imprime el bytecode y después corre el programa. Los mismos listados, ya generados, están en `docs/vm-examples/*.txt`; un test verifica que no se desactualicen.
-6. En la carpeta de ejercicios, `./verificar.sh` corre los once programas y compara con la salida esperada; ninguno tarda más de unos segundos. Con 0.17.4 tiene que terminar en `todos los ejercicios dan lo esperado` (verificado el 3/12/2026).
+6. En la carpeta de ejercicios, `./verificar.sh` corre los once programas y compara con la salida esperada; ninguno tarda más de unos segundos. Con 0.17.5 tiene que terminar en `todos los ejercicios dan lo esperado` (verificado el 4/12/2026).
 
 **Opcional: el depurador.** La extensión de VS Code (`editor-integration/vscode/`) habla DAP con `protost --dap`: breakpoints, paso a paso, excepciones y varios hilos detenidos a la vez cuando hay actores. Ver `docs/debugging.md`.
 
 **Máquina.** Cualquier x86-64 con 4 núcleos o más sirve. Las mediciones de paralelismo dependen de la carga: cierren lo que puedan y, en una notebook, conéctenla a la corriente.
 
-**Las cifras de esta guía.** Las mediciones marcadas "medido el 23/11" son corridas de 0.16.1 (protoCore 3.6.1) en una notebook Ryzen 5 5500U (6 núcleos, 12 hilos) que **no estaba en reposo**: corrían otras tareas (carga de 3 a 4). Son órdenes de magnitud, no curvas. Los diez ejercicios de entonces dan la misma salida con 0.17.4. Las del ejercicio 11 son del 3/12, con 0.17.3 (y, para comparar, con 0.17.2), en la misma máquina. Las demás cifras citan su fuente.
+**Las cifras de esta guía.** Las mediciones marcadas "medido el 23/11" son corridas de 0.16.1 (protoCore 3.6.1) en una notebook Ryzen 5 5500U (6 núcleos, 12 hilos) que **no estaba en reposo**: corrían otras tareas (carga de 3 a 4). Son órdenes de magnitud, no curvas. Los diez ejercicios de entonces dan la misma salida con 0.17.5. Las del ejercicio 11 son del 3/12, con 0.17.3 (y, para comparar, con 0.17.2), en la misma máquina. Las demás cifras citan su fuente.
 
-## Lo nuevo desde el taller de noviembre (0.9.0 → 0.17.4)
+## Lo nuevo desde el taller de noviembre (0.9.0 → 0.17.5)
 
 Todo esto está en `CHANGELOG.md` y `docs/STATUS.md`; acá va lo que cambia algo de lo que van a ver.
 
@@ -79,7 +79,8 @@ Todo esto está en `CHANGELOG.md` y `docs/STATUS.md`; acá va lo que cambia algo
 - **protoCore 3.6.2, debajo.** Una tabla de transiciones de formas: los objetos que agregan los mismos nombres en el mismo orden comparten una sola cadena de formas; y agregar atributos a un objeto que ya tiene más de 64 vuelve a ser lineal.
 - **0.17.3, parche (3/12).** Los tres hallazgos de preparar esta charla: insertar y borrar por índice en `OrderedCollection` en O(log n) y en una sola versión ([#39](https://github.com/gamarino/protoST/issues/39)), `Dictionary` y `Set` que publican mapa y tamaño juntos ([#40](https://github.com/gamarino/protoST/issues/40)) y la documentación al día ([#41](https://github.com/gamarino/protoST/issues/41)).
 - **0.17.4, parche (3/12).** Los scripts de las demos de la charla del 15/10 aceptan protoST 0.6.6 o posterior (antes exigían exactamente 0.6.6); las cuatro dan la misma salida con 0.17.4.
-- **Tests.** 1634 casos de `ctest` en Linux, todos pasando con 0.17.4 sobre protoCore 3.6.2 (`docs/STATUS.md`); los del grupo `tsan` también bajo ThreadSanitizer. Son programas propios: no hay suite ANSI.
+- **0.17.5, parche (4/12).** Sin cambios en el runtime: el paquete instala este deck de la charla, reescrito en 30 slides más un apéndice.
+- **Tests.** 1634 casos de `ctest` en Linux, todos pasando con 0.17.5 sobre protoCore 3.6.2 (`docs/STATUS.md`); los del grupo `tsan` también bajo ThreadSanitizer. Son programas propios: no hay suite ANSI.
 
 ## Laboratorio 1 — Identidad, estado y valor
 
@@ -191,7 +192,7 @@ Cuatro actores hacen cuatro veces el trabajo de un hilo en 566 a 852 ms, contra 
 
 ## Laboratorio 2 — La VM
 
-La referencia de esta parte es `docs/VM.md`: el orden de lectura del código (parser, compilador, módulo de bytecode, engine, primitivas), la codificación, el frame y la tabla de opcodes. Ténganlo abierto. `src/runtime/Opcodes.h` define en 0.17.4 62 opcodes más el prefijo `EXTEND` (0.17.0 sumó `STORE_CONST_INSTVAR`, `STORE_ONCE_INSTVAR` y `PUSH_CONST_INSTVAR`); dos de ellos (`PUSH_LATE_VAR`, `STORE_LATE_VAR`) nunca se ejecutan: se reescriben al instalar el método.
+La referencia de esta parte es `docs/VM.md`: el orden de lectura del código (parser, compilador, módulo de bytecode, engine, primitivas), la codificación, el frame y la tabla de opcodes. Ténganlo abierto. `src/runtime/Opcodes.h` define en 0.17.5 62 opcodes más el prefijo `EXTEND` (0.17.0 sumó `STORE_CONST_INSTVAR`, `STORE_ONCE_INSTVAR` y `PUSH_CONST_INSTVAR`); dos de ellos (`PUSH_LATE_VAR`, `STORE_LATE_VAR`) nunca se ejecutan: se reescriben al instalar el método.
 
 ### Ejercicio 5 — Leer el bytecode (15 min, para casa)
 
@@ -350,7 +351,7 @@ Ninguna de estas tiene respuesta cerrada; elijan la que les interese. Un issue o
 | Lo que cambia para un programador Smalltalk | `docs/tutorial/14-for-the-smalltalk-programmer.md` |
 | La VM, opcodes y ejemplos con su bytecode | `docs/VM.md`, `docs/vm-examples/` |
 | Estado vivo, desvíos y bugs con su test | `docs/STATUS.md`, `KNOWN_ISSUES.md` |
-| Qué cambió en cada versión | `CHANGELOG.md` (0.10.0 a 0.17.4 para este taller) |
+| Qué cambió en cada versión | `CHANGELOG.md` (0.10.0 a 0.17.5 para este taller) |
 | Actores, futures y la espera que ayuda | `docs/LANGUAGE.md` §10 (§10.4), capítulo 10 del tutorial |
 | Estado explícito: lo publicado y la propuesta | `docs/LANGUAGE.md` §4.13, [release v0.17.0](https://github.com/gamarino/protoST/releases/tag/v0.17.0), spec en [PR #25](https://github.com/gamarino/protoST/pull/25) |
 | Interoperación | `docs/INTEROP.md` (§4.0 y §4.3 están al día; §0 es del 29/9) |

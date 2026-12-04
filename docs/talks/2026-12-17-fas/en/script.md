@@ -23,7 +23,7 @@ Rules for the whole script:
 - What is published and what is a proposal are named differently: the state
   modifiers shipped in 0.17.0; value classes are a proposal for 0.18.0.
 
-Before starting: `protost --version` must say `protoST 0.17.4`; terminal with
+Before starting: `protost --version` must say `protoST 0.17.5`; terminal with
 a large font in `docs/talks/2026-12-17-fas/en/exercises`; `./verify.sh` run
 once that morning.
 
@@ -106,8 +106,9 @@ For discussion: how do you build an old generation with no write barrier?
 ## 0:50 — Lab 1 (15 min)
 
 Exercises 1, 11 and 2, in that order. Before 11, ask for a prediction of how
-long **one** insertion in the middle takes. With 0.17.4, under a
-microsecond; with 0.17.2, 75 ms.
+long **one** insertion in the middle takes. Since 0.17.3, about a
+microsecond (10,000 in 8 to 11 ms on the Ryzen 5 5500U, runs of December 3
+and 4; the slide cites the 8 ms one); with 0.17.2, 75 ms.
 
 ## 1:05 — Part IV: the VM and the actors (25 min · slides 20 to 26)
 

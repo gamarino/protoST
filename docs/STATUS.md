@@ -15,7 +15,7 @@ relevant checklist line. When a new divergence is discovered, give it a fresh
 stable id and file it in the right bucket.
 
 - **Test suite:** 1634 `ctest` cases on Linux, 1634/1634 passing on
-  2026-12-03 for 0.17.4 (and 0.17.3), against protoCore 3.6.2 (tag `v3.6.2`) and protoIO
+  2026-12-04 for 0.17.5 (and on 2026-12-03 for 0.17.4 and 0.17.3), against protoCore 3.6.2 (tag `v3.6.2`) and protoIO
   0.7.1 (the two new cases are the #39 and #40 concurrency tests; 1632 on
   2026-11-25 for 0.17.2, where S50's unit case is the new one; 1631 for 0.17.0, against protoCore
   3.6.1; the 135 new cases are the
