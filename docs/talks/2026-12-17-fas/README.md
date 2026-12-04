@@ -32,7 +32,7 @@ English version: [`en/`](en/).
 
 `ejercicios/verificar.sh` corre los once programas y compara su salida con la
 esperada, salvo las líneas que empiezan con `~` (tiempos y conteos que
-dependen de la máquina). Pasa con protoST 0.17.3 (verificado el 3/12/2026), la versión
+dependen de la máquina). Pasa con protoST 0.17.4 (verificado el 3/12/2026), la versión
 que hay que instalar para el taller.
 Los diez primeros son los del taller del 3/12. El 11, `11-estructuras.st`, es
 nuevo: mide lo que dibuja la parte II.
