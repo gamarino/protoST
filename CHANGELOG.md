@@ -3,6 +3,27 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
+## 0.17.4 — 2026-12-03
+
+Patch release. **Requires protoCore 3.6.1**, as 0.17.3 did, and protoIO 0.7.1
+at build time. The `.deb` is built against protoCore 3.6.2. No runtime
+change.
+
+### Fixed
+
+- **The demos of the 2026-10-15 FAST talk refused every protoST but 0.6.6.**
+  - **Before.** `docs/talks/2026-10-15-fas/demos/run_demo.sh`, and through it
+    `check_all.sh`, required `protost --version` to print exactly
+    `protoST 0.6.6`, so they could not run from any later installed package.
+  - **Now.** They accept 0.6.6 or later, compared in version order
+    (`sort -V`). The four demos give the expected output 10 of 10 times with
+    0.17.3 and with 0.17.4.
+
+### Documentation
+
+- **The 2026-12-17 talk installs 0.17.4.** Slide 4 now says that all four
+  October demos run the same on 0.17.4.
+
 ## 0.17.3 — 2026-12-03
 
 Patch release. **Requires protoCore 3.6.1**, as 0.17.2 did (the floor is

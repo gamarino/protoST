@@ -18,7 +18,7 @@ Rules for the whole script:
 - What is published and what is a proposal are named differently: the state
   modifiers shipped in 0.17.0; value classes are a proposal for 0.18.0.
 
-Before starting: `protost --version` must say `protoST 0.17.3`; terminal with
+Before starting: `protost --version` must say `protoST 0.17.4`; terminal with
 a large font in `docs/talks/2026-12-17-fas/en/exercises`; `./verify.sh` run
 once that morning.
 

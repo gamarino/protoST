@@ -11,14 +11,15 @@
 # Environment: PROTOST names the binary to run. Without it, the script runs
 # the protost on PATH (the installed package), and only when there is none,
 # build_release/protost of the source tree it lives in. The binary must report
-# protoST 0.6.6. The script writes nothing next to itself (its temporary file
+# protoST 0.6.6 or later (the demos were written for 0.6.6 and still give the
+# same output; checked with 0.17.3 on 2026-12-03). The script writes nothing next to itself (its temporary file
 # goes to $TMPDIR), so it also runs from the read-only installed copy under
 # /usr/share/protoST/talks/.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DEMO="$1"
 QUIET="${2:-}"
-WANT="protoST 0.6.6"
+MIN="0.6.6"
 REPO_BIN="$HERE/../../../../build_release/protost"
 if [ -n "${PROTOST:-}" ]; then
     origin="the PROTOST variable"
@@ -27,14 +28,19 @@ elif PROTOST="$(command -v protost)"; then
 elif [ -x "$REPO_BIN" ]; then
     PROTOST="$REPO_BIN"; origin="this source tree's build_release"
 else
-    echo "DEMO: no protost on PATH and no $REPO_BIN; install the $WANT package" \
+    echo "DEMO: no protost on PATH and no $REPO_BIN; install a protoST $MIN or later package" \
          "or set PROTOST=/path/to/protost" >&2
     exit 1
 fi
 version="$("$PROTOST" --version 2>/dev/null)"
-if [ "$version" != "$WANT" ]; then
+number="${version#protoST }"
+# A version is accepted when it is "protoST X.Y.Z" and X.Y.Z sorts at or after
+# MIN in version order (sort -V).
+if [ "$number" = "$version" ] \
+   || ! [[ "$number" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+   || [ "$(printf '%s\n%s\n' "$MIN" "$number" | sort -V | head -1)" != "$MIN" ]; then
     echo "DEMO: picked $PROTOST (from $origin), which reports '${version:-nothing}'," \
-         "not $WANT. Install the $WANT package, or run with" \
+         "not protoST $MIN or later. Install a current protoST package, or run with" \
          "PROTOST=/path/to/protost $0 $DEMO" >&2
     exit 1
 fi

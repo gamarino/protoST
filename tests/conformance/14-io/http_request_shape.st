@@ -1,4 +1,4 @@
-"EXPECT: false true protoST/0.17.3"
+"EXPECT: false true protoST/0.17.4"
 "A GET without a body sends no Content-Length; a POST does; the user agent
  names the version."
 Import from: 'http'.

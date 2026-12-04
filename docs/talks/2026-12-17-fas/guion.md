@@ -19,7 +19,7 @@ Reglas para todo el guion:
   modificadores de estado salieron en 0.17.0; las clases valor son una
   propuesta para 0.18.0.
 
-Antes de empezar: `protost --version` debe decir `protoST 0.17.3`; terminal
+Antes de empezar: `protost --version` debe decir `protoST 0.17.4`; terminal
 con fuente grande en `docs/talks/2026-12-17-fas/ejercicios`; `./verificar.sh`
 corrido una vez esa mañana.
 
