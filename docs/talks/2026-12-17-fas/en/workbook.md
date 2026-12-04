@@ -12,21 +12,20 @@ Every exercise has the same shape: a **question**, a **starting program** that r
 
 ## The day: two hours, almost all of it protoST
 
-A single two-hour session. 90 % of the time is protoST: how protoCore stores objects and collections (with diagrams of each structure), the collector, the VM and the actors. The last six minutes are a preview of **protoBaseST**, a perennial object database written in protoST, which will have its own talk.
+A single two-hour session, with 30 slides and an appendix. 90 % of the time is protoST: how protoCore stores objects and collections (with diagrams of each structure), the collector, the VM and the actors, and explicit state. At the end, one slide on **protoBaseST**, a perennial object database written in protoST, which will have its own talk.
 
-| Time (2 h) | Time (90 min) | Block | What we do |
-| --- | --- | --- | --- |
-| 0:00 | 0:00 | Opening | The bet, what protoST is and is not, what is new since November |
-| 0:10 | 0:08 | I — The object | The cell and the word; identity, state and value; the shared shape; the value tree; writing is publishing |
-| 0:30 | 0:25 | II — The collections | What structure is under each class; the RRB list; ropes; dictionaries; what is perennial; what we found |
-| 0:45 | 0:38 | III — The collector | Mark-sweep with no write barrier, what was measured, the decisions the core imposes |
-| 0:55 | — | Lab 1 | Exercises 1, 11 and 2 (3 and 4 stay for home) |
-| 1:10 | 0:48 | IV — The VM and the actors | Bytecode, send, exceptions, actors, the lesson of the buried actor, how far it scales |
-| 1:30 | — | Lab 2 | Exercises 8 and 10 (5, 6, 7 and 9 stay for home) |
-| 1:40 | 1:03 | Direction | Explicit state: the modifiers shipped in 0.17.0; value classes are a proposal for 0.18.0 |
-| 1:48 | 1:11 | What I do not know | Open lines for anyone who wants to get involved |
-| 1:52 | 1:15 | protoBaseST | A preview of the next talk |
-| 1:58 | 1:21 | Questions | |
+| Time (2 h) | Time (90 min) | Block | Slides | What we do |
+| --- | --- | --- | --- | --- |
+| 0:00 | 0:00 | Premise | 1–3 | protoCore's design decisions and their consequence in protoST |
+| 0:05 | 0:04 | I — The object | 4–9 | The cell and the word; identity, state and value; the shared shape; the value tree; writing is publishing; guarantees |
+| 0:25 | 0:22 | II — The collections | 10–16 | What structure is under each class; the RRB list and its costs; ropes; dictionaries; what is perennial; the defects fixed in 0.17.3 |
+| 0:40 | 0:36 | III — The collector | 17–19 | Mark-sweep with no write barrier; what was measured |
+| 0:50 | — | Lab 1 | — | Exercises 1, 11 and 2 (3 and 4 stay for home) |
+| 1:05 | 0:45 | IV — The VM and the actors | 20–26 | Compilation, send, IVAR_GROUP, exceptions, actors, the paths of `wait`, scaling |
+| 1:30 | — | Lab 2 | — | Exercises 8 and 10 (5, 6, 7 and 9 stay for home) |
+| 1:40 | 1:00 | V — Explicit state and limits | 27–28 | The 0.17.0 modifiers, the value classes proposed for 0.18.0; what the model excludes and what is missing |
+| 1:50 | 1:10 | protoBaseST | 29 | A large program on protoST |
+| 1:52 | 1:12 | Questions | 30 | With the appendix at hand |
 
 Work in pairs if you can: one predicts, the other runs. Whatever is not finished in the room stays as homework; the "Where to get involved" section proposes lines to follow.
 

@@ -12,21 +12,20 @@ Cada ejercicio tiene la misma forma: una **pregunta**, un **programa de partida*
 
 ## La jornada: dos horas, casi todas de protoST
 
-Una sola sesión de dos horas. El 90 % del tiempo es protoST: cómo guarda protoCore los objetos y las colecciones (con diagramas de cada estructura), el recolector, la VM y los actores. Los últimos seis minutos son un adelanto de **protoBaseST**, una base de datos de objetos perenne escrita en protoST, que tendrá su propia charla.
+Una sola sesión de dos horas, con 30 slides y un apéndice. El 90 % del tiempo es protoST: cómo guarda protoCore los objetos y las colecciones (con diagramas de cada estructura), el recolector, la VM y los actores, y el estado explícito. Al final, una slide sobre **protoBaseST**, una base de datos de objetos perenne escrita en protoST, que tendrá su propia charla.
 
-| Hora (2 h) | Hora (90 min) | Bloque | Qué se hace |
-| --- | --- | --- | --- |
-| 0:00 | 0:00 | Apertura | La apuesta, el posicionamiento, qué cambió desde noviembre |
-| 0:10 | 0:08 | I — El objeto | La celda y la palabra; identidad, estado y valor; la forma compartida; el árbol de valores; escribir es publicar |
-| 0:30 | 0:25 | II — Las colecciones | Qué estructura hay debajo de cada clase; la lista RRB; cuerdas; diccionarios; lo perenne; lo que encontramos |
-| 0:45 | 0:38 | III — El recolector | Mark-sweep sin write barrier, lo medido, las decisiones que el núcleo impone |
-| 0:55 | — | Laboratorio 1 | Ejercicios 1, 11 y 2 (3 y 4 quedan para casa) |
-| 1:10 | 0:48 | IV — La VM y los actores | Bytecode, envío, excepciones, actores, la lección del actor enterrado, cuánto escala |
-| 1:30 | — | Laboratorio 2 | Ejercicios 8 y 10 (5, 6, 7 y 9 quedan para casa) |
-| 1:40 | 1:03 | Dirección | Estado explícito: los modificadores salieron en 0.17.0; las clases valor son una propuesta para 0.18.0 |
-| 1:48 | 1:11 | Lo que no sé | Líneas abiertas para quien quiera meterse |
-| 1:52 | 1:15 | protoBaseST | Un adelanto de la próxima charla |
-| 1:58 | 1:21 | Preguntas | |
+| Hora (2 h) | Hora (90 min) | Bloque | Slides | Qué se hace |
+| --- | --- | --- | --- | --- |
+| 0:00 | 0:00 | Premisa | 1–3 | Las decisiones de diseño de protoCore y su consecuencia en protoST |
+| 0:05 | 0:04 | I — El objeto | 4–9 | La celda y la palabra; identidad, estado y valor; la forma compartida; el árbol de valores; escribir es publicar; garantías |
+| 0:25 | 0:22 | II — Las colecciones | 10–16 | Qué estructura hay debajo de cada clase; la lista RRB y sus costos; cuerdas; diccionarios; lo perenne; los defectos corregidos en 0.17.3 |
+| 0:40 | 0:36 | III — El recolector | 17–19 | Mark-sweep sin write barrier; lo medido |
+| 0:50 | — | Laboratorio 1 | — | Ejercicios 1, 11 y 2 (3 y 4 quedan para casa) |
+| 1:05 | 0:45 | IV — La VM y los actores | 20–26 | Compilación, envío, IVAR_GROUP, excepciones, actores, los caminos de `wait`, escalado |
+| 1:30 | — | Laboratorio 2 | — | Ejercicios 8 y 10 (5, 6, 7 y 9 quedan para casa) |
+| 1:40 | 1:00 | V — Estado explícito y límites | 27–28 | Los modificadores de 0.17.0, las clases valor propuestas para 0.18.0; lo que el modelo excluye y lo que falta |
+| 1:50 | 1:10 | protoBaseST | 29 | Un programa grande sobre protoST |
+| 1:52 | 1:12 | Preguntas | 30 | Con el apéndice a mano |
 
 Trabajen de a dos si pueden: uno predice, el otro corre. Lo que no termine en la sala queda como tarea; la sección "Dónde meterse" propone líneas para seguir.
 

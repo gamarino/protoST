@@ -12,10 +12,11 @@ A two-hour talk and workshop for the Argentine Smalltalk Foundation
 - **The VM and the actors.**
 - **The direction of the language.** Explicit state.
 
-The last six minutes are a preview of protoBaseST, which will have its own
-talk. The diagrams come from the protoCore 3.6.2 code, not from the
-documentation. Preparing the talk found three problems, which are shown as
-they are on the "What we found" slide.
+protoBaseST takes one slide at the end; it will have its own talk. There are
+30 slides plus an appendix for questions, in a technical and neutral
+register. The diagrams come from the protoCore 3.6.2 code, not from the
+documentation. Comparing the code with the diagrams found three defects,
+fixed in 0.17.3; slide 16 describes them.
 
 This is the English version. The Spanish version is the primary one and lives
 at the talk root, one level up ([`../README.md`](../README.md)).

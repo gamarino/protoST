@@ -12,10 +12,11 @@ Charla-taller de dos horas para la Fundación Argentina de Smalltalk, con el
 - **La VM y los actores.**
 - **La dirección del lenguaje.** El estado explícito.
 
-Los últimos seis minutos son un adelanto de protoBaseST, que tendrá su propia
-charla. Los diagramas salen del código de protoCore 3.6.2, no de la
-documentación. Preparar la charla encontró tres problemas, que se muestran tal
-cual en la slide "Lo que encontramos".
+protoBaseST ocupa una slide al final; tendrá su propia charla. Son 30 slides
+más un apéndice para las preguntas, en un registro técnico y neutro. Los
+diagramas salen del código de protoCore 3.6.2, no de la documentación.
+Comparar el código con los diagramas encontró tres defectos, corregidos en
+0.17.3; la slide 16 los describe.
 
 English version: [`en/`](en/).
 
