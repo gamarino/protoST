@@ -3,6 +3,25 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
+## 0.17.5 — 2026-12-04
+
+Patch release. **Requires protoCore 3.6.1**, as 0.17.4 did, and protoIO 0.7.1
+at build time. The `.deb` is built against protoCore 3.6.2. No runtime
+change.
+
+### Documentation
+
+- **The 2026-12-17 FAST talk deck is rewritten**, in Spanish and English, so
+  the package installs it under `/usr/share/protoST/talks`.
+  - **Before.** 70 slides, with positioning and discussion slides between
+    the technical parts.
+  - **Now.** 30 talk slides plus a 24-slide appendix, in a technical and
+    neutral register: each slide states a technical fact with its source.
+    The discussion questions are in the speaker notes and the script. The
+    script, workbook agendas and READMEs follow the new numbering; the PDFs
+    are regenerated.
+- **The talk installs 0.17.5.**
+
 ## 0.17.4 — 2026-12-03
 
 Patch release. **Requires protoCore 3.6.1**, as 0.17.3 did, and protoIO 0.7.1

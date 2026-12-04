@@ -2,7 +2,7 @@
 
 Cada respuesta dice qué está verificado y dónde. Si la respuesta es "no
 sabemos" o "no funciona todavía", se dice así. Las referencias a protoCore
-son de la versión 3.6.2; las de protoST, de 0.17.4.
+son de la versión 3.6.2; las de protoST, de 0.17.5.
 
 ## Las estructuras
 

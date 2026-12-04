@@ -2,7 +2,7 @@
 
 Each answer says what is verified and where. If the answer is "we do not
 know" or "it does not work yet", it says so. References to protoCore are to
-version 3.6.2; those to protoST, to 0.17.4.
+version 3.6.2; those to protoST, to 0.17.5.
 
 ## The structures
 

@@ -24,7 +24,7 @@ Reglas para todo el guion:
   modificadores de estado salieron en 0.17.0; las clases valor son una
   propuesta para 0.18.0.
 
-Antes de empezar: `protost --version` debe decir `protoST 0.17.4`; terminal
+Antes de empezar: `protost --version` debe decir `protoST 0.17.5`; terminal
 con fuente grande en `docs/talks/2026-12-17-fas/ejercicios`; `./verificar.sh`
 corrido una vez esa mañana.
 
@@ -109,8 +109,9 @@ escritura?
 ## 0:50 — Laboratorio 1 (15 min)
 
 Ejercicios 1, 11 y 2, en ese orden. Antes del 11, pedir la predicción de
-cuánto tarda **una** inserción al medio. Con 0.17.4, menos de un
-microsegundo; con 0.17.2, 75 ms.
+cuánto tarda **una** inserción al medio. Desde 0.17.3, alrededor de un
+microsegundo (10 000 en 8 a 11 ms en la Ryzen 5 5500U, corridas del 3/12 y
+el 4/12; la slide cita la de 8 ms); con 0.17.2, 75 ms.
 
 ## 1:05 — Parte IV: la VM y los actores (25 min · slides 20 a 26)
 
