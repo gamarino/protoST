@@ -92,8 +92,13 @@ one carefully.
 
 ## 1.3 Installing and building
 
-protoST depends on protoCore, which must be built first. From the protoST
-checkout:
+To build protoST you need a C++20 compiler and CMake 3.20 or newer;
+protoCore 3.6.1 or later (below 4.0), installed or built in a sibling
+`../protoCore` checkout; protoIO 0.7.1 or a later 0.7.x (installed, or a
+sibling `../protoIO` checkout that the build compiles with protoST); the
+OpenSSL development headers (for TLS); and readline (for the REPL, except on
+Windows). [`docs/INSTALLATION.md`](../INSTALLATION.md) lists the
+prerequisites in full. Then, from the protoST checkout:
 
 ```bash
 cd protoST
@@ -102,9 +107,9 @@ cmake --build build -j
 ```
 
 This produces the runtime executable `build/protost`. The rest of the tutorial
-assumes you run it as `./build/protost` from the project root. To install a
-package instead of building, and for the protoCore version protoST needs, see
-[`docs/INSTALLATION.md`](../INSTALLATION.md).
+assumes you run it as `./build/protost` from the project root. On Debian or
+Ubuntu you can install the `.deb` package instead of building (it depends on
+protoCore's own package); see [`docs/INSTALLATION.md`](../INSTALLATION.md).
 
 ## 1.4 Running protoST code
 

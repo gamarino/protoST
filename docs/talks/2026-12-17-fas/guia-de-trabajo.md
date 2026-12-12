@@ -31,7 +31,7 @@ Trabajen de a dos si pueden: uno predice, el otro corre. Lo que no termine en la
 
 ## Preparación (antes del 17/12)
 
-Instalen antes de venir: en la sala no hay tiempo para compilar. Necesitan **protoST 0.17.5 sobre protoCore 3.6.2** (0.17.5 acepta protoCore 3.6.1 o posterior, pero el `.deb` está compilado contra 3.6.2). No usen 0.17.2 ni anteriores: no tienen los arreglos de los hallazgos de esta charla, y el ejercicio 11 da otra cosa.
+Instalen antes de venir: en la sala no hay tiempo para compilar. Necesitan **protoST 0.17.5 sobre protoCore 3.6.2** (0.17.5 acepta protoCore 3.6.1 o posterior, pero el `.deb` está compilado contra 3.6.2). protoCore 3.7.0 (11/12) también sirve: el `.deb` de 0.17.5 pide `protocore (>= 3.6.2), protocore (<< 4)`, y el 12/12/2026, en un contenedor `ubuntu:24.04` limpio, `protoCore-3.7.0-Linux.deb` y `protost-0.17.5-Linux.deb` (los dos de las releases de GitHub) se instalaron juntos y `ejercicios/verificar.sh` y `en/exercises/verify.sh` dieron 11 de 11. No usen 0.17.2 ni anteriores: no tienen los arreglos de los hallazgos de esta charla, y el ejercicio 11 da otra cosa.
 
 **Ubuntu 24.04 o Windows con WSL2 (recomendado).** Son dos paquetes `.deb` de las releases de GitHub:
 
@@ -80,7 +80,7 @@ Todo esto está en `CHANGELOG.md` y `docs/STATUS.md`; acá va lo que cambia algo
 - **0.17.3, parche (3/12).** Los tres hallazgos de preparar esta charla: insertar y borrar por índice en `OrderedCollection` en O(log n) y en una sola versión ([#39](https://github.com/gamarino/protoST/issues/39)), `Dictionary` y `Set` que publican mapa y tamaño juntos ([#40](https://github.com/gamarino/protoST/issues/40)) y la documentación al día ([#41](https://github.com/gamarino/protoST/issues/41)).
 - **0.17.4, parche (3/12).** Los scripts de las demos de la charla del 15/10 aceptan protoST 0.6.6 o posterior (antes exigían exactamente 0.6.6); las cuatro dan la misma salida con 0.17.4.
 - **0.17.5, parche (4/12).** Sin cambios en el runtime: el paquete instala este deck de la charla, reescrito en 30 slides más un apéndice.
-- **Tests.** 1634 casos de `ctest` en Linux, todos pasando con 0.17.5 sobre protoCore 3.6.2 (`docs/STATUS.md`); los del grupo `tsan` también bajo ThreadSanitizer. Son programas propios: no hay suite ANSI.
+- **Tests.** 1637 casos de `ctest` en Linux, todos pasando con 0.17.5 (12/12/2026, compilado contra protoCore 3.7.0); los del grupo `tsan` también bajo ThreadSanitizer. Son programas propios: no hay suite ANSI.
 
 ## Laboratorio 1 — Identidad, estado y valor
 
@@ -106,7 +106,7 @@ El `String` no tiene identidad mutable detrás: es el valor mismo (una cuerda de
 
 **Discusión.** Con el objeto común se pierde la mayoría de los incrementos (medido el 23/11, tres corridas: 190 207, 183 468 y 215 498 de 800 000), pero el objeto nunca queda en un estado roto. Cada escritura de variable de instancia es atómica: el CAS sobre la tabla de mutables reintenta hasta publicar. Lo que no es atómico es `n := n + 1`, que son dos operaciones: leer y publicar. Gana la última escritura.
 
-Las dos correcciones son las dos herramientas del modelo:
+Las correcciones son las herramientas del modelo:
 
 - el **actor** serializa la lógica: un mensaje por vez;
 - el **Atom** es una celda con compare-and-swap; `swap:` reintenta el bloque, que debe ser puro;
@@ -132,7 +132,7 @@ Una tercera, menos visible: una racha de asignaciones a variables de instancia s
 
 ## Laboratorio 1 (cont.) — Las estructuras debajo de cada clase
 
-La parte II del deck dibuja cada estructura de protoCore desde su código (protoCore 3.6.2, `headers/proto_internal.h`). Lo esencial para el ejercicio 11:
+La parte II del deck dibuja cada estructura de protoCore desde su código (protoCore 3.6.2, `headers/proto_internal.h`). En protoCore 3.7.0 las estructuras internas se movieron: `headers/proto_internal.h` ya no existe y su contenido está en `core/*/…Internal.h` (`core/base/BaseInternal.h` para la celda y la palabra, `core/object/ObjectInternal.h`, `core/list/ListInternal.h`, `core/string/StringInternal.h`, `core/keyed/KeyedInternal.h`); `core/ProtoObject.cpp` pasó a `core/object/` (el camino de escritura está en `core/object/ObjectAttributes.cpp`). Lo esencial para el ejercicio 11:
 
 | Clase de Smalltalk | Debajo, en protoCore | Leer | Escribir |
 | --- | --- | --- | --- |
@@ -285,7 +285,7 @@ protost 10-escalar.st        # por omisión: un worker por hilo de hardware, has
 
 **Pregunta.** Contar los primos hasta 120 000 en un hilo y repartido en 12 actores. ¿La aceleración es lineal hasta los núcleos físicos?
 
-**Discusión.** Medido el 23/11 (dos corridas por punto, máquina cargada): 1,0× con un worker; 1,9 a 2,1× con dos; 2,4 a 3,4× con cuatro; 2,6 a 4,4× con seis; 3,7 a 3,8× con el pool por omisión (8 workers en esa máquina). La dispersión es la carga de la máquina, y por eso no es una curva. No hay lock global: el límite viene del costo de las escrituras (cada asignación a una variable capturada o de instancia publica una instantánea), del recolector cuando se asigna (ejercicio 4) y del pool, que por omisión no pasa de 8 workers. Los workers solo crecen, hasta 256, mientras hay hilos bloqueados en E/S o en una espera que llegó al tope de ayuda (S40).
+**Discusión.** Medido el 23/11 (dos corridas por punto, máquina cargada): 1,0× con un worker; 1,9 a 2,1× con dos; 2,4 a 3,4× con cuatro; 2,6 a 4,4× con seis; 3,7 a 3,8× con el pool por omisión (8 workers en esa máquina). La dispersión es la carga de la máquina, y por eso no es una curva. No hay lock global: el límite viene del costo de las escrituras (cada asignación a una variable capturada o de instancia publica una instantánea), del recolector cuando se asigna (ejercicio 4) y del pool, que por omisión no pasa de 8 workers. Los workers solo crecen, hasta 256, mientras hay hilos bloqueados en E/S o en una espera que llegó al tope de ayuda (S40). El benchmark `parallel_speedup` del README (otra carga, 12 actores) da 2,07× con el pool por omisión (12/12/2026): la cifra depende del programa.
 
 **Para discutir.** Una VM de Smalltalk con green threads no escala nada en núcleos; una con un lock global, tampoco. ¿Qué aceleración tendría que mostrar protoST para que les importe, y en qué tipo de programa?
 
@@ -293,7 +293,7 @@ protost 10-escalar.st        # por omisión: un worker por hilo de hardware, has
 
 **Qué salió y qué no.** La parte I del diseño está en la release [v0.17.0](https://github.com/gamarino/protoST/releases/tag/v0.17.0) (`docs/LANGUAGE.md` §4.13, `docs/STATUS.md` D60 a D63): los modificadores de variables de instancia, `update:with:` y `compareAndSet:from:to:`. Las **clases valor siguen siendo una propuesta para 0.18.0**: no están implementadas. La spec completa es `docs/superpowers/specs/2026-11-23-explicit-state-design.md` ([PR #25](https://github.com/gamarino/protoST/pull/25); el orden de entrega está en su sección 15).
 
-**El problema.** El programador no podía decir qué estado está pensado para cambiar, cuál no debe cambiar nunca y cuál se comparte entre hilos y solo debe cambiar por compare-and-swap. protoBaseST lo tuvo que decir igual, por convención: un test que busca `:=` y los CAS a mano en las fuentes contra una lista de 59 excepciones permitidas, e inicializadores privados `_publish…:` escritos a mano. protoBaseST 0.4.x sigue corriendo sobre 0.17.0 (con el aviso de deprecación); la 0.5.0 migra.
+**El problema.** El programador no podía decir qué estado está pensado para cambiar, cuál no debe cambiar nunca y cuál se comparte entre hilos y solo debe cambiar por compare-and-swap. protoBaseST lo tuvo que decir igual, por convención: un test que busca `:=` y los CAS a mano en las fuentes contra una lista de 166 excepciones permitidas, e inicializadores privados `_publish…:` escritos a mano. protoBaseST 0.4.1 exige 0.17.0 y ya usa `compareAndSet:from:to:`, sin aviso; la 0.5.0, prevista para protoST 0.18.0 y sin empezar, migra a las clases valor y a los campos declarados (CHANGELOG 0.4.1 de protoBaseST).
 
 **Lo que ya está en 0.17.0.**
 
@@ -316,12 +316,12 @@ protost 10-escalar.st        # por omisión: un worker por hilo de hardware, has
 
 ## Un adelanto: protoBaseST
 
-protoBaseST es una base de datos de objetos perenne escrita en protoST, en la tradición que abrió GemStone. En esta charla aparece solo seis minutos, como invitación a la próxima:
+protoBaseST es una base de datos de objetos perenne escrita en protoST, en la tradición que abrió GemStone. En esta charla aparece solo unos minutos, como invitación a la próxima:
 
-- **Los mismos bytes en disco que `proto_db`.** Un espacio escrito por `proto_db` en Python lo lee protoBaseST, y al revés, con dumps idénticos (formato 4, con los vectores de conformidad de `proto_db`).
+- **Los mismos bytes en disco que `proto_db`.** Con `proto_db` hasta 2.0.0rc4, un espacio escrito por uno lo lee el otro, con dumps idénticos (formato 4, con los vectores de conformidad de `proto_db`). `proto_db` 2.0.0rc5 marca cada raíz que publica con la versión 7 (su modelo de precondiciones) y protoBaseST rechaza abrir ese espacio; portar el modelo es una propuesta abierta (`docs/proposals/2026-11-24-precondition-concurrency-model.md` §6 de protoBaseST).
 - **El commit es el patrón de esta charla.** Instantánea, cálculo sin efectos, publicación condicional y reintento: aislamiento por snapshot, read sets verificados al commit, merges de escrituras ciegas.
-- **Más de lo que parece.** Un cluster con lease de mayoría (probado en un simulador con defectos plantados y con procesos reales matados con `kill -9`), índices con el planificador de `proto_db` y búsqueda vectorial con sumas `fsum`.
-- **Lo honesto.** Es un prototipo para discutir, no un producto: de 3,5 a 35 veces más lento que `proto_db` en cada operación medida. Y ya encontró un bug de protoST que la suite no veía: S48, el actor enterrado.
+- **Más de lo que parece.** Un cluster con lease de mayoría (probado en un simulador con defectos plantados y con procesos reales matados con `kill -9`), índices con el planificador de `proto_db` 2.0.0rc4 y búsqueda vectorial con sumas `fsum`.
+- **Lo honesto.** Es un prototipo para discutir, no un producto: de 3,5 a 35 veces más lento que `proto_db` en índices y consultas; en vectores, de 2 a 12 veces contra su modo Python puro y cientos de veces contra su modo numpy (`docs/deviations.md` de protoBaseST, Performance; una máquina, nada re-medido sobre protoST 0.17). Y ya encontró un bug de protoST que la suite no veía: S48, el actor enterrado.
 
 Su material (los decks de la versión combinada del 3/12, los ejercicios, el menú de proyectos voluntarios y la charla sobre el registro de clases) está en <https://github.com/gamarino/protoBaseST/tree/main/docs/talks>.
 
@@ -357,7 +357,7 @@ Ninguna de estas tiene respuesta cerrada; elijan la que les interese. Un issue o
 | Interoperación | `docs/INTEROP.md` (§4.0 y §4.3 están al día; §0 es del 29/9) |
 | El recolector de protoCore | `protoCore/docs/GarbageCollector.md`, `protoCore/docs/MemoryModel.md` |
 | Formas y listas en protoCore | CHANGELOG de protoCore 3.6.0 (RRB), 3.6.1 (`ProtoShape`) y 3.6.2 (transiciones de formas); `protoCore/docs/LIST_RRB_DESIGN.md` |
-| Las estructuras, en el código | `protoCore/headers/proto_internal.h` (celdas, `ProtoObjectCell`, listas, cuerdas, mapas), `protoCore/core/ProtoObject.cpp` (camino de escritura) |
+| Las estructuras, en el código | protoCore 3.7.0: `protoCore/core/base/BaseInternal.h` (celdas, la palabra), `core/object/ObjectInternal.h` (`ProtoObjectCell`), `core/list/ListInternal.h`, `core/string/StringInternal.h`, `core/keyed/KeyedInternal.h` (listas, cuerdas, mapas), `protoCore/core/object/ObjectAttributes.cpp` (camino de escritura); en 3.6.2 eran `headers/proto_internal.h` y `core/ProtoObject.cpp` |
 | Módulos UMD | `protoCore/docs/MODULE_DISCOVERY.md` |
 | Depuración con VS Code | `docs/debugging.md` |
 | protoBaseST (el adelanto y su material) | <https://github.com/gamarino/protoBaseST/tree/main/docs/talks> |

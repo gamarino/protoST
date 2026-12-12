@@ -1,6 +1,7 @@
 # protoST benchmarks
 
-The protoST performance benchmark suite (Roadmap **Track 11**). Two families:
+The protoST performance benchmark suite (Roadmap **Track 11**): two benchmark
+families and the constant-read gate of 0.17.0.
 
 ## 1. Comparable workloads — `comparable/`
 
@@ -28,12 +29,29 @@ column; they showcase protoST's distinctive feature.
 
 | File | What it measures |
 |---|---|
-| `parallel_speedup.st` | 12 CPU-bound worker actors — wall-clock with the full worker pool vs `PROTOST_WORKERS=1`; the harness reports the speedup. |
-| `cooperative_yield.st` | 1000 waiter actors, each parked on a nested `wait`, all hosted on K=2 worker threads — what thread-per-actor blocking cannot do. |
-| `message_throughput.st` | 2000 drained round-trip sends through one actor's mailbox; the harness reports messages/second. Runs by default; `--skip-throughput` opts out. (It was once opt-in because of D23, a scheduler deadlock under sustained mailbox load — now fixed; see `docs/STATUS.md`.) |
-| `multi_producer.st` | Driver actors each fanning out sends to their own sink actors, then waiting on the Futures: multi-producer message throughput. |
-| `saturation.st`, `saturation_big.st`, `saturation_8a.st`, `saturation_32a.st`, `saturation_128a.st` | Worker-pool drain capacity: mailboxes pre-filled while the pool is paused, then drained (`saturation.st`); `saturation_big.st` is the larger, allocation-bound variant (32 actors x 50 messages); the `_Na` variants vary the number of actors against the number of workers. |
-| `mailbox_send_cost.st`, `mailbox_send_contended.st`, `mailbox_send_headroom.st` | The cost of one mailbox send: uncontended with the pool stopped, eight producers into one sink, and a 200,000-message backlog. Run through `run_mailbox_bench.sh`, which refuses to start while another benchmark runs and verifies each program's self-reported work. |
+| `parallel_speedup.st` | 12 CPU-bound worker actors — wall-clock with the default worker pool (one worker per hardware thread, at most 8) vs `PROTOST_WORKERS=1`; the harness reports the speedup. |
+| `cooperative_yield.st` | 1000 waiter actors, each parked on a nested `wait`, all hosted on K=2 worker threads (the harness sets `PROTOST_WORKERS=2`) — what thread-per-actor blocking cannot do. |
+| `message_throughput.st` | 2000 drained round-trip sends through one actor's mailbox; the harness reports messages/second. Runs by default with the other actor benchmarks; `--skip-actors` skips all of them. (It was once opt-in because of D23, a scheduler deadlock under sustained mailbox load — now fixed; see `docs/STATUS.md`.) |
+| `multi_producer.st` | 8 producer actors, each sending to its own 12 sink actors and waiting on every Future (96,000 messages): multi-producer message throughput. Not run by the harness; run it with `protost` directly. |
+| `saturation.st`, `saturation_big.st`, `saturation_8a.st`, `saturation_32a.st`, `saturation_128a.st` | Worker-pool drain capacity: mailboxes pre-filled while the pool is paused, then drained (`saturation.st`); `saturation_big.st` is the larger, allocation-bound variant (32 actors x 50 messages), which the harness runs with `PROTOST_WORKERS` from 1 to min(6, CPUs); the `_Na` variants vary the number of actors against the number of workers and, like `saturation.st`, are run by hand. |
+| `mailbox_send_cost.st`, `mailbox_send_contended.st`, `mailbox_send_headroom.st` | The cost of one mailbox send: uncontended with the pool stopped, eight producers into one sink, and a 200,000-message backlog. Run through `run_mailbox_bench.sh` (below). |
+
+### Running the mailbox benchmarks
+
+```bash
+benchmarks/actors/run_mailbox_bench.sh [--runs N] [--label TEXT]   # N defaults to 5
+```
+
+It runs `mailbox_send_cost.st` and `mailbox_send_contended.st`, the second for
+each worker count in `WORKER_SWEEP` (default `"1 2 4 6"`);
+`mailbox_send_headroom.st` runs only with `WITH_HEADROOM=1`. It refuses to
+start while another proto* benchmark runs, records the load average before
+and after, checks every child's exit status, and verifies the work each
+program self-reports (`VERIFIED` against `EXPECTED`), aborting on a mismatch.
+The programs print their key-value lines with `displayNl`, and the runner
+sets `LC_NUMERIC=C`, so its `printf` reads decimal points under any locale.
+`PROTOST_BIN` defaults to `build_release/protost`; `BENCH_TMPDIR` to
+`bench-tmp` beside that binary.
 
 ## 3. The constant-read gate — `const_read_gate.py`
 
@@ -79,17 +97,22 @@ the gate programs); `micro/instances.st`, `micro/vm_ops.st`,
 ## Running
 
 ```bash
-cmake -B build -S . && cmake --build build -j     # build protost first
+cmake -S . -B build_release -DCMAKE_BUILD_TYPE=Release
+cmake --build build_release -j                    # build protost first
 benchmarks/run.sh                                 # run everything
 # or directly:
 python3 benchmarks/run_benchmarks.py --output benchmarks/reports/NAME.md
 ```
 
-The harness does `WARMUP_RUNS` warmup + `N_RUNS` timed runs per benchmark
-(same discipline as protoPython's harness), reports the median wall-clock and a
-geometric mean, and writes a dated markdown report to `reports/`.
+The harness does `--warmup N` warm-up runs (default 2) and `--runs N` timed
+runs (default 5) per benchmark (same discipline as protoPython's harness),
+reports the median wall-clock and a geometric mean, and with `--output` writes
+a markdown report. Every run must print its `VERIFIED` value (`BENCH_RESULT`
+for the CPython twins); a missing or wrong value fails the harness.
+`--no-python` skips the CPython and protopy twins, `--skip-actors` the actor
+benchmarks.
 
-Environment variables: `PROTOST_BIN` (default `./build/protost`), `CPYTHON_BIN`
+Environment variables: `PROTOST_BIN` (default `build_release/protost`), `CPYTHON_BIN`
 (default `python3`), `PROTOPY_BIN` (autodetected from `../protoPython/build*`;
 the protopy column is skipped if no binary is found — the run does not fail).
 
@@ -113,6 +136,7 @@ python3 benchmarks/compare_builds.py --json out.json \
     old=/usr/bin/protost new=/usr/bin/protost --libdir new=/path/to/protoCore/lib
 ```
 
-Reports live in `reports/`, one dated file per run; the first is
-`reports/2026-05-21-baseline.md`, the latest
-`reports/2026-10-12-protocore-2.14.6.md` (raw data in `reports/data/`).
+Reports live in `reports/`, one dated file (or directory) per run; the first
+is `reports/2026-05-21-baseline.md`, the latest
+[`reports/2026-12-12-protocore-3.7.0.md`](reports/2026-12-12-protocore-3.7.0.md)
+(0.17.5 on protoCore 3.7.0; raw data in `reports/data/2026-12-12/`).

@@ -31,8 +31,11 @@ which is written for the other audience, and go on to
 the command line or the network.
 
 **If you are a Smalltalk programmer.** You can skim Chapters 2–9: they are
-standard Smalltalk-80 and you will recognise almost everything (the Python/JS
-bridges are not aimed at you, and skipping them costs you nothing). Then read
+mostly standard Smalltalk-80 and you will recognise almost everything (the
+Python/JS bridges are not aimed at you, and skipping them costs you nothing).
+Stop at what is protoST's own: explicit state and call-form methods in
+Chapter 5 (§5.9, §5.11), and the `decimal` and `calendar` modules in
+Chapter 9, which are not Pharo's. Then read
 [Chapter 10](tutorial/10-actors-and-futures.md) (actors and futures),
 [Chapter 11](tutorial/11-advanced-object-model.md) (multiple inheritance,
 mixins, runtime composition) and especially
@@ -49,12 +52,12 @@ network.
 | 2 | [Everything is an object, everything is a message](tutorial/02-objects-and-messages.md) | The core idea; unary/binary/keyword messages and precedence; the "no control-flow keywords" revelation. |
 | 3 | [Variables, assignment, literals](tutorial/03-variables-and-literals.md) | `:=`, numbers (including `LargeInteger` and `Float`), strings, symbols, characters, arrays. |
 | 4 | [Blocks](tutorial/04-blocks.md) | `[ :x \| … ]`, `value`/`value:`, blocks as closures, control flow as messages. |
-| 5 | [Classes, objects, methods](tutorial/05-classes-and-methods.md) | `subclass:`, `>>` methods, instance variables, `self`, `super`, class-side methods. |
+| 5 | [Classes, objects, methods](tutorial/05-classes-and-methods.md) | `subclass:`, `>>` methods, instance variables, `self`, `super`, class-side methods and class variables; constant, write-once and atomic variables; call-form methods. |
 | 6 | [Non-local return](tutorial/06-non-local-return.md) | `^` from inside a block; the home method. |
 | 7 | [Exceptions](tutorial/07-exceptions.md) | `Error`/`Warning`, `signal`, `on:do:`, `ensure:`, `resume:`/`retry`/`pass`. |
 | 8 | [Collections](tutorial/08-collections.md) | `Array`, `OrderedCollection`, `Set`, `Dictionary`, `Bag`, `Interval`; the iteration protocol. |
-| 9 | [The standard library](tutorial/09-standard-library.md) | `Stream`, the math protocol, `Random`, `JSON`, `Time`; `Import from:`. |
-| 10 | [Actors and futures](tutorial/10-actors-and-futures.md) | `asActor`, asynchronous sends, `Future`/`wait`, cooperative yield, deadlines (`within:`, `waitWithin:`). |
+| 9 | [The standard library](tutorial/09-standard-library.md) | `Stream`, the math protocol, `Random`, `JSON`, `Time`; `Import from:`; the `decimal`, `calendar` and `uuid` modules. |
+| 10 | [Actors and futures](tutorial/10-actors-and-futures.md) | `asActor`, asynchronous sends, `Future`/`wait`, cooperative yield, errors in actors, `Atom` and atomic variables, priority bands, deadlines (`within:`, `waitWithin:`). |
 | 11 | [The advanced object model](tutorial/11-advanced-object-model.md) | `uses:` multiple inheritance and mixins; `addBehavior:` runtime composition. |
 | 12 | [Tooling](tutorial/12-tooling.md) | The REPL and its meta-commands; the DAP debugger; the venv. |
 | 13 | [A worked example](tutorial/13-worked-example.md) | A digital-twin program built end to end. |

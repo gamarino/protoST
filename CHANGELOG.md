@@ -3,6 +3,42 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
+## Unreleased
+
+No runtime change. protoCore 3.7.0 (2026-12-11) needs no change: 0.17.5
+builds against it and `ctest` passes 1637 of 1637 cases (687 with the `tsan`
+label), measured 2026-12-12.
+
+### Benchmarks
+
+- **0.17.5 re-measured on protoCore 3.7.0 against 3.6.2**, with an A/A
+  control and an `-falign-functions=32` experiment: no change that clears the
+  noise; the aligned build costs `fib` 5 %
+  (`benchmarks/reports/2026-12-12-protocore-3.7.0.md`).
+- **The actor benchmarks were re-measured in five rounds**, and message
+  throughput is reported in messages per second (enqueue, drain, round trip,
+  many producers), in the same report.
+- **The mailbox benchmarks' output could not be read by their runner.** They
+  printed their key-value lines with `printNl`, which quotes a String, so
+  `run_mailbox_bench.sh` could not parse them; they now use `displayNl`, and
+  the runner sets `LC_NUMERIC=C` so its `printf` reads decimal points under
+  any locale.
+
+### CI
+
+- **Windows:** the ZIP check lists and extracts the archive with Python's
+  `zipfile`; the windows-latest image no longer ships `unzip`.
+
+### Documentation
+
+- **README:** the Performance section gives the 2026-12-12 figures first and
+  moves older measurements under "Earlier measurements"; the Status section is
+  condensed, with the release history left to this file; the `.deb`'s
+  protoCore range (3.6.2 or later below 4.0) is stated; the build
+  instructions pin protoCore `v3.7.0` and protoIO `v0.7.1`.
+- **Dates:** 0.16.0 is dated 2026-11-21 and 0.4.0 2026-09-29, the dates of
+  their tags.
+
 ## 0.17.5 — 2026-12-04
 
 Patch release. **Requires protoCore 3.6.1**, as 0.17.4 did, and protoIO 0.7.1
@@ -457,7 +493,7 @@ actor waiting inside a block for good.
   - the waiting Spinner with the default pool: the waiter stayed buried;
   - the write test hung.
 
-## 0.16.0 — 2026-11-20
+## 0.16.0 — 2026-11-21
 
 **Requires protoCore 3.6.1**, as 0.15.0 did (the floor is unchanged), and
 protoIO 0.7.0 at build time. A minor release: it adds API.
@@ -2935,7 +2971,7 @@ checks).
   needs. The integer workarounds (`IntegerDivision.h`, `wideBitOp`) stay while
   protoST's protoCore floor is 2.5.0: protoCore fixed both defects after it.
 
-## 0.4.0 — the Smalltalk you know, verified (2026-10-03)
+## 0.4.0 — the Smalltalk you know, verified (2026-09-29)
 
 0.4.0 is the release prepared for a technical Smalltalk audience: an
 adversarial audit (about 1,100 probe programs in two rounds, written the way a Pharo

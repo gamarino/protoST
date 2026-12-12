@@ -14,9 +14,13 @@ bug is fixed, move it to *Closed items* with the fixing commit SHA. When a
 relevant checklist line. When a new divergence is discovered, give it a fresh
 stable id and file it in the right bucket.
 
-- **Test suite:** 1634 `ctest` cases on Linux, 1634/1634 passing on
-  2026-12-04 for 0.17.5 (and on 2026-12-03 for 0.17.4 and 0.17.3), against protoCore 3.6.2 (tag `v3.6.2`) and protoIO
-  0.7.1 (the two new cases are the #39 and #40 concurrency tests; 1632 on
+- **Test suite:** 1637 `ctest` cases on Linux; 1637/1637 passing on
+  2026-12-12 for 0.17.5 built against protoCore 3.7.0 and protoIO 0.7.1
+  (`benchmarks/reports/2026-12-12-protocore-3.7.0.md`). The `v0.17.5` tag
+  registers the same 1637 cases; the 1634 recorded for it on 2026-12-04 (and
+  on 2026-12-03 for 0.17.4 and 0.17.3, against protoCore 3.6.2, tag `v3.6.2`,
+  and protoIO 0.7.1) does not match that count and was not reproduced
+  (the two new cases are the #39 and #40 concurrency tests; 1632 on
   2026-11-25 for 0.17.2, where S50's unit case is the new one; 1631 for 0.17.0, against protoCore
   3.6.1; the 135 new cases are the
   `tests/conformance/16-explicit-state/` programs (the concurrency cases T1,
@@ -62,7 +66,12 @@ stable id and file it in the right bucket.
   well, `docs/INSTALLATION.md`, "Windows (MSVC)"). `cli_concurrent_first_call`
   (S19) gates CI again since 0.6.3. The history of earlier counts is in
   `CHANGELOG.md`.
-- **protoCore, protoIO:** 0.10.0 requires protoIO 0.5.0 or a
+- **protoCore, protoIO:** 0.17.5, like 0.13.0 to 0.17.4, requires protoCore
+  3.6.1 or later, below 4.0 (`ProtoObject::newClone`), and protoIO 0.7.1 or a
+  later 0.7.x at build time. Its `.deb` is built against protoCore 3.6.2 and
+  depends on `protocore (>= 3.6.2), protocore (<< 4)`, so it also installs
+  with protoCore 3.7.0 (released 2026-12-11: SOVERSION 5, no API change).
+  History: 0.10.0 required protoIO 0.5.0 or a
   later 0.5.x, for `ByteArray randomBytes:` and `Time utcMicroseconds` (a
   0.4.x checkout is refused at configure time); 0.9.1 and 0.9.0 require protoIO 0.4.0
   or a later 0.4.x. 0.10.0, 0.9.1, 0.9.0 and 0.8.1 require protoCore
@@ -71,8 +80,8 @@ stable id and file it in the right bucket.
   3.5.0 (SOVERSION 5 in all; 0.8.0 required 3.4.0, which removed
   `ProtoContext::pendingRoot`, so `ProtoContext`'s layout changed; 0.7.0
   required 3.0.0, for the descriptor calling convention and the unified
-  exception model); its
-  `.deb` is built against 3.6.0 and depends on `protocore (>= 3.6.0)`; 3.5.2
+  exception model); 0.10.0's
+  `.deb` was built against 3.6.0 and depended on `protocore (>= 3.6.0)`; 3.5.2
   fixes a race in `ProtoSpace::newThread` that the ThreadSanitizer job found
   (`KNOWN_ISSUES.md` K10). Since
   2.14.6 protoCore's
@@ -97,7 +106,9 @@ stable id and file it in the right bucket.
   that a collection's pause no longer grows with the number of threads);
   precedence and
   details in [`KNOWN_ISSUES.md`](../KNOWN_ISSUES.md) K5.
-- **Last verified:** 2026-11-13, by the test suite above (0.10.0, against
+- **Last verified:** 2026-12-12, by the test suite above (0.17.5 built
+  against protoCore 3.7.0 and protoIO 0.7.1, 1637/1637). Before that,
+  2026-11-13 (0.10.0, against
   protoCore 3.6.0 and protoIO 0.5.0). Also 2026-11-13 (0.9.1, against
   protoCore 3.6.0). Before that, 2026-11-10 (0.9.0, on the branch
   `feature/binary-storage` before its merge; no `.deb` has been built for it).
@@ -113,7 +124,9 @@ stable id and file it in the right bucket.
   was an adversarial Smalltalk-semantics audit of about 1,100 probe programs
   in two rounds; each fix of a wrong result, crash or hang it found carries a
   regression test.
-- **Open bugs:** none (S45-S47, from the adversarial review of S43: an exit with the pool paused while a capped wait was pending, a deadlock verdict lost when the program thread's park was the last event, and a capped park registration that an exception could leave behind, closed for 0.14.2; two performance costs the review found are under *Known performance costs*; S43, the capped waits that polled and starved the ThreadSanitizer job, and S44, `asSortedCollection:` on an empty collection, found by protoBaseST at 0.12.0 and fixed by S42, closed for 0.14.1; S41, a `Fraction`'s `<=` / `>=` against NaN, and S42, found while building protoBaseST, closed for 0.14.0; S3, and S37-S40 found while building protoBaseST, closed for 0.10.0). K14 in
+- **Open bugs:** two low-severity reflection bugs that predate 0.17.0, D65
+  (`superclass` can answer a mixin) and D66 (a metaclass's `allInstVarNames`
+  can miss a second mixin's variables); see *Open bugs* below. Recently closed: S45-S47 (from the adversarial review of S43: an exit with the pool paused while a capped wait was pending, a deadlock verdict lost when the program thread's park was the last event, and a capped park registration that an exception could leave behind, closed for 0.14.2; two performance costs the review found are under *Known performance costs*); S43, the capped waits that polled and starved the ThreadSanitizer job, and S44, `asSortedCollection:` on an empty collection, found by protoBaseST at 0.12.0 and fixed by S42, closed for 0.14.1; S41, a `Fraction`'s `<=` / `>=` against NaN, and S42, found while building protoBaseST, closed for 0.14.0; S3, and S37-S40 found while building protoBaseST, closed for 0.10.0. K14 in
   [`KNOWN_ISSUES.md`](../KNOWN_ISSUES.md) (one selector defined on both sides
   of a class kept only the later method, found after 0.9.0) is resolved for
   0.10.0. Known limitations of
@@ -330,17 +343,17 @@ are noted where useful.
       catalogues every departure from Smalltalk-80 for Smalltalk programmers
       (Chapter 14). Every non-trivial code snippet was executed against the
       `protost` build. *(Track 8)*
-- [x] **The comprehensive example set** — 42 complete, idiomatic, runnable
+- [x] **The comprehensive example set** — 44 complete, idiomatic, runnable
       protoST programs under `examples/`, grouped by theme (`basics/`,
       `blocks/`, `collections/`, `exceptions/`, `nonlocal/`, `actors/`,
-      `stdlib/`, `modules/`, `programs/`). They span focused single-feature
+      `stdlib/`, `modules/`, `programs/`, `unix/`). They span focused single-feature
       illustrations through genuine end-to-end programs — a recursive-descent
       calculator, an RPN interpreter, a Monte-Carlo pi estimate, a JSON data
       transform and two digital-twin simulations (a traffic intersection and
       the pump twin). Every example carries an `"EXPECT: …"` directive and is
       registered as a CTest case via `run_conformance.sh`, so the example tree
-      is also a verified smoke layer (`ctest -R '^examples/'`, 42/42 on
-      2026-10-11). The
+      is also a verified smoke layer (`ctest -R '^examples/'`, 44/44 on
+      2026-12-12, 0.17.5 on protoCore 3.7.0). The
       `examples/README.md` indexes the set. *(Track 9)*
 
 ### Benchmarks
@@ -485,7 +498,7 @@ are noted where useful.
       `future_wait_in_timer_callback`, and the unit cases of
       `tests/unit/test_timer_service.cpp`. This also gave `enqueueTask` the
       consumer it lacked (`STRuntime::runOneTask`).
-- [x] `lib/decimal.st` — `Decimal`, an exact decimal value *(unreleased)*:
+- [x] `lib/decimal.st` — `Decimal`, an exact decimal value *(0.10.0)*:
       `fromString:` (Python's `Decimal(str)` grammar), `sign:coefficient:exponent:`,
       `infinity:`, `nan:signaling:sign:`, the accessors and predicates,
       `printString` as Python's `str(Decimal)` (ProtoBase's "Decimal text"),
@@ -494,7 +507,7 @@ are noted where useful.
       as receiver (`adaptToNumber:andSend:`, and a `Fraction` delegation in
       `lib/kernel/fraction.st`). Pure protoST over `LargeInteger`; no
       arithmetic (D49). Tests: `conformance/13-stdlib/decimal-*`.
-- [x] `lib/calendar.st` — calendar values with fixed offsets *(unreleased)*:
+- [x] `lib/calendar.st` — calendar values with fixed offsets *(0.10.0)*:
       `CalendarDate` (proleptic Gregorian, years 1-9999, `ordinal` /
       `fromOrdinal:`), `TimeOfDay`, `DateTime` (naive, fixed offset, or the
       instant form in a `ZoneName`; `localOrdinalMicroseconds`, `utcOrdinalMicroseconds`,
@@ -589,7 +602,7 @@ decisions, not defects; they stay, documented with their rationale.
 | D62 | **A read of an unset constant signals `UnsetConstantError`, and `instVarIsSet:` asks without reading.** A compiled read (`PUSH_CONST_INSTVAR`), a read in a method installed late, a read inside `initialize`, `instVarAt:` and `instVarNamed:` signal `UnsetConstantError` (a direct subclass of `Error`, with `receiver` and `variableName`; text `constant 'owner' of an Account read before it was set`) for a constant that is absent or nil, instead of answering nil. `instVarIsSet: #name` answers whether a declared variable is set (non-nil) and never signals for a declared name; an undeclared name or a non-name argument signals an `Error`. Copies and `inspect` (`<unset constant>`) do not check. Pharo has neither. | `basicNew` stays allowed and skips the end-of-construction check (loaders fill constants by reflection), so the read check is what keeps "no read of a constant answers nil" true however the object was made. A class of its own lets a caller catch that and nothing else. The cost is one nil test on the constant's own opcode; plain, write-once and atomic reads are unchanged. |
 | D61 | **A wait inside an `update:with:` block signals an `Error`.** `wait` and `waitWithin:` evaluated while an `update:with:` block runs on that thread signal `wait inside an update:with: block: the block must be pure and may run several times`, whether the Future is pending or already settled. A handler of an exception signalled inside the block runs on top of the block, so a wait in the handler is refused too. `compareAndSet:from:to:` runs no block and has no such check. | The block must be pure, and a wait is not. A wait inside the block blocks its worker, which helps (runs other actors' messages on top of the wait, LANGUAGE.md §10.4); those may update the same variable, so the CAS fails, the block runs again and waits again: a livelock the deadlock detector cannot see. The check is a thread-local depth counter, restored on every exit of the block. |
 | D60 | **Instance-variable modifiers: `constantNames:`, `writeOnceNames:` and `atomicNames:`.** Constants are assigned only in `initialize` (outside closures; compile and install-time errors), set at most once by a CAS from unset (a second set signals `ModificationForbidden`), and must be set (non-nil) when `initialize` returns inside `new` or inside the generated class-side constructor over the constants (`Account number:owner:`), or the construction signals `the constant 'owner' of an Account is not set at the end of construction (new)` and answers nothing. The check under `new` is a generated class-side `new` (`super new`, then the check) held by a hidden parent of the metaclass of the class with constants, so `Object class >> new` stays the 0.16.1 method and a class without constants pays nothing (maintainer ruling of 2026-11-23); a user class-side `new` overrides it, and is checked when it calls `super new` (spec §6.2, conformance 58 and 89). `basicNew` skips that check. A write-once assignment is a CAS from nil; a write that finds the variable set is silent when the installed value is identical or `=` (the installed value's `=`, late-bound) to the written one, and signals `ModificationForbidden` otherwise; the assignment answers the value installed. `:=` to an atomic variable is a compile error; it is written with `update:with:` and `compareAndSet:from:to:`, understood by every object. Two parents with one name under different modifiers, and a redeclaration that changes a modifier, signal an `Error`. A store to an immutable receiver signals `ModificationForbidden` (before 0.17.0 a plain `Error`). Pharo has none of these (its `ReadOnly` objects and slots are another model). | Spec §6 (maintainer rulings of 2026-11-19 and 2026-11-23): the declaration states how a variable may change, and the runtime enforces it on every write path, so a mistake is an error where it is made. The end-of-construction check and the equality rule for write-once stores (Q4, Q5) make "everyone publishes the same fact" the meaning of `:=` and keep "first wins, the others adopt" explicit (`compareAndSet: #f from: nil to: v`). |
-| D59 | **A worker that is not waiting runs, in one turn, every message of the actor it picked, including the messages the actor sends itself during the turn; a wait that helps runs one message at a time (S48).** So an actor that keeps sending itself messages keeps the worker that is running it for as long as it does, and the work behind that worker waits: with `PROTOST_WORKERS=1` no other actor's message and no timer's settle runs until the actor stops re-sending (a turn ends, and queued tasks such as timer settles run, only between turns). The pool grows only for a worker blocked in I/O or `sleep:` or in a wait at the helping cap, so a self-sender that blocks in I/O with a timeout (a reader polling a socket) lets other workers take the rest, and one that never blocks keeps its worker. A wait that helps is never kept by it: it checks its own Future after each message (LANGUAGE.md §10.4). | The whole-mailbox turn is F6 v5's batch economics: a turn pays one pop, one `__sched__` resolution and one `takeAll` per batch instead of per message, and a burst of sends is drained without re-queueing. Bounding every turn would not buy fairness either: the ready queue is a LIFO stack per band (D27), so an actor re-queued with work left goes back on top and the same worker pops it next; only timer settles would gain. Fairness among actors needs a FIFO ready queue, a scheduler change measured on its own. A waiter is a different case: everything above it on its thread delays it, so its turns are bounded. A service actor that re-sends itself therefore keeps its worker; when each of its messages blocks in I/O with a timeout (a socket read or accept that polls), the pool adds a worker while it blocks and the rest of the program runs there. |
+| D59 | **A worker that is not waiting runs, in one turn, every message of the actor it picked, including the messages the actor sends itself during the turn; a wait that helps runs one message at a time (S48).** So an actor that keeps sending itself messages keeps the worker that is running it for as long as it does, and the work behind that worker waits: with `PROTOST_WORKERS=1` no other actor's message and no timer's settle runs until the actor stops re-sending (a turn ends, and queued tasks such as timer settles run, only between turns). The pool grows only for a worker blocked in I/O or in a wait at the helping cap (`sleep:` holds its worker and starts no other: it does not enter `STRuntime::enterBlockingIO`), so a self-sender that blocks in I/O with a timeout (a reader polling a socket) lets other workers take the rest, and one that never blocks keeps its worker. A wait that helps is never kept by it: it checks its own Future after each message (LANGUAGE.md §10.4). | The whole-mailbox turn is F6 v5's batch economics: a turn pays one pop, one `__sched__` resolution and one `takeAll` per batch instead of per message, and a burst of sends is drained without re-queueing. Bounding every turn would not buy fairness either: the ready queue is a LIFO stack per band (D27), so an actor re-queued with work left goes back on top and the same worker pops it next; only timer settles would gain. Fairness among actors needs a FIFO ready queue, a scheduler change measured on its own. A waiter is a different case: everything above it on its thread delays it, so its turns are bounded. A service actor that re-sends itself therefore keeps its worker; when each of its messages blocks in I/O with a timeout (a socket read or accept that polls), the pool adds a worker while it blocks and the rest of the program runs there. |
 | D58 | **`Float fsumOfPowSquaredDifferences:with:` follows the platform's `pow`, so its last bit can differ between platforms.** Each term is `pow(a_i - b_i, 2.0)` from the C library. glibc's `pow` rounds some half-way squares differently from `d * d`, and MSVC's `pow` rounds some of them differently again: on Windows, CI measured 3 of the 72 CPython vector cases one unit in the last place above glibc's answer (`float-fsum-pow-vectors.st` is therefore skipped on Windows, with the reason printed). On every platform the answer equals `Float fsum:` over `raisedTo: 2`, which has called the platform's `pow` for a `Float` receiver since before 0.16.0, and CPython's `math.fsum((x - y) ** 2 ...)` on that platform, which calls the same `pow`. | Bit-identity with proto_db is relative to the platform's C library: CPython squares with that `pow`. Squaring with `d * d` on Windows would match Linux but break agreement with CPython on Windows and with `raisedTo: 2`. Not a bug. |
 | D57 | **A method whose instance variables are resolved when it is installed publishes each assignment on its own.** In a method of a class whose chain the compiler cannot see (S37, LANGUAGE.md §4.10) a run of instance-variable assignments is not published as one version of the object (§4.5): another thread can see some assignments of the run without the others. The values the method itself sees are unchanged. | A run is compiled into one grouped instruction whose operands name the variables; the compiler cannot know that these names are instance variables, and installing rewrites single instructions in place, of the same size, so it cannot form a group afterwards. Grouping them would need the method compiled again when installed, which the late-binding design avoids. Declaring the class in the same file, or importing the module before compiling the code that uses it, gives the grouped form. |
 | D56 | **A nested-wait overflow is reported as a deadlock only when the runtime can prove that nothing can end a wait; otherwise it waits for ever.** Past 16 nested waits per worker (waits inside blocks a primitive evaluates, LANGUAGE.md §10.4) the pool grows to at most 256 workers. Past that, `deadlock: too many nested waits` is signalled only when every worker waits, at the limit, for an actor message that has not started, the pool cannot grow, no timer is pending, no task is queued or running, the program's thread is parked in its `wait` (blocked in it, not merely announcing a wait on a Future already settled, and not released by a settle it has yet to resume from: reviews R1-I1, R2-I1), protoST has never been called from another runtime or another non-worker thread, and no debugger is attached, with all of it confirmed within one round of the quiescence protocol (`STRuntime::confirmStuck`). These still hang with no error: a worker blocked for ever in I/O or `sleep:` (an `accept` on a quiet port), a program thread that is not parked in a `wait` (the REPL between inputs, a polling loop), a pending timer whose callback releases nothing, a wait whose chain ends at a Future no actor turn settles (`Future new`, a timer's) even when nothing will settle it, a chain of waits longer than 2^20 actors, and any process where a foreign runtime or thread or a debugger has entered protoST. While they hang, every capped worker polls about every 200 µs, and the workers the pool added are not released until the program ends. When the program ends, the runtime waits for every wait at the limit to end (the other workers keep running the actor messages those waits need), as it waits for any running message; at that point the runtime counts its own thread as parked and the pool as unable to grow. Below the limit a wait helps one message at a time and checks its Future after each (S48, 0.16.1), so a message on top of it delays it only while that one message runs: an actor that keeps sending itself finite messages no longer keeps a wait buried (before 0.16.1 it did, and with one worker it stopped the program, timers included); a wait stays buried only under a single message that does not end. | A false `deadlock:` is worse than a hang: the program could have finished, and the error would depend on timing (whether a timer fired before the pool filled). Each excluded case is one where some thread the runtime does not control may still settle a Future (`resolve:` settles any Future, an actor's reply included). The pool never shrinks, as for I/O (`enterBlockingIO`). |

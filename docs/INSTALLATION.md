@@ -9,12 +9,14 @@ On a Debian or Ubuntu machine where protoCore's package is installed, the
 library is `/usr/lib/x86_64-linux-gnu/libprotoCore.so.5`, a link to
 `libprotoCore.so.<version>`. protoST 0.17.5, like 0.13.0 to 0.17.4, needs protoCore 3.6.1 or later
 (*Prerequisites*); 0.8.0 to 0.12.0 needed 3.4.0 (0.7.0 needed 3.0.0). Its `.deb`
-is built and tested against protoCore 3.6.2, the release to install with it,
-and depends on `protocore (>= 3.6.2)`. CI builds against protoCore 3.6.2 on
+is built and tested against protoCore 3.6.2 and depends on
+`protocore (>= 3.6.2), protocore (<< 4)`, so protoCore 3.7.0 (released
+2026-12-11: SOVERSION 5, no API change) also satisfies it. CI builds against protoCore 3.6.2 on
 Linux, macOS and Windows, and the floor job builds 3.6.1, the
 declared minimum; it pins protoIO 0.7.1 (tag `v0.7.1`), which 0.16.1 to 0.17.5 require
-(see *Prerequisites*). The suite was last run locally (2026-12-04, 1634
-cases, all passing) against protoCore 3.6.2 (tag `v3.6.2`) and protoIO 0.7.1.
+(see *Prerequisites*). The suite was last run locally on 2026-12-12: 0.17.5
+built against protoCore 3.7.0 and protoIO 0.7.1, 1637 cases, all passing
+(`benchmarks/reports/2026-12-12-protocore-3.7.0.md`).
 
 ---
 
@@ -368,7 +370,8 @@ The packages are attached to the GitHub releases
 and [protoST v0.17.5](https://github.com/gamarino/protoST/releases/tag/v0.17.5)
 (built on Ubuntu 24.04, x86_64). The same commands install them on Ubuntu
 24.04 itself. Built from source, protoST 0.17.5's floor is protoCore 3.6.1;
-the `.deb` depends on `protocore (>= 3.6.2)`, the release CI builds against
+the `.deb` depends on `protocore (>= 3.6.2), protocore (<< 4)`: 3.6.2 is the
+release CI builds against, and protoCore 3.7.0 satisfies the range too
 (*Prerequisites*). The package also installs the FAST talk's demos, ready to
 run: `cd /usr/share/protoST/talks/2026-10-15-fas/demos && ./check_all.sh`
 (demo 4 needs `python3`). A machine that still has an older protoCore package (the
@@ -480,8 +483,8 @@ start-up, so that is what a re-verification must check first.
 
 ### Former defect: the DEB dependency floor did not encode the ABI
 
-Since 0.5.0 the floor is protoCore 2.6.1 (2.11.0 since 0.6.0),
-above 2.2.0, so the DEB range no longer admits a protoCore with the old
+Since 0.5.0 the floor has been above 2.2.0 (2.6.1 in 0.5.0; now 3.6.1,
+SOVERSION 5), so the DEB range no longer admits a protoCore with an older
 SONAME. The account below is kept for
 the 0.4.x packages, whose floor was 2.1.0; the decoy test has not been re-run
 against the 0.5.0 package.
@@ -513,11 +516,13 @@ Two things limit the damage, and one closes it:
   SOVERSION 3, makes the DEB range agree with the ABI. 0.5.0 raised it to
   2.6.1, for the reason given under Prerequisites.
 
-### Known defect: the DEB does not refresh the shared-library cache
+### Former defect: the DEB did not refresh the shared-library cache
 
-Neither this package nor protoCore's carries a `postinst` or an `ldconfig`
-trigger, so `ldconfig -p` does not list `libprotoCore.so.3` after `dpkg -i`.
-Programs still start, because each binary carries
+Older protoCore packages carried no `postinst` or `ldconfig` trigger, so
+`ldconfig -p` did not list `libprotoCore` after `dpkg -i`; programs still
+started, because each binary carries
 `RUNPATH $ORIGIN/../${CMAKE_INSTALL_LIBDIR}` and because the library lands in a
-directory the dynamic loader searches by default, but the cache is misleading.
-Run `ldconfig` after installing. The RPM has no such defect.
+directory the dynamic loader searches by default. The protoCore 3.6.2 package
+runs `ldconfig` in its `postinst` (checked on 2026-12-12: `ldconfig -p` lists
+`libprotoCore.so.5`). protoST's own package installs no shared library and
+needs none. The RPM never had this defect.

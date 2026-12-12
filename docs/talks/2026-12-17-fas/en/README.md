@@ -35,7 +35,11 @@ at the talk root, one level up ([`../README.md`](../README.md)).
 `exercises/verify.sh` runs the eleven programs and compares their output with
 the expected one, except for lines that start with `~` (times and counts that
 depend on the machine). It passes with protoST 0.17.5 (verified on December 4,
-2026), the version to install for the workshop. The first ten are the ones from the December 3 workshop. Number 11,
+2026), the version to install for the workshop, on protoCore 3.6.2 or 3.7.0:
+on 2026-12-12, in a clean `ubuntu:24.04` container, the protoCore 3.7.0 and
+protoST 0.17.5 `.deb` packages installed together and the eleven exercises
+gave the expected output (the diagrams still hold: 3.7.0 only reorganised the
+headers). The first ten are the ones from the December 3 workshop. Number 11,
 `11-structures.st`, is new: it measures what part II draws.
 
 The protoBaseST talk and its material (the combined version, the exercises,

@@ -393,7 +393,7 @@ Pharo (it is how `new` itself stays a class-only message).
 > class-level utilities. The kernel uses exactly this pattern
 > (`ReadStream class >> on:`, `Random class >> seed:`).
 
-## 5.7b Class variables — per-class shared storage
+## 5.8 Class variables — per-class shared storage
 
 When several instances need to share a single value — a counter of all
 instances ever created, a singleton cache, a class-wide configuration —
@@ -455,7 +455,77 @@ Shape made printNl.     "→ 2"
 Circle made printNl.    "→ 1"
 ```
 
-## 5.8 Prototypes under the hood
+## 5.9 Explicit state: constant, write-once and atomic variables
+
+Since 0.17.0 a class may say *how* each instance variable may change, and the
+runtime enforces it on every write. Next to `instanceVariableNames:` (plain
+variables, as above) a declaration takes three more clauses, each optional:
+
+- **`constantNames:`** — assigned only in `initialize`, at most once, and set
+  (not nil) by the end of construction. Reading one before it is set signals
+  `UnsetConstantError`.
+- **`writeOnceNames:`** — assigned anywhere, but only once: a later write of
+  an equal value is silent, a different value signals `ModificationForbidden`.
+- **`atomicNames:`** — never assigned with `:=` (a compile error); changed only
+  by `update:with:` or `compareAndSet:from:to:`, a compare-and-swap that is
+  safe from any thread ([Chapter 10](10-actors-and-futures.md), §10.10).
+
+```smalltalk
+"-- pump-state.st --"
+Object subclass: #Pump
+  instanceVariableNames: 'log'
+  constantNames: 'serial'
+  writeOnceNames: 'site'
+  atomicNames: 'runs'.
+
+Pump >> initialize
+  serial := 'P-7'.
+  self compareAndSet: #runs from: nil to: 0.
+
+Pump >> serial
+  ^ serial.
+
+Pump >> site
+  ^ site.
+
+Pump >> site: aString
+  site := aString.
+
+Pump >> start
+  ^ self update: #runs with: [ :n | n + 1 ].
+
+p := Pump new.
+p serial printNl.
+p start; start.
+(p instVarNamed: 'runs') printNl.
+p site: 'north'.
+p site: 'north'.
+([ p site: 'south' ] on: ModificationForbidden do: [ :e | 'refused' ]) printNl.
+p site printNl.
+```
+
+```bash
+$ ./build/protost pump-state.st
+'P-7'
+2
+'refused'
+'north'
+```
+
+`serial := ...` in any method other than `initialize` would not compile, and a
+class whose constants `initialize` does not set cannot be built with `new`. A
+class with constants also answers a generated class-side constructor over them
+(`Account number: 7 owner: 'ana'`). The full rules — inheritance, reflection,
+the generated constructor, the error texts — are in
+[`LANGUAGE.md`](../LANGUAGE.md) §4.13; [Chapter 14](14-for-the-smalltalk-programmer.md)
+lists where they differ from Pharo.
+
+> **In Python** the nearest things are a field of a `@dataclass(frozen=True)`
+> (constant) and a counter guarded by a lock (atomic); **in JavaScript**, a
+> property defined with `writable: false`. In protoST the rule is declared per
+> variable, in the class declaration, and the atomic case takes no lock.
+
+## 5.10 Prototypes under the hood
 
 protoST's object model is, underneath, *prototype-based* — inherited from the
 protoCore kernel. A "class" is an ordinary object acting as a prototype; an
@@ -470,7 +540,7 @@ via `uses:`, and composing behaviour into a class at runtime with
 `addBehavior:`. Those are not bolted onto a class system — they are the
 prototype kernel showing through.
 
-## 5.8b Call-form methods — positional + named arguments
+## 5.11 Call-form methods — positional + named arguments
 
 protoST also accepts a *call-form* method shape that mirrors the way
 methods are written in protoPython, protoJS, and other protoCore-hosted
@@ -520,8 +590,9 @@ as *distinct attributes* and you can pick per method:
   English prose and is the right default for native protoST APIs.
 - Call form (`>> render(node, depth = 0)`) reads naturally for APIs with
   optional parameters with defaults, and matches how other protoCore runtimes
-  name methods. (Calling a *foreign* runtime's method with it is not
-  implemented yet — see [`INTEROP.md`](../INTEROP.md) §3.5.)
+  name methods. It also calls a protoCore method exported by a module
+  (verified with a C++ module; calling another *runtime's* method is not
+  verified yet — see [`INTEROP.md`](../INTEROP.md) §0 and §3.5.)
 
 One practical constraint: a single class cannot host *both* a unary
 `>> bar` (a parameterless method whose attribute is `bar`) and a
@@ -538,7 +609,7 @@ Counter >> incrBy(n, scaled = n * 2)  ^ value + scaled.
 c incrBy(1) printNl.              "7 — 5 + 1 * 2"
 ```
 
-## 5.9 Summary
+## 5.12 Summary
 
 - A class is declared by sending `subclass:instanceVariableNames:` to an
   existing class (usually `Object`). The declaration runs at load time and
@@ -557,6 +628,9 @@ c incrBy(1) printNl.              "7 — 5 + 1 * 2"
   of constructors and class utilities. Class variables are shared by the
   class, its subclasses and all instances; class-instance variables are per
   class.
+- `constantNames:`, `writeOnceNames:` and `atomicNames:` declare variables
+  that the runtime keeps constant, written once, or changed only by
+  compare-and-swap (LANGUAGE.md §4.13).
 
 ---
 

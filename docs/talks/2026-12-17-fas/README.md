@@ -34,7 +34,11 @@ English version: [`en/`](en/).
 `ejercicios/verificar.sh` corre los once programas y compara su salida con la
 esperada, salvo las líneas que empiezan con `~` (tiempos y conteos que
 dependen de la máquina). Pasa con protoST 0.17.5 (verificado el 4/12/2026), la versión
-que hay que instalar para el taller.
+que hay que instalar para el taller, sobre protoCore 3.6.2 o 3.7.0: el
+12/12/2026, en un contenedor `ubuntu:24.04` limpio, los `.deb` de
+protoCore 3.7.0 y protoST 0.17.5 se instalaron juntos y los once ejercicios
+dieron lo esperado (los diagramas siguen valiendo: 3.7.0 solo reorganizó los
+headers).
 Los diez primeros son los del taller del 3/12. El 11, `11-estructuras.st`, es
 nuevo: mide lo que dibuja la parte II.
 

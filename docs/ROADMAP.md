@@ -32,15 +32,19 @@ possible. The measure of success is not "does it match Smalltalk-80" but
 
 Phases F1–F8 are complete, plus a backlog hardening pass. Tracks 1–11 below
 are also complete; each has a `trackN-complete` git tag (`track1-complete` …
-`track11-complete`). The latest release tag is `v0.6.0` (2026-10-11: the Windows
-port, instance-variable write groups and protoCore 2.11.0 as the floor, see
-[`CHANGELOG.md`](../CHANGELOG.md), "0.6.0"); `v0.5.0` (2026-09-29) added input
-and output. Release **0.4.0**
+`track11-complete`). The latest release is `v0.17.5` (2026-12-04; floor
+protoCore 3.6.1 and protoIO 0.7.1; its `.deb` is built against protoCore 3.6.2
+and also runs on protoCore 3.7.0). The release history is in
+[`CHANGELOG.md`](../CHANGELOG.md); the current test count and the state of
+each item are in [`STATUS.md`](STATUS.md). Release **0.4.0**
 (tags `v0.4.0` and `v0.4.1`) was the Smalltalk-semantics audit described
-below, with 1041 `ctest` cases passing at commit `d3f7235`. Between 0.5.0 and
-0.6.0 protoST gained the Windows (MSVC) port and instance-variable write groups
-(protoCore 2.11.0 floor); on 2026-10-11 it registers 1093 `ctest` cases on
-Linux, all passing against protoCore 2.14.6 (`docs/STATUS.md`).
+below, with 1041 `ctest` cases passing at commit `d3f7235`.
+
+0.17.0 (2026-11-24) added explicit state I: instance-variable modifiers
+(constant, write-once, atomic; [`LANGUAGE.md`](LANGUAGE.md) §4.13). Planned
+for 0.18.0: declared value classes, which the runtime keeps immutable, and
+the removal of the deprecated `setInstVar:from:to:` (D63 in `STATUS.md`; a
+send becomes `MessageNotUnderstood`; use `compareAndSet:from:to:`).
 
 | Area | Status |
 |------|--------|
@@ -368,8 +372,9 @@ of the box.
   `Import from: 'stream'` with no `PROTOST_LIB` set. `LICENSE` and the `docs/`
   tree are installed too.
 - The Debian package declares a dependency on protoCore
-  (`protocore (>= 2.1.0), protocore (<< 3.0.0)`) and the RPM a matching
-  `Requires: protoCore` range — protoST links `libprotoCore.so.3`, so the
+  (`protocore (>= <floor>), protocore (<< <next major>)`; for 0.17.5
+  `protocore (>= 3.6.2), protocore (<< 4)`) and the RPM a matching
+  `Requires: protoCore` range — protoST links `libprotoCore.so.5`, so the
   package metadata must declare it (the DEB range is not an ABI check; see
   [`INSTALLATION.md`](INSTALLATION.md)). Install RPATH (`$ORIGIN/../lib`,
   `@executable_path/../lib`) lets the installed binary find `libprotoCore`
@@ -406,8 +411,8 @@ the other runtimes* and *on its own distinctive ground* — the actor model.
   `wait`, hosted on K=2 worker threads — the thing thread-per-actor blocking
   cannot do) and *mailbox message throughput*.
 - **The harness** — `benchmarks/run_benchmarks.py` (with a thin
-  `benchmarks/run.sh` wrapper) runs every benchmark with `WARMUP_RUNS`
-  warmup + `N_RUNS` timed runs, reports the median wall-clock and a
+  `benchmarks/run.sh` wrapper) runs every benchmark with `--warmup N`
+  warm-up runs (default 2) and `--runs N` timed runs (default 5), reports the median wall-clock and a
   geometric mean, and emits a dated markdown report under
   `benchmarks/reports/`.
 
@@ -446,8 +451,8 @@ and each fix of a wrong result, crash or hang carries a regression test
   two-runtime process shows ([`INTEROP.md`](INTEROP.md) §0); the deviations
   catalogued in tutorial chapter 14.
 
-Still open after 0.4.0: the bugs S19 and S3 in [`STATUS.md`](STATUS.md),
-`thisContext` (D17), and the packaging re-verification in
+Still open after 0.4.0: the bug S3 in [`STATUS.md`](STATUS.md) (closed in
+0.10.0), `thisContext` (D17), and the packaging re-verification in
 [`INSTALLATION.md`](INSTALLATION.md).
 
 ---
@@ -560,7 +565,9 @@ oversubscribes the CPUs and destroys CPU-bound throughput. Two mechanisms:
   asynchronous: they submit the operation to the reactor and **yield the
   actor**, returning a `Future` the reactor resolves on completion. "Blocking
   I/O" in actor code becomes a yield, reusing the cooperative-yield machinery.
-  The main worker pool stays at `#CPUs` and never blocks.
+  The main worker pool stays at `#CPUs` and never blocks. (Today's default
+  pool is one worker per hardware thread, capped at 8, plus the replacement
+  workers described above.)
 - **A dirty pool** for the genuinely-unavoidable blocking (legacy C libraries,
   blocking DNS): a separate, large, elastic pool of mostly-parked threads. The
   runtime moves the blocking call there and yields the actor. The two pools are
@@ -612,6 +619,11 @@ single-thread. The 2026-05-24 reports measure 50–70 K msg/s actor messaging
 ([`2026-05-24-actor-messaging.md`](../benchmarks/reports/2026-05-24-actor-messaging.md))
 and a geomean of 2.83× CPython on the single-thread comparable suite
 ([`2026-05-24-perf-after-protocore-ndebug.md`](../benchmarks/reports/2026-05-24-perf-after-protocore-ndebug.md)).
+The 2026-12-12 run (0.17.5 on protoCore 3.7.0,
+[`2026-12-12-protocore-3.7.0.md`](../benchmarks/reports/2026-12-12-protocore-3.7.0.md))
+measures a geomean of 2.56× CPython's time on that suite (a ratio above 1
+means protoST is slower) and about 90,000 round-trip messages per second
+(11.1 µs each).
 The architecture has headroom — no GIL, lock-free mailbox and `Future`
 paths. Continuous work: pool / inline the per-message envelope, elide the
 `Future` for fire-and-forget sends, cheapen the scheduler, and over time the

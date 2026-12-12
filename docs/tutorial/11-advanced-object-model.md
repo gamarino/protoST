@@ -40,6 +40,10 @@ Object subclass: #Money
 `Comparable` and `Printable`. A `Money` instance understands every message
 defined by `Object`, by `Comparable`, by `Printable`, and by `Money` itself.
 
+> **Known bug.** Reflection does not yet agree: `Money superclass` answers the
+> first named parent, here `Comparable`, not `Object` (open bug D65 in
+> [`docs/STATUS.md`](../STATUS.md)). Method lookup is not affected.
+
 A **mixin** is not a special kind of entity. It is just a class — usually one
 that defines behaviour but is never instantiated on its own. "Mixing in" means
 listing that class in a `uses:` clause. `Comparable` below is a mixin: a bundle

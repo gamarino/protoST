@@ -2568,6 +2568,16 @@ A `String` is not wrapped this way: strings are immutable values (D34), and
 
 protoST's concurrency model is the actor model. It is built in, not a library.
 
+**The worker pool.** Actor messages run on a pool of worker threads that
+the runtime starts with one worker per hardware thread
+(`std::thread::hardware_concurrency()`, 2 when it is unknown), at most 8.
+The environment variable `PROTOST_WORKERS=n` (n ≥ 1) sets that size; it is
+capped at 8 too, so `PROTOST_WORKERS=12` starts 8 workers. A worker blocked
+in I/O, or in a wait past the helping cap, is replaced by a new worker, up
+to 256 threads in all (§12.11); `sleep:` holds its worker without a
+replacement (`src/runtime/STRuntime.cpp`, `STRuntime` construction and
+`enterBlockingIO`).
+
 ### 10.1 Promoting an object to an actor
 
 `anObject asActor` returns an **actor proxy** wrapping `anObject`. The wrapped
@@ -3413,8 +3423,8 @@ Common rules:
 - Every operation that waits blocks the calling thread. While blocked, the
   thread is outside the garbage collector's quorum, so it never delays a
   collection. When the caller is a pool worker (an actor's method), the
-  runtime starts another worker if fewer than the configured pool size would
-  remain free, up to 256 threads in total; added workers remain until the
+  runtime starts another worker if fewer than the configured pool size (§10)
+  would remain free, up to 256 threads in total; added workers remain until the
   program ends. An actor blocked in I/O handles no other message until the
   call returns (as with `wait`, D37).
 - A program does not exit while an actor is still blocked in I/O: after the
@@ -3824,7 +3834,7 @@ exchanges documents with CPython in both directions when `python3` and
 
 ### 12.13 Exact decimals: the `decimal` module
 
-Unreleased (after 0.9.0). `Import from: 'decimal'` binds the global
+Since 0.10.0. `Import from: 'decimal'` binds the global
 `Decimal`: an exact decimal value, a sign, a coefficient and a power-of-ten
 exponent, or one of the special values Infinity, NaN and sNaN. The model and
 the text are those of the General Decimal Arithmetic specification as
@@ -3908,7 +3918,7 @@ untrusted size.
 
 ### 12.14 Calendar values: the `calendar` module
 
-Unreleased (after 0.9.0). `Import from: 'calendar'` binds the globals
+Since 0.10.0. `Import from: 'calendar'` binds the globals
 `CalendarDate`, `TimeOfDay`, `DateTime`, `TimeSpan`, `ZoneOffset`, `ZoneName`
 and the error `TimeZoneUnavailable` (a subclass of `Error`). They are exact,
 immutable calendar values that count microseconds over the proleptic
@@ -4194,17 +4204,18 @@ commits. Summary as of 0.4.0, updated for changes merged since:
   `asString`, it is not a collection (D41); a `BinaryFile` has no position
   (D46); MessagePack encodes a Symbol as `str` (D47); `Future` deadlines are
   protoST's own (D48).
-- **Decimals (unreleased):** `Decimal` (the `decimal` module) is a value
+- **Decimals (0.10.0):** `Decimal` (the `decimal` module) is a value
   without arithmetic: parse, print, compare, `asExactFraction`; no context,
   no rounding (D49).
-- **Calendar values (unreleased):** the `calendar` module's `CalendarDate`,
+- **Calendar values (0.10.0):** the `calendar` module's `CalendarDate`,
   `TimeOfDay`, `DateTime`, `TimeSpan`, `ZoneOffset` and `ZoneName` are
   protoST's own classes, counting microseconds, beside the kernel's `Date`,
   `Time` and `Duration`; there is no IANA database, so a wall clock in a named
   zone signals `TimeZoneUnavailable` (D50, §12.14).
 - **Input and output (0.5.0):** blocking calls only, with no multiplexing of
   several sockets on one thread; no HTTP/2, WebSockets, keep-alive or TLS
-  server; POSIX only, so no native Windows (§12.11).
+  server (§12.11). Native Windows since 0.6.0 (`docs/INSTALLATION.md`,
+  *Windows (MSVC)*).
 - **Open bugs:** two low-severity reflection bugs that predate 0.17.0:
   `superclass` can answer a mixin, or a class `addBehavior:` rebuilt (D65),
   and a metaclass's `allInstVarNames` can miss a second mixin's variables

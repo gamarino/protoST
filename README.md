@@ -3,7 +3,7 @@
 [![CI](https://github.com/gamarino/protoST/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gamarino/protoST/actions/workflows/ci.yml)
 [![Cross-platform](https://github.com/gamarino/protoST/actions/workflows/cross-platform.yml/badge.svg?branch=main)](https://github.com/gamarino/protoST/actions/workflows/cross-platform.yml)
 
-protoST is a Smalltalk-syntax, actor-native runtime on protoCore: a demonstrator and a base for digital twins, not a Smalltalk-80 implementation or a replacement for an image environment.
+protoST is a Smalltalk-syntax, actor-native runtime on protoCore: a demonstrator and a base for digital twins, not a Smalltalk-80 implementation or a replacement for an image environment. What it adds is Smalltalk code running on several cores without locks; it is not fast single-threaded code.
 
 Programs are plain files. An object is an ordinary object until it is sent
 `asActor`, which makes it an actor served by a pool of native worker threads
@@ -140,7 +140,10 @@ event is handled atomically by its component, components interact by
 messages, and the runtime spreads the work over the cores. The talk demo
 [`docs/talks/2026-10-15-fas/demos/03-digital-twin.st`](docs/talks/2026-10-15-fas/demos/03-digital-twin.st)
 reads three sensors concurrently every cycle and stops the pump on an alarm;
-[`examples/pump_twin.st`](examples/pump_twin.st) is the fuller version.
+[`examples/pump_twin.st`](examples/pump_twin.st) is the fuller version. The
+2026-12-17 FAST talk (deck, workbook and exercises, in
+[Spanish](docs/talks/2026-12-17-fas/) and [English](docs/talks/2026-12-17-fas/en/))
+draws protoCore's structures beneath each Smalltalk class.
 
 protoCore also hosts other runtimes (JavaScript, Python, Clojure, Scala). A
 process that mixes them — a twin in protoST, a model in Python — is the
@@ -149,29 +152,6 @@ direction of the project, not what it does today: see
 now.
 
 ## Performance
-
-**protoCore's unified exception model (measured 2026-10-22).**
-- Branch `feature/protocore-3-calling-convention` at `b8b71b3`, against
-  `c0ba168` (protoCore `cf52f9f5`). Both Release builds, interleaved, three rounds. The machine had 2-4 busy CPUs, so only the ratios count, not the milliseconds.
-- A Smalltalk exception is now a `proto::ProtoException` selected by
-  prototype. `on: Exception do:` catches every value, including errors that a
-  C++ module or another language defines.
-
-| | AFTER / BEFORE |
-|---|---:|
-| geomean, all 17 benchmarks | 0.998 (comparables 1.049; actor cells 0.964) |
-| worst cells, `str_concat` 1.14 / `list_append` 1.12 (wall time) | 0.99-1.02 in a second pass counting CPU cycles: noise |
-| `on:do:` entered, nothing signalled | 1.00 |
-| signal and catch in the same method | 0.99 |
-| signal caught 5 frames up | 1.04 |
-| `1 / 0` caught | 0.97 |
-
-- The port is neutral.
-- A finding the port did not cause: entering `on:do:` costs about 60,000
-  cycles even when nothing is signalled, 150 times an empty loop iteration.
-  That is the next target for the exception path.
-- No Pharo was available, so CPython 3.14 is the only comparable.
-- Raw results: [`benchmarks/reports/2026-10-22-unified-exceptions/`](benchmarks/reports/2026-10-22-unified-exceptions/).
 
 Synthetic workloads on one notebook (AMD Ryzen 5 5500U, 6 cores / 12
 threads), every benchmark verifying its result. The current figures come
@@ -198,10 +178,10 @@ history.
   | `exception_latency` | 359.0 | 32.5 | 11.05× | 17.29× |
   | **Geomean** | | | **2.56×** | **1.92×** |
 
-  **The ratios are worse because CPython got faster on this machine, not
-  because protoST got slower.** The same CPython 3.14.0 dropped from 31 to
-  17 ms of start-up and from 33.7 to 19.7 ms on `int_sum_loop`; this run does
-  not explain why. Over the same period protoST's own times fell:
+  **The ratios are worse mainly because CPython ran faster on this
+  machine.** The same CPython 3.14.0 dropped from 31 to 17 ms of start-up
+  and from 33.7 to 19.7 ms on `int_sum_loop`; this run does not explain why.
+  protoST's own times moved less:
 
   | Benchmark | Change |
   |---|---:|
@@ -210,9 +190,13 @@ history.
   | `fib` | −21 % |
   | `int_sum_loop` | −17 % |
   | `attr_lookup` | −14 % |
+  | `range_iterate` | unchanged |
+  | `str_concat` | +10 % |
+  | start-up | +20 % (25 → 30 ms) |
 
-  `str_concat` rose 10 % and start-up 20 % (25 → 30 ms). With each runtime's
-  start-up subtracted, the work takes 1.8× (`range_iterate`) to 3.9× (`fib`)
+  Because the cause of CPython's change is unknown, part of protoST's drop
+  may be the machine, not the code. With each runtime's start-up
+  subtracted, the work takes 1.8× (`range_iterate`) to 3.9× (`fib`)
   CPython's time, and 21× for exception signalling (C++ unwinding, by design).
 - protoCore 3.7.0 against 3.6.2 (2026-12-12): the same binary on both
   libraries, with an A/A control, shows no change that clears the noise. The
@@ -223,6 +207,7 @@ history.
   one worker (1.95× to 2.17× across rounds). `saturation_big` (32 actors)
   peaks at 2.9× on four workers; five and six workers are slower (2.8× and
   2.6×) and spread widely, probably because other processes held one to three CPUs.
+  An earlier, noisier run the same day (A/A 7-12 %) measured 1.6× and 3.3×.
   The 2026-10-20 run measured 2.6× and 3.2×/3.5×. Both protoST and protoCore
   changed in between, and this run does not separate code from machine.
   Details are in the actors section of the
@@ -231,7 +216,7 @@ history.
 
   | What | Rate |
   |---|---:|
-  | Enqueue into an idle mailbox | about 1.5 M sends/s |
+  | Enqueue with the worker pool stopped (one producer) | about 1.5 M sends/s |
   | 8 producers into one mailbox, 6 workers | 1.6-1.9 M sends/s |
   | One actor draining its mailbox | about 600,000 msgs/s |
   | One actor draining a 200,000-message backlog | about 240,000 msgs/s |
@@ -241,6 +226,21 @@ history.
   Start-up is excluded from every figure. Details are in the throughput
   section of the
   [2026-12-12 report](benchmarks/reports/2026-12-12-protocore-3.7.0.md#message-throughput-same-day).
+
+protoST is not fast single-threaded code; what it offers is the same code on
+several cores without locks.
+
+### Earlier measurements
+
+Superseded by the figures above; kept for history. Each was measured on the
+protoST and protoCore of its date.
+
+- Unified exception model (2026-10-22, protoCore 3.0.0 calling-convention
+  branch, a machine with 2-4 busy CPUs, so ratios only): neutral, geomean
+  0.998 AFTER/BEFORE across 17 benchmarks. Entering `on:do:` with nothing
+  signalled then cost about 60,000 cycles, 150 times an empty loop iteration
+  (not re-measured since). Raw results:
+  [`benchmarks/reports/2026-10-22-unified-exceptions/`](benchmarks/reports/2026-10-22-unified-exceptions/).
 - protoCore 2.14.7 against 2.14.6 (2026-10-19, the same binary on a fresh copy of
   each library per run, three rounds; the write path changed): the comparable
   suite's ratios to CPython move by -1.3 % (geomean of 7), all within the A/A
@@ -263,94 +263,47 @@ history.
   0.88-3.5 GB). Set `PROTOCORE_HEAP_LIMIT_CELLS` when a process must stay
   within a fixed size (see "Status" below and `KNOWN_ISSUES.md` K5).
 
-protoST is not fast single-threaded code; what it offers is the same code on
-several cores without locks.
-
 ## Status
 
-Version 0.17.5 (2026-12-04), a patch release with no runtime change: the
-2026-12-17 FAST talk deck is rewritten as 30 slides plus an appendix, so the
-package installs the new deck. Version 0.17.4 (2026-12-03), a patch release: the demo scripts of the
-2026-10-15 FAST talk accept protoST 0.6.6 or later instead of exactly 0.6.6,
-so they run from the installed package again. Version 0.17.3 (2026-12-03), a patch release: `OrderedCollection` inserts
-and removes by index in O(log n) and in one published version (#39), so one
-insertion in the middle of 100,000 elements takes under a millisecond instead
-of about 75 ms and no other thread sees a half-shifted collection;
-`Dictionary` and `Set` publish their map and size in one version (#40); and
-nine docs and comments now agree with the code (#41). Version 0.17.2
-(2026-11-25), a patch release: on macOS arm64 a message sent
-to an actor could be left unrun and a program waiting on its Future hung, about
-once in 7,500 runs under load; the two sides of the actor's scheduling
-handshake are now separated by full fences (S51), and x86 was not affected.
-Version 0.17.1 (2026-11-24), a patch release: a program that grew the worker
-pool to hundreds of workers could hang at shutdown, the workers now leave one
-at a time (S50), and `--print-last` flushes its result before the runtime
-shuts down. Version 0.17.0 (2026-11-24), explicit state I: instance variables declared
-constant, write-once or atomic (`constantNames:`, `writeOnceNames:`,
-`atomicNames:`), enforced on every write path, with a generated keyword
-constructor over a class's constants, an end-of-construction check, and
-`update:with:` / `compareAndSet:from:to:` for atomic variables (LANGUAGE.md
-§4.13; `setInstVar:from:to:` is deprecated and removed in 0.18.0). Version
-0.16.1 (2026-11-23), a patch release: a wait nested in a block helps
-other actors one message at a time and checks its Future after each, so an
-actor that keeps sending itself messages can no longer bury it (S48; with one
-worker it used to stop the whole program), and a socket's `timeout:` bounds a
-whole write, however large, with `ConnectionTimedOut>>bytesWritten` reporting
-how many bytes went out (S49, protoIO 0.7.1). Version 0.16.0 (2026-11-20) added
-`Float fsumOfPowSquaredDifferences:with:`,
-the fsum of `(a_i - b_i) raisedTo: 2` squared by the C library's `pow`, as
-CPython's `(x - y) ** 2` is (for protoBaseST's vector k-means). Version 0.15.0
-(2026-11-20) added correctly rounded sums, class-side on
-`Float`: `Float fsum:`, `Float fsumOfProducts:with:` and
-`Float fsumOfSquaredDifferences:with:` answer CPython's `math.fsum` to the
-last bit (for protoBaseST's vector indexes). Version 0.14.2 (2026-11-20), a
-patch release from the adversarial review of S43: a program that ends with the worker pool paused while a capped wait is
-pending exits instead of hanging (S45), a deadlock verdict whose last event is
-the program thread's park is no longer lost (S46), and a capped park
-registration is exception-safe (S47). Version 0.14.1 (2026-11-20): waits
-nested in blocks past the helping cap park instead of polling (S43, which
-starved the ThreadSanitizer CI job), and a regression test for
-`asSortedCollection:` on empty collections (S44). Version 0.14.0 (2026-11-19) brought exact `Fraction` comparisons in one
-primitive, `ByteArray >> unsignedIntegerFrom:to:bigEndian:`, and the fixes for
-S41 (a `Fraction`'s `<=` / `>=` against NaN) and S42 (`Array new` and
-collections made by `basicNew` could not be iterated). Since 0.13.0, instances, closures and
-Arrays are clones of per-class templates on protoCore's object-shape model, and
-protoST uses protoCore's public API only. Built from source it requires
-protoCore 3.6.1 or newer (SOVERSION 5, `ProtoObject::newClone`) and protoIO
-0.7.1 (tag `v0.7.1`) or a later 0.7.x; its `.deb` (below) is built against
-protoCore 3.6.2 and requires it. CI builds against protoCore 3.6.2 (tag
-`v3.6.2`); the floor job builds 3.6.1. Before the 0.17.5 release, `ctest` ran 1634 cases on Linux locally, all
-passing (687 of them carry the `tsan` label, which CI also runs under
-ThreadSanitizer). Since 0.6.2 protoST lets
-protoCore's adaptive heap controller size the heap (budget: 75 % of physical
-memory or of the process memory limit); `PROTOCORE_HEAP_LIMIT_CELLS` forces a
-fixed limit and `PROTOCORE_ADAPTIVE_HEAP=0` restores 0.6.1's fixed 640 MB
-limit (precedence in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) K5; measurements in
-`benchmarks/reports/2026-10-12-adaptive-heap-default.md`). The
-known deviations from Smalltalk-80 and the open bugs are tracked in
-[`docs/STATUS.md`](docs/STATUS.md); runtime hard edges in
-[`KNOWN_ISSUES.md`](KNOWN_ISSUES.md); what changed in
+protoST 0.17.5 (2026-12-04) is the current release; the runtime has not
+changed since 0.17.3. Recent work: explicit instance-variable state
+(constant, write-once, atomic; 0.17.0,
+[`docs/LANGUAGE.md`](docs/LANGUAGE.md) §4.13), the correctly rounded
+`Float fsum:` family (0.15.0-0.16.0), and concurrency fixes found by
+protoBaseST and CI (S41-S51). Release by release, see
 [`CHANGELOG.md`](CHANGELOG.md).
+
+- **Requirements.** Built from source: protoCore 3.6.1 or later below 4.0
+  (SOVERSION 5, `ProtoObject::newClone`) and protoIO 0.7.1 (tag `v0.7.1`)
+  or a later 0.7.x. The `.deb` (below) is built against protoCore 3.6.2 and
+  requires protoCore 3.6.2 or later below 4.0, so it also installs with
+  3.7.0. CI builds against protoCore 3.6.2 (tag `v3.6.2`); a floor job
+  builds 3.6.1.
+- **Tests.** `ctest` runs 1637 cases on Linux, all passing with 0.17.5
+  built against protoCore 3.7.0 (2026-12-12); 687 carry the `tsan` label,
+  which CI also runs under ThreadSanitizer.
+- **Memory.** Since 0.6.2 protoCore's adaptive heap controller sizes the
+  heap (budget: 75 % of physical memory or of the process memory limit).
+  `PROTOCORE_HEAP_LIMIT_CELLS` forces a fixed limit and
+  `PROTOCORE_ADAPTIVE_HEAP=0` restores 0.6.1's fixed 640 MB limit
+  (precedence in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) K5; measurements in
+  `benchmarks/reports/2026-10-12-adaptive-heap-default.md`).
+- **Deprecated.** `setInstVar:from:to:`, to be removed in 0.18.0.
+- Known deviations from Smalltalk-80 and open bugs:
+  [`docs/STATUS.md`](docs/STATUS.md); runtime hard edges:
+  [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
 
 ## Getting started
 
 protoST depends on [protoCore](https://github.com/numaes/protoCore) 3.6.1 or
-newer (below 4.0; 3.6.1 first provides `ProtoObject::newClone`, which the
-instance templates use), which must be built first, on
-[protoIO](https://github.com/gamarino/protoIO) 0.7.1 or a later 0.7.x at build time (0.9.0 needed 0.4.x; a sibling
-checkout `../protoIO`, or its `protoio-dev` package; it is linked statically),
-and on OpenSSL (`libssl-dev`) and libreadline. 3.4.0 was a hard floor before it (it
-changed `ProtoContext`'s layout, SOVERSION 5, so an older `libprotoCore` does
-not load); 3.0.0 was one before it (a
-thread's method receives its arguments as `ProtoArguments`); 2.11.0 already was
-one before it: runs of
-instance-variable assignments are published as one version with
-`ProtoObject::setAttributes`, which protoCore introduced there; the sources
-also use the portable 64-bit integer names (`proto::proto_long`) of 2.7.0, and
-since 2.6.1 the worker pool creates threads from worker
-threads while actors block in I/O, which older protoCore releases did not
-support safely. By default the build looks for a protoCore checkout next to
-protoST (`../protoCore`) and uses the first of these directories that holds
+newer, below 4.0 (3.6.1 first provides `ProtoObject::newClone`, which the
+instance templates use), which must be built first; on
+[protoIO](https://github.com/gamarino/protoIO) 0.7.1 or a later 0.7.x at
+build time (a sibling checkout `../protoIO`, or its `protoio-dev` package; it
+is linked statically); and on OpenSSL (`libssl-dev`) and libreadline. Earlier
+floors, and why each rose, are in [`CHANGELOG.md`](CHANGELOG.md).
+
+By default the build looks for a protoCore checkout next to protoST (`../protoCore`) and uses the first of these directories that holds
 `libprotoCore`: `build_release/`, then `build/`, then `build_check/`. The
 choice is cached in `PROTOCORE_LIBRARY` on the first configure; pass
 `-DPROTOCORE_LIBRARY=<path to libprotoCore.so>` to pick a library explicitly
@@ -358,8 +311,8 @@ choice is cached in `PROTOCORE_LIBRARY` on the first configure; pass
 `-DPROTO_CORE_PREFIX=<prefix>` to use an installed protoCore.
 
 ```bash
-git clone https://github.com/numaes/protoCore.git
-git clone https://github.com/gamarino/protoIO.git
+git clone --branch v3.7.0 https://github.com/numaes/protoCore.git
+git clone --branch v0.7.1 https://github.com/gamarino/protoIO.git
 git clone https://github.com/gamarino/protoST.git
 
 cmake -S protoCore -B protoCore/build_release -DCMAKE_BUILD_TYPE=Release
@@ -370,6 +323,8 @@ cmake -B build -S .
 cmake --build build -j
 
 ./build/protost script.st [args...]   # run a .st script
+./build/protost - < script.st         # read the script from stdin
+./build/protost --print-last script.st  # also print the value of the last statement
 ./build/protost -e 'expr'             # evaluate an expression and print the result
 ./build/protost -i                    # interactive REPL (history, multi-line)
 ./build/protost -d script.st          # run under the CLI debugger
@@ -393,7 +348,7 @@ commands, and what differs on Windows, are in
 ## Installation
 
 protoST can be packaged with CPack. The 0.17.5 release has a Linux `.deb`
-attached to its GitHub release (below, with protoCore 3.6.2); other packages
+attached to its GitHub release (below, with protoCore 3.7.0); other packages
 are built from source as shown below. Every package depends on
 [protoCore](https://github.com/numaes/protoCore) — install protoCore's package
 first (it provides `libprotoCore`).
@@ -419,16 +374,19 @@ the GitHub releases (or built as below):
 ```bash
 wsl --install -d Ubuntu-24.04        # in PowerShell, once
 # then, in the Ubuntu shell:
-wget https://github.com/numaes/protoCore/releases/download/v3.6.2/protoCore-3.6.2-Linux.deb
+wget https://github.com/numaes/protoCore/releases/download/v3.7.0/protoCore-3.7.0-Linux.deb
 wget https://github.com/gamarino/protoST/releases/download/v0.17.5/protost-0.17.5-Linux.deb
-sudo apt install ./protoCore-3.6.2-Linux.deb ./protost-0.17.5-Linux.deb
+sudo apt install ./protoCore-3.7.0-Linux.deb ./protost-0.17.5-Linux.deb
 ```
 
 These are the 0.17.5 release packages. Built from source, protoST 0.17.5 needs
-protoCore 3.6.1 or later; the `.deb` was built against 3.6.2, the release
-to install with it, and depends on `protocore (>= 3.6.2)` through protoCore's
-shlibs file (an older protoCore package is not enough: upgrade it with the
-command above).
+protoCore 3.6.1 or later below 4.0. The `.deb` was built against 3.6.2 and
+requires protoCore 3.6.2 or later below 4.0, so it also installs with 3.7.0,
+the current protoCore release (checked on 2026-12-12 in a clean Ubuntu 24.04
+container: both packages install and the FAST talk's eleven exercises give
+their expected output). It depends on `protocore (>= 3.6.2)` through protoCore's shlibs file and on
+`protocore (<< 4.0.0)` (an older protoCore package is not enough: upgrade it
+with the command above).
 
 **macOS — built and tested in CI, not packaged.** The cross-platform CI job
 builds protoST on macOS (arm64, Apple clang) and runs the whole suite there;

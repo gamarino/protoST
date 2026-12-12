@@ -79,7 +79,8 @@ cada mensaje.
   8 ms. El porqué está en la slide 16. Que `at:put:` copia dos caminos (el de
   la lista y el del objeto) está en el apéndice.
 - **Cuerdas (13).** Hasta 6 bytes, el string es la palabra: `#foo == 'foo'`.
-  Más largo, una cuerda AVL con hojas de 36 bytes; `,` crea un nodo.
+  Más largo, una cuerda AVL con hojas de 36 bytes; `,` es una unión AVL:
+  crea pocos nodos, no copia.
 - **Diccionarios (14).** Un AVL indexado por hash, con baldes de pares; hash
   e `=` corren en Smalltalk antes de entrar al núcleo.
 - **Lo perenne (15).** Símbolos, tuplas internadas, formas internadas: para
@@ -127,7 +128,9 @@ actores (24) y `wait` (25).
 - Actores (24) y los tres caminos de `wait` (25). El caso S48, el actor
   enterrado, y las herramientas de concurrencia están en el apéndice.
 - Escalado (26): primos hasta 120 000, de 1,0× a 3,8× con 8 workers, en una
-  máquina cargada. Es un orden de magnitud, no una curva.
+  máquina cargada. Es un orden de magnitud, no una curva. El benchmark
+  `parallel_speedup` del README (otra carga, 12 actores) da 2,07× con el pool
+  por omisión (12/12/2026): la cifra depende del programa.
 
 Para la discusión: ¿qué mínimo de `thisContext` necesita un depurador?
 ¿Dónde iría un inline cache si cada escritura publica una instantánea nueva?
@@ -151,9 +154,12 @@ Ejercicios 8 y 10. El 10 con `PROTOST_WORKERS` = 1, 2, 4 y por omisión.
 ## 1:50 — protoBaseST y preguntas (10 min · slides 29 y 30)
 
 - **protoBaseST (29).** Un programa grande sobre protoST: los mismos bytes en
-  disco que `proto_db`, el commit es el mismo CAS, cluster, índices y
-  búsqueda vectorial. La cifra: de 3,5 a 35 veces más lento que `proto_db`.
-  Tiene su propia charla.
+  disco que `proto_db` hasta 2.0.0rc4 (rc5 marca sus raíces con la versión 7
+  y protoBaseST las rechaza), el commit sigue el patrón del CAS, cluster,
+  índices y búsqueda vectorial. Las cifras: de 3,5 a 35 veces más lento que
+  `proto_db` en índices y consultas; en vectores, de 2 a 12 veces contra su
+  modo Python puro y cientos de veces contra su modo numpy. Tiene su propia
+  charla.
 - **Preguntas (30).** El apéndice (31 en adelante) es para contestar con el
   detalle a mano: novedades desde noviembre, `Array at:put:`, el bucle en
   bytecode, S48, las herramientas de concurrencia, los modificadores y las
