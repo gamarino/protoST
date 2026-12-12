@@ -61,10 +61,10 @@ WorkerPool startProcessing.
 processed := (sink total) wait.
 t3 := Object new __monotonicMicros.
 
-('SENDS ' , sends printString) printNl.
-('ELAPSED_US ' , (t1 - t0) printString) printNl.
-('DRAIN_US ' , (t3 - t2) printString) printNl.
-('VERIFIED ' , processed printString) printNl.
-('EXPECTED ' , sends printString) printNl.
+('SENDS ' , sends printString) displayNl.
+('ELAPSED_US ' , (t1 - t0) printString) displayNl.
+('DRAIN_US ' , (t3 - t2) printString) displayNl.
+('VERIFIED ' , processed printString) displayNl.
+('EXPECTED ' , sends printString) displayNl.
 processed = sends ifFalse: [Error signal: 'mailbox_send_cost: processed ' , processed printString , ' of ' , sends printString].
 Transcript showCr: 'VERIFIED ' , processed printString.

@@ -1,0 +1,13 @@
+# Whole-process medians of 5 runs, microseconds (date +%s%N around each run)
+pass 1: startup 37856 round_trips_2000 54942 round_trips_100000 1145669
+pass 1: multi_producer workers=1 1094398
+pass 1: multi_producer workers=2 690517
+pass 1: multi_producer workers=4 481107
+pass 1: multi_producer workers=6 469629
+pass 1: multi_producer workers=default 596023
+pass 2: startup 36673 round_trips_2000 60864 round_trips_100000 1149756
+pass 2: multi_producer workers=1 1137202
+pass 2: multi_producer workers=2 770725
+pass 2: multi_producer workers=4 536575
+pass 2: multi_producer workers=6 505495
+pass 2: multi_producer workers=default 534192

@@ -81,12 +81,12 @@ t1 := Object new __monotonicMicros.
 processed := (sink total) wait.
 t2 := Object new __monotonicMicros.
 
-('PRODUCERS ' , producerCount printString) printNl.
-('PER_PRODUCER ' , perProducer printString) printNl.
-('SENDS ' , enqueued printString) printNl.
-('ELAPSED_US ' , (t1 - t0) printString) printNl.
-('TOTAL_US ' , (t2 - t0) printString) printNl.
-('VERIFIED ' , processed printString) printNl.
-('EXPECTED ' , sends printString) printNl.
+('PRODUCERS ' , producerCount printString) displayNl.
+('PER_PRODUCER ' , perProducer printString) displayNl.
+('SENDS ' , enqueued printString) displayNl.
+('ELAPSED_US ' , (t1 - t0) printString) displayNl.
+('TOTAL_US ' , (t2 - t0) printString) displayNl.
+('VERIFIED ' , processed printString) displayNl.
+('EXPECTED ' , sends printString) displayNl.
 processed = sends ifFalse: [Error signal: 'mailbox_send_contended: processed ' , processed printString , ' of ' , sends printString].
 Transcript showCr: 'VERIFIED ' , processed printString.

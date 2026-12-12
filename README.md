@@ -227,6 +227,20 @@ history.
   changed in between, and this run does not separate code from machine.
   Details are in the actors section of the
   [2026-12-12 report](benchmarks/reports/2026-12-12-protocore-3.7.0.md#actors-second-run-same-day-five-rounds).
+- Message throughput (2026-12-12, protoCore 3.7.0):
+
+  | What | Rate |
+  |---|---:|
+  | Enqueue into an idle mailbox | about 1.5 M sends/s |
+  | 8 producers into one mailbox, 6 workers | 1.6-1.9 M sends/s |
+  | One actor draining its mailbox | about 600,000 msgs/s |
+  | One actor draining a 200,000-message backlog | about 240,000 msgs/s |
+  | Round trips (send and `wait` on the Future) | about 90,000/s, 11.1 µs each |
+  | 8 producers to 96 actors, waiting on every Future | 87,000/s on 1 worker, 205,000-222,000/s on 6 |
+
+  Start-up is excluded from every figure. Details are in the throughput
+  section of the
+  [2026-12-12 report](benchmarks/reports/2026-12-12-protocore-3.7.0.md#message-throughput-same-day).
 - protoCore 2.14.7 against 2.14.6 (2026-10-19, the same binary on a fresh copy of
   each library per run, three rounds; the write path changed): the comparable
   suite's ratios to CPython move by -1.3 % (geomean of 7), all within the A/A
