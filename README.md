@@ -218,14 +218,15 @@ history.
   libraries, with an A/A control, shows no change that clears the noise. The
   code-placement slowdown protoCpp measured on 3.7.0 (its `attr_lookup`, +7.8 %
   cycles) does not show at protoST's level.
-- Parallel (2026-12-12, protoCore 3.7.0): twelve CPU-bound actors
-  (`parallel_speedup`) ran 1.6× faster with the default pool than on one
-  worker. `saturation_big` (32 actors) ran 2.9× faster on four workers than on
-  one, and 3.3× on both five and six. This run had 2.2-2.5 busy CPUs from
-  other work, which costs the pool most, and its pooled rows are noisy (A/A
-  7 % and 12 %). The 2026-10-20 run, on a quieter machine, measured 2.6× and
-  3.2×/3.5×. Whether the drop is the machine or protoST is not settled; it
-  needs a run on a quiet machine.
+- Parallel (2026-12-12, protoCore 3.7.0, five rounds): twelve CPU-bound
+  actors (`parallel_speedup`) run 2.07× faster with the default pool than on
+  one worker (1.95× to 2.17× across rounds). `saturation_big` (32 actors)
+  peaks at 2.9× on four workers; five and six workers are slower (2.8× and
+  2.6×) and spread widely, probably because other processes held one to three CPUs.
+  The 2026-10-20 run measured 2.6× and 3.2×/3.5×. Both protoST and protoCore
+  changed in between, and this run does not separate code from machine.
+  Details are in the actors section of the
+  [2026-12-12 report](benchmarks/reports/2026-12-12-protocore-3.7.0.md#actors-second-run-same-day-five-rounds).
 - protoCore 2.14.7 against 2.14.6 (2026-10-19, the same binary on a fresh copy of
   each library per run, three rounds; the write path changed): the comparable
   suite's ratios to CPython move by -1.3 % (geomean of 7), all within the A/A
