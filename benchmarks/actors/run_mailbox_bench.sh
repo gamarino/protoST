@@ -29,6 +29,8 @@
 #                   never /tmp, so a run leaves nothing outside the workspace.
 
 set -u -o pipefail
+# printf reads "674.5" with the C decimal point whatever the user's locale.
+export LC_NUMERIC=C
 
 runs=5
 label=""
