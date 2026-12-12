@@ -160,13 +160,16 @@ jobs:
             echo "protoST Windows installer built: $(ls protost-*-win64.exe)" >> "$GITHUB_STEP_SUMMARY"
           fi
           zip=$(ls protost-*-win64.zip | head -1)
-          unzip -l "$zip"
+          # Python's zipfile, not unzip: the windows-latest image stopped
+          # shipping unzip in December 2026.
+          zip_names() { python -c "import sys, zipfile; print('\n'.join(zipfile.ZipFile(sys.argv[1]).namelist()))" "$1"; }
+          zip_names "$zip"
           for dll in vcruntime140.dll msvcp140.dll; do
-            unzip -l "$zip" | grep -qi "/bin/$dll\$" || { echo "the ZIP has no bin/$dll"; exit 1; }
+            zip_names "$zip" | grep -qi "/bin/$dll\$" || { echo "the ZIP has no bin/$dll"; exit 1; }
           done
-          unzip -l "$zip" | grep -qi "/LICENSE-OpenSSL" || { echo "the ZIP has no OpenSSL licence"; exit 1; }
+          zip_names "$zip" | grep -qi "/LICENSE-OpenSSL" || { echo "the ZIP has no OpenSSL licence"; exit 1; }
           clean="$RUNNER_TEMP/zip-check"; rm -rf "$clean"; mkdir -p "$clean/work"
-          unzip -q "$zip" -d "$clean"
+          python -m zipfile -e "$zip" "$clean"
           exe=$(ls "$clean"/*/bin/protost.exe)
           printf "| s | s := 0. 1 to: 10 do: [:i | s := s + i]. Transcript showCr: 'sum ' , s printString.\n(OSProcess command: 'echo \"a b\"') displayNl.\n" > "$clean/work/check.st"
           cd "$clean/work"
