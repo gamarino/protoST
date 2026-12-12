@@ -31,17 +31,17 @@ Trabajen de a dos si pueden: uno predice, el otro corre. Lo que no termine en la
 
 ## Preparación (antes del 17/12)
 
-Instalen antes de venir: en la sala no hay tiempo para compilar. Necesitan **protoST 0.17.5 sobre protoCore 3.6.2** (0.17.5 acepta protoCore 3.6.1 o posterior, pero el `.deb` está compilado contra 3.6.2). protoCore 3.7.0 (11/12) también sirve: el `.deb` de 0.17.5 pide `protocore (>= 3.6.2), protocore (<< 4)`, y el 12/12/2026, en un contenedor `ubuntu:24.04` limpio, `protoCore-3.7.0-Linux.deb` y `protost-0.17.5-Linux.deb` (los dos de las releases de GitHub) se instalaron juntos y `ejercicios/verificar.sh` y `en/exercises/verify.sh` dieron 11 de 11. No usen 0.17.2 ni anteriores: no tienen los arreglos de los hallazgos de esta charla, y el ejercicio 11 da otra cosa.
+Instalen antes de venir: en la sala no hay tiempo para compilar. Necesitan **protoST 0.17.6 sobre protoCore 3.7.0**. El `.deb` de 0.17.6 pide `protocore (>= 3.6.2), protocore (<< 4)`, así que protoCore 3.6.2 también sirve; en un contenedor `ubuntu:24.04` limpio, `protoCore-3.7.0-Linux.deb` y `protost-0.17.6-Linux.deb` (los dos de las releases de GitHub) se instalaron juntos y `ejercicios/verificar.sh` y `en/exercises/verify.sh` dieron 11 de 11. 0.17.6 tiene el mismo runtime que 0.17.3 a 0.17.5; trae el material de esta charla corregido. No usen 0.17.2 ni anteriores: no tienen los arreglos de los hallazgos de esta charla, y el ejercicio 11 da otra cosa.
 
 **Ubuntu 24.04 o Windows con WSL2 (recomendado).** Son dos paquetes `.deb` de las releases de GitHub:
 
 ```bash
 # Windows, una sola vez, en PowerShell:
 #   wsl --install -d Ubuntu-24.04
-wget https://github.com/numaes/protoCore/releases/download/v3.6.2/protoCore-3.6.2-Linux.deb
-wget https://github.com/gamarino/protoST/releases/download/v0.17.5/protost-0.17.5-Linux.deb
-sudo apt install ./protoCore-3.6.2-Linux.deb ./protost-0.17.5-Linux.deb
-protost --version          # protoST 0.17.5
+wget https://github.com/numaes/protoCore/releases/download/v3.7.0/protoCore-3.7.0-Linux.deb
+wget https://github.com/gamarino/protoST/releases/download/v0.17.6/protost-0.17.6-Linux.deb
+sudo apt install ./protoCore-3.7.0-Linux.deb ./protost-0.17.6-Linux.deb
+protost --version          # protoST 0.17.6
 ```
 
 Si ya tenían una versión anterior, el mismo `apt install` actualiza las dos; el `.deb` de protoST declara la dependencia de protoCore.
@@ -65,7 +65,7 @@ Si ya tenían una versión anterior, el mismo `apt install` actualiza las dos; e
 
 **Las cifras de esta guía.** Las mediciones marcadas "medido el 23/11" son corridas de 0.16.1 (protoCore 3.6.1) en una notebook Ryzen 5 5500U (6 núcleos, 12 hilos) que **no estaba en reposo**: corrían otras tareas (carga de 3 a 4). Son órdenes de magnitud, no curvas. Los diez ejercicios de entonces dan la misma salida con 0.17.5. Las del ejercicio 11 son del 3/12, con 0.17.3 (y, para comparar, con 0.17.2), en la misma máquina. Las demás cifras citan su fuente.
 
-## Lo nuevo desde el taller de noviembre (0.9.0 → 0.17.5)
+## Lo nuevo desde el taller de noviembre (0.9.0 → 0.17.6)
 
 Todo esto está en `CHANGELOG.md` y `docs/STATUS.md`; acá va lo que cambia algo de lo que van a ver.
 
@@ -80,6 +80,7 @@ Todo esto está en `CHANGELOG.md` y `docs/STATUS.md`; acá va lo que cambia algo
 - **0.17.3, parche (3/12).** Los tres hallazgos de preparar esta charla: insertar y borrar por índice en `OrderedCollection` en O(log n) y en una sola versión ([#39](https://github.com/gamarino/protoST/issues/39)), `Dictionary` y `Set` que publican mapa y tamaño juntos ([#40](https://github.com/gamarino/protoST/issues/40)) y la documentación al día ([#41](https://github.com/gamarino/protoST/issues/41)).
 - **0.17.4, parche (3/12).** Los scripts de las demos de la charla del 15/10 aceptan protoST 0.6.6 o posterior (antes exigían exactamente 0.6.6); las cuatro dan la misma salida con 0.17.4.
 - **0.17.5, parche (4/12).** Sin cambios en el runtime: el paquete instala este deck de la charla, reescrito en 30 slides más un apéndice.
+- **0.17.6, parche (12/12).** Sin cambios en el runtime: el paquete instala el material de esta charla revisado contra el código y las mediciones del 12/12 (cifras, numeración de slides, lo dicho sobre protoBaseST) y la documentación al día.
 - **Tests.** 1637 casos de `ctest` en Linux, todos pasando con 0.17.5 (12/12/2026, compilado contra protoCore 3.7.0); los del grupo `tsan` también bajo ThreadSanitizer. Son programas propios: no hay suite ANSI.
 
 ## Laboratorio 1 — Identidad, estado y valor
@@ -351,7 +352,7 @@ Ninguna de estas tiene respuesta cerrada; elijan la que les interese. Un issue o
 | Lo que cambia para un programador Smalltalk | `docs/tutorial/14-for-the-smalltalk-programmer.md` |
 | La VM, opcodes y ejemplos con su bytecode | `docs/VM.md`, `docs/vm-examples/` |
 | Estado vivo, desvíos y bugs con su test | `docs/STATUS.md`, `KNOWN_ISSUES.md` |
-| Qué cambió en cada versión | `CHANGELOG.md` (0.10.0 a 0.17.5 para este taller) |
+| Qué cambió en cada versión | `CHANGELOG.md` (0.10.0 a 0.17.6 para este taller) |
 | Actores, futures y la espera que ayuda | `docs/LANGUAGE.md` §10 (§10.4), capítulo 10 del tutorial |
 | Estado explícito: lo publicado y la propuesta | `docs/LANGUAGE.md` §4.13, [release v0.17.0](https://github.com/gamarino/protoST/releases/tag/v0.17.0), spec en [PR #25](https://github.com/gamarino/protoST/pull/25) |
 | Interoperación | `docs/INTEROP.md` (§4.0 y §4.3 están al día; §0 es del 29/9) |

@@ -3,11 +3,19 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
-## Unreleased
+## 0.17.6 — 2026-12-12
 
-No runtime change. protoCore 3.7.0 (2026-12-11) needs no change: 0.17.5
+Patch release. **Requires protoCore 3.6.1**, as 0.17.5 did, and protoIO 0.7.1
+at build time. The `.deb` is built against protoCore 3.6.2 and installs with
+3.6.2 or 3.7.0. No runtime change: the package installs the 2026-12-17 FAST
+talk material and the documentation as corrected below.
+
+protoCore 3.7.0 (2026-12-11) needs no change: 0.17.5
 builds against it and `ctest` passes 1637 of 1637 cases (687 with the `tsan`
-label), measured 2026-12-12.
+label), measured 2026-12-12 with a protoCore build tree. Built against an
+installed protoCore package the suite registers 1634 cases, because the three
+`umd/` tests need protoCore's example module; the 0.17.6 package build
+(ubuntu:24.04, protoCore 3.6.2) passes 1634 of 1634.
 
 ### Benchmarks
 

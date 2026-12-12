@@ -265,8 +265,9 @@ protoST and protoCore of its date.
 
 ## Status
 
-protoST 0.17.5 (2026-12-04) is the current release; the runtime has not
-changed since 0.17.3. Recent work: explicit instance-variable state
+protoST 0.17.6 (2026-12-12) is the current release, a documentation patch: its
+package installs the corrected 2026-12-17 FAST talk material. The runtime has
+not changed since 0.17.3. Recent work: explicit instance-variable state
 (constant, write-once, atomic; 0.17.0,
 [`docs/LANGUAGE.md`](docs/LANGUAGE.md) §4.13), the correctly rounded
 `Float fsum:` family (0.15.0-0.16.0), and concurrency fixes found by
@@ -279,9 +280,11 @@ protoBaseST and CI (S41-S51). Release by release, see
   requires protoCore 3.6.2 or later below 4.0, so it also installs with
   3.7.0. CI builds against protoCore 3.6.2 (tag `v3.6.2`); a floor job
   builds 3.6.1.
-- **Tests.** `ctest` runs 1637 cases on Linux, all passing with 0.17.5
-  built against protoCore 3.7.0 (2026-12-12); 687 carry the `tsan` label,
-  which CI also runs under ThreadSanitizer.
+- **Tests.** `ctest` runs 1637 cases on Linux when built against a protoCore
+  build tree, all passing with 0.17.5 on protoCore 3.7.0 (2026-12-12), and
+  1634 against an installed protoCore package, which lacks the example module
+  the three `umd/` tests import (0.17.6, protoCore 3.6.2, 1634/1634); 687 carry
+  the `tsan` label, which CI also runs under ThreadSanitizer.
 - **Memory.** Since 0.6.2 protoCore's adaptive heap controller sizes the
   heap (budget: 75 % of physical memory or of the process memory limit).
   `PROTOCORE_HEAP_LIMIT_CELLS` forces a fixed limit and
@@ -347,7 +350,7 @@ commands, and what differs on Windows, are in
 
 ## Installation
 
-protoST can be packaged with CPack. The 0.17.5 release has a Linux `.deb`
+protoST can be packaged with CPack. The 0.17.6 release has a Linux `.deb`
 attached to its GitHub release (below, with protoCore 3.7.0); other packages
 are built from source as shown below. Every package depends on
 [protoCore](https://github.com/numaes/protoCore) — install protoCore's package
@@ -375,11 +378,11 @@ the GitHub releases (or built as below):
 wsl --install -d Ubuntu-24.04        # in PowerShell, once
 # then, in the Ubuntu shell:
 wget https://github.com/numaes/protoCore/releases/download/v3.7.0/protoCore-3.7.0-Linux.deb
-wget https://github.com/gamarino/protoST/releases/download/v0.17.5/protost-0.17.5-Linux.deb
-sudo apt install ./protoCore-3.7.0-Linux.deb ./protost-0.17.5-Linux.deb
+wget https://github.com/gamarino/protoST/releases/download/v0.17.6/protost-0.17.6-Linux.deb
+sudo apt install ./protoCore-3.7.0-Linux.deb ./protost-0.17.6-Linux.deb
 ```
 
-These are the 0.17.5 release packages. Built from source, protoST 0.17.5 needs
+These are the 0.17.6 release packages. Built from source, protoST 0.17.6 needs
 protoCore 3.6.1 or later below 4.0. The `.deb` was built against 3.6.2 and
 requires protoCore 3.6.2 or later below 4.0, so it also installs with 3.7.0,
 the current protoCore release (checked on 2026-12-12 in a clean Ubuntu 24.04
