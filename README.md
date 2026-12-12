@@ -280,9 +280,11 @@ protoBaseST and CI (S41-S51). Release by release, see
   requires protoCore 3.6.2 or later below 4.0, so it also installs with
   3.7.0. CI builds against protoCore 3.6.2 (tag `v3.6.2`); a floor job
   builds 3.6.1.
-- **Tests.** `ctest` runs 1637 cases on Linux, all passing with 0.17.5
-  built against protoCore 3.7.0 (2026-12-12); 687 carry the `tsan` label,
-  which CI also runs under ThreadSanitizer.
+- **Tests.** `ctest` runs 1637 cases on Linux when built against a protoCore
+  build tree, all passing with 0.17.5 on protoCore 3.7.0 (2026-12-12), and
+  1634 against an installed protoCore package, which lacks the example module
+  the three `umd/` tests import (0.17.6, protoCore 3.6.2, 1634/1634); 687 carry
+  the `tsan` label, which CI also runs under ThreadSanitizer.
 - **Memory.** Since 0.6.2 protoCore's adaptive heap controller sizes the
   heap (budget: 75 % of physical memory or of the process memory limit).
   `PROTOCORE_HEAP_LIMIT_CELLS` forces a fixed limit and

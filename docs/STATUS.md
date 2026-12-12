@@ -16,11 +16,15 @@ stable id and file it in the right bucket.
 
 - **Test suite:** 1637 `ctest` cases on Linux; 1637/1637 passing on
   2026-12-12 for 0.17.5 built against protoCore 3.7.0 and protoIO 0.7.1
-  (`benchmarks/reports/2026-12-12-protocore-3.7.0.md`). The `v0.17.5` tag
-  registers the same 1637 cases; the 1634 recorded for it on 2026-12-04 (and
-  on 2026-12-03 for 0.17.4 and 0.17.3, against protoCore 3.6.2, tag `v3.6.2`,
-  and protoIO 0.7.1) does not match that count and was not reproduced
-  (the two new cases are the #39 and #40 concurrency tests; 1632 on
+  (`benchmarks/reports/2026-12-12-protocore-3.7.0.md`). The count depends on the protoCore the build
+  uses: the three `umd/` tests are built only when protoCore's example
+  geometry module is found (a protoCore build tree), so a build against an
+  installed protoCore package registers 1634 cases; the 1634 recorded on
+  2026-12-04 for 0.17.5 (and on 2026-12-03 for 0.17.4 and 0.17.3, against
+  protoCore 3.6.2, tag `v3.6.2`, and protoIO 0.7.1) are those. 0.17.6, built
+  against the protoCore 3.6.2 package in ubuntu:24.04 on 2026-12-12, passes
+  1634/1634. Earlier counts (package builds): 0.17.3 added two cases (the #39
+  and #40 concurrency tests); 1632 on
   2026-11-25 for 0.17.2, where S50's unit case is the new one; 1631 for 0.17.0, against protoCore
   3.6.1; the 135 new cases are the
   `tests/conformance/16-explicit-state/` programs (the concurrency cases T1,
