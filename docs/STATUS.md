@@ -66,7 +66,7 @@ stable id and file it in the right bucket.
   well, `docs/INSTALLATION.md`, "Windows (MSVC)"). `cli_concurrent_first_call`
   (S19) gates CI again since 0.6.3. The history of earlier counts is in
   `CHANGELOG.md`.
-- **protoCore, protoIO:** 0.17.5, like 0.13.0 to 0.17.4, requires protoCore
+- **protoCore, protoIO:** 0.17.6, like 0.13.0 to 0.17.5, requires protoCore
   3.6.1 or later, below 4.0 (`ProtoObject::newClone`), and protoIO 0.7.1 or a
   later 0.7.x at build time. Its `.deb` is built against protoCore 3.6.2 and
   depends on `protocore (>= 3.6.2), protocore (<< 4)`, so it also installs
