@@ -78,7 +78,8 @@ can be predicted.
   10,000 take 8 ms. The reason is on slide 16. That `at:put:` copies two
   paths (the list's and the object's) is in the appendix.
 - **Ropes (13).** Up to 6 bytes, the string is the word: `#foo == 'foo'`.
-  Longer, an AVL rope with 36-byte leaves; `,` creates a node.
+  Longer, an AVL rope with 36-byte leaves; `,` is an AVL union: it creates a
+  few nodes and copies nothing.
 - **Dictionaries (14).** An AVL indexed by hash, with buckets of pairs; hash
   and `=` run in Smalltalk before entering the core.
 - **What is perennial (15).** Symbols, interned tuples, interned shapes:
@@ -124,7 +125,9 @@ and `wait` (25) with time to spare.
 - Actors (24) and the three paths of `wait` (25). The S48 case, the buried
   actor, and the concurrency tools are in the appendix.
 - Scaling (26): primes up to 120,000, from 1.0× to 3.8× with 8 workers, on a
-  loaded machine. It is an order of magnitude, not a curve.
+  loaded machine. It is an order of magnitude, not a curve. The README's
+  `parallel_speedup` benchmark (a different workload, 12 actors) gives 2.07×
+  with the default pool (2026-12-12): the figure depends on the program.
 
 For discussion: what minimum of `thisContext` does a debugger need? Where
 would an inline cache go if every write publishes a new snapshot?
@@ -149,8 +152,11 @@ default.
 ## 1:50 — protoBaseST and questions (10 min · slides 29 and 30)
 
 - **protoBaseST (29).** A large program on protoST: the same bytes on disk as
-  `proto_db`, the commit is the same CAS, cluster, indexes and vector search.
-  The figure: 3.5 to 35 times slower than `proto_db`. It has its own talk.
+  `proto_db` up to 2.0.0rc4 (rc5 marks its roots as version 7 and protoBaseST
+  refuses them), the commit follows the CAS pattern, cluster, indexes and
+  vector search. The figures: 3.5 to 35 times slower than `proto_db` on
+  indexes and queries; on vectors, 2 to 12 times against its pure-Python mode
+  and hundreds of times against its numpy mode. It has its own talk.
 - **Questions (30).** The appendix (31 onwards) is for answering with the
   details at hand: what is new since November, `Array at:put:`, the loop in
   bytecode, S48, the concurrency tools, the modifiers and value classes,

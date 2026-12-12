@@ -961,17 +961,15 @@ elseif(UNIX)
     set(CPACK_DEBIAN_PACKAGE_SECTION "interpreters")
     set(CPACK_DEBIAN_PACKAGE_DEPENDS
         "protocore (>= ${PROTOCORE_MIN_VERSION_FULL}), protocore (<< ${PROTOCORE_NEXT_MAJOR})")
-    # SHLIBDEPS is meant to add a SONAME dependency (libprotoCore.so.N)
-    # derived from the binary's own NEEDED entry, because the version range
-    # above is not an ABI check on its own: a protoCore in range but built
-    # with an older SOVERSION is accepted by dpkg and then fails at load
-    # time (installers-sep2026 report, F4). Verified (in protoClojure, same
-    # mechanism) that it does NOT add that dependency here: protoCore's own
-    # .deb ships no shlibs/symbols file, so dpkg-shlibdeps has nothing to
-    # emit for libprotoCore.so.3 and CPack's default --ignore-missing-info
-    # drops it silently. Left on because it is harmless and adds real
-    # transitive deps (libc6, libstdc++6, ...); closing F4 needs a shlibs or
-    # symbols file in protoCore's own package, not this flag alone.
+    # SHLIBDEPS adds a dependency derived from the binary's own NEEDED
+    # entries, because the version range above is not an ABI check on its
+    # own: a protoCore in range but built with an older SOVERSION would be
+    # accepted by dpkg and then fail at load time (installers-sep2026
+    # report, F4). protoCore's package now ships a shlibs file, so
+    # dpkg-shlibdeps turns libprotoCore.so.5 into "protocore (>= X.Y.Z)",
+    # X.Y.Z being the protoCore the package was built against (the 0.17.5
+    # .deb, built against 3.6.2, depends on "protocore (>= 3.6.2)"). It also
+    # adds the transitive deps (libc6, libstdc++6, ...).
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
     set(CPACK_RPM_PACKAGE_NAME "protoST")
     set(CPACK_RPM_PACKAGE_LICENSE "MIT")

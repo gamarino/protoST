@@ -34,7 +34,7 @@ The pump itself is a small finite state machine that toggles between `off` and
 The interesting part is concurrency. A sensor read models real I/O latency —
 50 milliseconds — with a `sleep`. Three reads done one after another would cost
 150ms. But if each sensor is an **actor**, the controller can fire all three
-reads at once and they run in parallel, on different worker threads, for a
+reads at once and they overlap, on different worker threads, for a
 wall-clock cost of about 50ms. That speedup is the whole point of the digital-
 twin-as-actor-swarm idea, and we will measure it.
 
@@ -258,10 +258,10 @@ Run the twin and time it:
 $ time ./build/protost examples/pump_twin.st
 3
 
-real	0m0,269s
+real	0m0,210s
 ```
 
-About 270ms — three cycles of ~50ms each (plus the pump's 30ms `start` and
+About 210ms — three cycles of ~50ms each (plus the pump's 30ms `start` and
 runtime startup). Now force the runtime to a single worker thread, so the
 sensor reads *cannot* run in parallel, and time it again:
 
@@ -269,15 +269,19 @@ sensor reads *cannot* run in parallel, and time it again:
 $ time PROTOST_WORKERS=1 ./build/protost examples/pump_twin.st
 3
 
-real	0m0,543s
+real	0m0,510s
 ```
 
-Same program, same result `3`, but about 543ms — about twice as long.
+Same program, same result `3`, but about 510ms — about two and a half times
+as long.
 With one worker the three sensor reads in each cycle are forced to run one
 after another: 150ms per cycle instead of 50ms.
 
-That difference — 269ms versus 543ms, measured on one 12-thread Linux notebook —
-is real parallelism across operating-system threads. You wrote no threads, no
+That difference — 210ms versus 510ms, measured on one 12-thread Linux notebook
+on 2026-12-12 with protoCore 3.7.0 — is the sensor reads overlapping on
+separate operating-system threads. A sleeping read uses no core, so this shows
+overlap, not multi-core speedup; for CPU-bound figures see the
+[*Performance* section of the README](../../README.md#performance). You wrote no threads, no
 locks, no `async` keywords. You wrote plain objects, promoted three of them
 with `asActor`, and used the fan-out/join pattern in one method. The runtime did the rest.
 
@@ -337,9 +341,9 @@ To make the pattern yours, try extending `pump_twin.st`:
 - The controller's `cycle` method is the **fan-out / join** pattern: fire all
   the sensor reads (collecting futures), *then* `wait` on the futures. That is
   what makes the three 50ms reads run in ~50ms total instead of 150ms.
-- Measured: about 270ms parallel versus about 543ms forced-serial
-  (`PROTOST_WORKERS=1`) — real multi-core parallelism, with no threads or locks
-  in the source.
+- Measured: about 210ms with the default pool versus about 510ms forced-serial
+  (`PROTOST_WORKERS=1`) — the reads overlap on separate threads, with no
+  threads or locks in the source.
 - The program scales by *adding actors* — which is exactly the digital-twin
   pattern protoST was built for.
 

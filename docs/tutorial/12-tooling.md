@@ -16,8 +16,9 @@ invocations:
 
 | Invocation | Effect |
 |------------|--------|
-| `protost script.st` | run a script; only what it prints is shown |
+| `protost script.st [args…]` | run a script; only what it prints is shown; the words after it are `Smalltalk arguments` ([Chapter 15](15-input-and-output.md), §15.4) |
 | `protost --print-last script.st` | run a script, then print the value of its last top-level statement |
+| `protost --disasm script.st` | print the bytecode the script compiled to, then run it ([`docs/VM.md`](../VM.md)) |
 | `protost -` | run a script read from standard input (`cat script.st \| protost -`) |
 | `protost -e '<code>'` | evaluate an expression (or several statements); print the last value |
 | `protost -i` | start the interactive REPL |
@@ -27,7 +28,7 @@ invocations:
 | `protost venv <subcommand>` | manage virtual environments |
 | `protost --help` / `--version` | usage / version |
 
-The first three you already use. This chapter is about the REPL in depth, the
+The script, `-e` and `-i` forms you already use. This chapter is about the REPL in depth, the
 debugger, and `venv`.
 
 ## 12.2 The REPL
@@ -190,17 +191,18 @@ modules from the venv's `lib/` — so a project can pin its own module versions.
 
 ## 12.5 One process, one runtime
 
-A practical constraint worth knowing, though it rarely affects you directly: a
-protoST runtime must be the **only** one in its operating-system process. The
-`protost` CLI always constructs exactly one, so running scripts, the REPL, and
-the debugger is unaffected. The constraint matters only if you *embed* protoST
-as a library — and even then it is straightforward: construct one runtime per
-process. `docs/STATUS.md` records this as intentional deviation D2; it stems
-from protoCore's module provider and module cache, which are process-wide.
+A practical constraint worth knowing, though it rarely affects you directly:
+only **one** protoST runtime may be alive at a time in an operating-system
+process. The `protost` CLI always constructs exactly one, so running scripts,
+the REPL, and the debugger is unaffected. The constraint matters only if you
+*embed* protoST as a library: runtimes constructed one after another are
+supported since 0.10.0, two alive at once are not. `docs/STATUS.md` records
+this as intentional deviation D2.
 
 ## 12.6 Summary
 
-- The `protost` CLI runs scripts (`script.st`), one-liners (`-e`), the REPL
+- The `protost` CLI runs scripts (`script.st`, optionally `--print-last` or
+  `--disasm`), one-liners (`-e`), the REPL
   (`-i`), and the debugger (`-d` / `--dap`), and manages venvs (`venv`).
 - The **REPL** is persistent and detects incomplete input. Its **meta-commands**
   — `:load`, `:reset`, `:vars`, `:time`, `:history`, `:help`, `:quit` — are

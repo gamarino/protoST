@@ -2,7 +2,7 @@
 
 Cada respuesta dice qué está verificado y dónde. Si la respuesta es "no
 sabemos" o "no funciona todavía", se dice así. Las referencias a protoCore
-son de la versión 3.6.2; las de protoST, de 0.17.5.
+son de la versión 3.6.2; las de protoST, de 0.17.5. En protoCore 3.7.0 las estructuras internas se movieron: `headers/proto_internal.h` ya no existe y su contenido está en `core/*/…Internal.h` (`core/base/BaseInternal.h` para la celda y la palabra, `core/object/ObjectInternal.h`, `core/list/ListInternal.h`, `core/string/StringInternal.h`, `core/keyed/KeyedInternal.h`); `core/ProtoObject.cpp` pasó a `core/object/` (el camino de escritura está en `core/object/ObjectAttributes.cpp`).
 
 ## Las estructuras
 
@@ -103,7 +103,9 @@ las líneas abiertas.
 **¿Hay JIT? ¿Inline caches?**
 No hay JIT ni inline caches en el sitio de envío. La caché es la de
 protoCore, por hilo y por (forma, nombre). Un envío cuesta unas tres veces
-lo de CPython (CHANGELOG 0.10.0, no re-medido).
+lo de CPython (CHANGELOG 0.10.0). En programas completos, la medición del
+12/12/2026 da un geomean 2,56× más lento que CPython 3.14, y 1,8–3,9× sin
+el arranque (README, Performance).
 
 **¿Y `thisContext`? ¿`become:`?**
 No hay. Los frames son rangos de slots, no objetos; el yield de los actores
@@ -114,7 +116,9 @@ podría hacerse cambiando la entrada de la tabla, y nadie lo intentó.
 **¿Cuánto escala?**
 Primos hasta 120 000 en 12 actores: de 3,7 a 3,8 veces un hilo con 8
 workers, en una máquina cargada de 6 núcleos (ejercicio 10, 23/11). Es un
-orden de magnitud, no una curva, y no medimos más allá de 8 núcleos.
+orden de magnitud, no una curva, y no medimos más allá de 8 núcleos. El
+benchmark `parallel_speedup` del README (otra carga, 12 actores) da 2,07×
+con el pool por omisión (12/12/2026): la cifra depende del programa.
 
 **¿Es más rápido que Pharo, Cuis o VAST?**
 No lo medimos. En un hilo es más lento que CPython y no tiene JIT. La
@@ -128,15 +132,116 @@ modificadores `constant`, `writeOnce` y `atomic`, con `update:with:` y
 
 ## protoBaseST
 
-**¿protoBaseST es un producto?**
-No: es un prototipo para discutir. Lee y escribe los mismos bytes en disco
-que `proto_db` (formato 4, verificado con sus vectores de conformidad y con
-viajes de ida y vuelta) y es de 3,5 a 35 veces más lento que `proto_db` en
-cada operación medida (`docs/deviations.md` de protoBaseST). El cluster se
-probó en un simulador y con procesos reales matados con `kill -9`, en una
-sola máquina: es evidencia, no una prueba.
+Respuestas cortas para la ronda de preguntas. Los archivos citados son del
+repositorio de protoBaseST (`main` en `af49692`, release 0.4.1) salvo que se
+diga otro. Cifras de una máquina, indicativas; ninguna re-medida sobre
+protoST 0.17.
 
-**¿Es un GemStone?**
-No. Está en la tradición que abrió GemStone (objetos perennes, transacciones
-optimistas), pero no es un sucesor ni un clon, y no tiene su madurez. El
-resto es tema de la próxima charla.
+**¿protoBaseST es un producto?**
+No: es un prototipo para discutir, lento, incompleto y sin revisión externa.
+Es un checkout con `STPATH=src` sobre protoST 0.17.0 o posterior; un
+subconjunto de sus tests pasó el 12/12 sobre protoST 0.17.5 y protoCore
+3.7.0. (`README.md` Status y Requirements; `docs/not-done.md` "The slide")
+
+**¿Es un GemStone, o su sucesor?**
+No. Está en la tradición que abrió GemStone (objetos perennes alcanzables
+desde raíces, transacciones optimistas), pero no es un sucesor ni un clon.
+GemStone es más fino en conflictos, más rico en índices y migración de
+clases, y opera a otra escala. (`docs/tutorial/gemstone.md:5-7, 29, 46-59`)
+
+**¿Conflictos por objeto, como GemStone?**
+No: por raíz con nombre y por celda mutable. Dos transacciones que leen la
+misma raíz y la reescriben chocan aunque cambien claves distintas. Lo que lo
+alivia: merges de escrituras ciegas, `PBCountedSet`, una celda por entidad,
+reintento. (`gemstone.md:46-47`; `docs/tutorial/05-transactions-and-conflicts.md:56`)
+
+**¿Clases Rc, locks de objeto?**
+No hay locks de objeto ni modo pesimista. El único lock es el `flock` de
+`space.lock`, tomado solo mientras se publica una versión.
+(`gemstone.md:47-48`; `README.md:81-83`)
+
+**¿Qué aislamiento da?**
+Snapshot isolation, con el conjunto de lectura (raíces y celdas) verificado al
+commit. No se afirma serializabilidad para 0.4.1. El modelo de precondiciones
+de `proto_db` 2.0.0rc5 sí la da; en protoBaseST es una propuesta sin código.
+(`README.md:11`; `docs/proposals/2026-11-24-precondition-concurrency-model.md` §1-2)
+
+**¿Qué pasa en un conflicto?**
+`commit` señala `PBConflictError` y la transacción termina; `run:` la corre
+de nuevo con una transacción nueva (10 reintentos y backoff por omisión, como
+`proto_db`). (`README.md:245-246`; `gemstone.md:42-44`)
+
+**¿Y frente a Soil?**
+Los dos son bibliotecas en el proceso, con snapshot isolation, un lock global
+de commit y archivos append-only. Soil detecta write-write por objeto y tiene
+journal/WAL; protoBaseST detecta por raíz, no tiene journal y siempre hace
+`fsync`; su formato lo comparte con Python. (`docs/tutorial/soil.md:36-57`)
+
+**¿Qué tan lento es, y por qué?**
+De 3,5 a 35 veces más lento que `proto_db` en índices y consultas (0.3.0,
+protoST 0.12.0); en vectores (protoST 0.16.0), de 1,8 a 12 veces contra su
+modo Python puro y de 443 a 1206 veces contra su modo numpy en búsqueda
+exacta. Es CPU, no E/S: un commit chico costaba 53 M de instrucciones contra
+3,6 M de `proto_db` (protoST 0.10.0). Intérprete, construcción de nodos,
+codificación. **No medido sobre protoST 0.17.**
+(`docs/deviations.md:1080-1084, 1323-1325, 2796-2803`)
+
+**¿Cuántos commits por segundo?**
+Unos 22 a 33 commits chicos por segundo en una máquina cargada; 42 por
+segundo sin índices sobre 600 registros, 6,3 con tres. Un cluster de tres
+miembros hace la mitad que un proceso solo, un tercio sobre una clave
+caliente. (`gemstone.md:59`; `deviations.md:1326-1328`; `README.md:37-39`)
+
+**¿Es seguro el cluster?**
+Lease de mayoría con términos numerados (la fase 1 de Paxos) y punto de
+commit aceptado por una mayoría; el fencing es el término, más un CAS en el
+almacenamiento; margen de deriva de 2/3 del lease; los timers solo deciden la
+vivacidad. Probado con un simulador con semillas y defectos plantados, una
+auditoría de timers (81 partes, 0 violaciones) y procesos reales matados con
+`kill -9`. **Evidencia, no prueba**: una máquina, hasta cinco miembros, nunca
+horas; el test de pausa (`kill -STOP`) **no está hecho**.
+(`docs/tutorial/13-cluster-concepts.md:47-64, 161-189, 413`; `not-done.md:107-124, 145`)
+
+**¿Corre en varias máquinas?**
+No: un solo directorio compartido; la Fase D (almacenamiento por niveles)
+**no está hecha** y nunca se probó sobre un sistema de archivos de red.
+(`not-done.md:13-17, 123, 138`)
+
+**¿Seguridad de red?**
+Sin TLS; un HMAC opcional autentica, no cifra. Solo redes de confianza.
+(`not-done.md:15, 141, 158`)
+
+**¿Interopera con Python?**
+Sí, con `proto_db` hasta 2.0.0rc4: el mismo directorio, dumps idénticos, 27
+escenarios de commits concurrentes entre los dos lenguajes. Con rc5 no:
+`proto_db` 2.0.0rc5 publica raíces de versión 7 y protoBaseST rechaza abrir
+ese espacio (verificado el 12/12). No hay clusters mixtos.
+(`README.md:21-25`; `not-done.md:52-59, 140`; propuesta §6)
+
+**¿Cómo persiste?**
+Formato 4 de `proto_db`: segmentos append-only y un `space.root` que se
+reemplaza con un rename atómico; siempre `fsync`, sin journal (un crash deja
+bytes que nadie lee). Cada versión queda legible para siempre.
+(`soil.md:48-50`; `README.md:79`; `not-done.md:101`)
+
+**¿Recolección de basura, compactación, backups?**
+**No hechos**: todas las versiones se guardan para siempre, por diseño; no hay
+compactación ni herramienta de backup. (`gemstone.md:55`; `soil.md:57`)
+
+**¿Migración de clases?**
+**No hecha**: no hay versiones de clase ni migración; los registros se
+reconocen por el nombre de tipo registrado. (`gemstone.md:50`; `README.md:75`)
+
+**¿Sorpresas para quien viene de Pharo?**
+`add:`, `remove:` y `removeAt:` responden una colección nueva y no cambian el
+receptor; `PBList` empieza en 0. Es el precio de compartir nombres y formato
+con `proto_db`. (`README.md:85-116`)
+
+**¿Qué falta?**
+La búsqueda hnsw (rechazada), los formatos 5 a 7 de `proto_db`, las zonas
+horarias IANA, escribir `RepeatedKeysDictionary`, tokens de página portables,
+GroupBy y Join, Windows, y revisión externa. (`not-done.md:10-43, 125-126`)
+
+**¿Le sirvió a protoST?**
+Sí: encontró S48 (el actor enterrado, apéndice) y la carrera al cerrar un
+stream desde dos hilos (protoST#24, protoIO#4). (`not-done.md:160, 165-201`)

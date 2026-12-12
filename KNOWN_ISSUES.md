@@ -78,10 +78,10 @@ defect remains. Still open: a foreign runtime cannot call a protoST method
 (INTEROP §4.2), and a protoST cell another runtime keeps in its own
 structures must stay reachable in protoST's space.
 
-## K5 — Very large collections cost n log n cells (partly resolved in 0.6.2)
+## K5 — Very large collections cost n log n cells on protoCore's AVL list (partly resolved in 0.6.2; not re-measured since protoCore 3.6.0)
 
-**What.** protoCore builds a large list with n log n cells, so a collection
-of hundreds of thousands of elements needs far more heap than its elements.
+**What.** Up to protoCore 3.5.x (an AVL list), protoCore built a large list with n log n cells, so a collection
+of hundreds of thousands of elements needed far more heap than its elements.
 Up to 0.6.1 protoST ran under a fixed heap limit of 10M cells (640 MB), and
 a collection of about 500,000 elements or more ran out of memory (measured
 on 0.4.0: `(1 to: 450000) asArray` succeeds, `(1 to: 500000) asArray` stops
@@ -144,8 +144,10 @@ live cell) and the rest of the process; leave some margin above a cell
 limit.
 
 **Status.** The default no longer runs out of memory on collections of this
-size; the n log n cost remains (a bulk list builder in protoCore would
-remove it), and the fixed limits above keep the old bound.
+size, and the fixed limits above keep the old bound. The n log n figure was
+measured on protoCore's AVL list (protoCore 3.5.x and earlier); since
+protoCore 3.6.0 lists are RRB trees, and the bound has not been re-measured
+on them.
 
 ## K8 — `BinaryFile`: what the end guard cannot see (open, by design)
 
@@ -245,16 +247,6 @@ overflows the native stack.
   `struct`, CRC-32 and BLAKE2b bytes against CPython; no ProtoBase storage
   file has been read or written by protoST.
 
-## K11 — protoCore had no structural list split (resolved in protoCore 3.5.1)
-
-Through protoCore 3.5.0, `ProtoList::getSlice` and `splitFirst` rebuilt the
-list by appending, so taking the tail of a large list cost O(size).
-protoCore 3.5.1 slices, splits and concatenates by persistent-AVL join/split
-in O(log n), and protoST 0.9.0 is released against 3.5.2. Built from source
-against the 3.4.0 floor, the old cost remains; the MessagePack decoder still
-removes from the end of its work list and slices once when the children are
-fewer than the stack, which is cheap on either.
-
 ## K13 — A mailbox batch of more than 2^31 - 1 messages is refused, and lost (open, in protoCore)
 
 An actor's turn takes its mailbox in batches (`ProtoMPSCQueue::takeAll`) and
@@ -275,7 +267,17 @@ message cells. It is recorded because the loss is silent to the senders
 
 ## Resolved
 
-### K20 — An unhandled error caught after its runtime was destroyed crashed the process (resolved, unreleased)
+### K11 — protoCore had no structural list split (resolved in protoCore 3.5.1)
+
+Through protoCore 3.5.0, `ProtoList::getSlice` and `splitFirst` rebuilt the
+list by appending, so taking the tail of a large list cost O(size).
+protoCore 3.5.1 sliced, split and concatenated by persistent-AVL join/split
+in O(log n), and protoST 0.9.0 was released against 3.5.2. Since protoCore
+3.6.0 `ProtoList` is an RRB tree (protoCore CHANGELOG, 3.6.0), with slicing,
+splitting and concatenation still O(log n); protoST's floor (3.6.1) includes
+it, so no supported build has the old cost.
+
+### K20 — An unhandled error caught after its runtime was destroyed crashed the process (resolved in 0.10.0)
 
 An unhandled protoST error leaves `STRuntime::runTopLevel` as a C++ exception,
 a `proto::ProtoException` carrying the exception object. protoCore pins that
@@ -327,7 +329,7 @@ protoST's root context, an embedder boundary
 or a guest runtime's host, still gets the ProtoException. `test_unified_exceptions.cpp` now runs its runtime in a host space,
 the setting the unified-exception contract it checks is about.
 
-### K16 — The smallest subnormal Float could not be written as a literal (resolved, unreleased)
+### K16 — The smallest subnormal Float could not be written as a literal (resolved in 0.10.0)
 
 `5e-324`, the smallest positive `Float`, was the compile error *float literal
 out of range*, and so was every literal whose value is subnormal (below
@@ -351,7 +353,7 @@ normal/subnormal boundary, the largest `Float`, ties to even),
 literal and by `asNumber`, bit for bit) and
 `float-literal-overflow-is-error.st`; the first two fail on 0.9.0.
 
-### K14 — One selector on both sides of a class: the later definition won (resolved, unreleased)
+### K14 — One selector on both sides of a class: the later definition won (resolved in 0.10.0)
 
 D5 isolated class-side methods from instances, but both sides were installed
 in **one attribute slot of the class object** (0.9.0): `prim_Object_installMethod`
@@ -411,7 +413,7 @@ Tests: `tests/conformance/04-object-model/class-and-instance-method-same-selecto
 in the same directory. Each of them except the last fails on the 0.9.0 engine
 (the last guards the kernel against the new lookup order).
 
-### K18 — A send from another runtime's frame context ran on that context (resolved, unreleased)
+### K18 — A send from another runtime's frame context ran on that context (resolved in 0.10.0)
 
 `__st_send__` (src/modules/STForeignSend.cpp) chose the context a message runs
 on as follows: the caller's context when it belongs to protoST's space, else
@@ -462,7 +464,7 @@ started (`st_worker_main`, on that thread's root context) and the Future wait
 primitive (on its engine context). A UMD import from a context in protoST's own space that is not
 protoST's now goes through the foreign-caller path, like a guest's.
 
-### K19 — A control-flow unwind could leave `__st_send__` through the caller's frames (resolved, unreleased)
+### K19 — A control-flow unwind could leave `__st_send__` through the caller's frames (resolved in 0.10.0)
 
 `__st_send__` from a caller in protoST's own space skipped the runtime boundary
 the other callers cross: it called `sendMessage` directly, so a non-local
@@ -478,7 +480,7 @@ cannot leave a __st_send__ through the caller's frames" (before the fix the
 method answered 42 through the foreign function's frames). An import from such
 a caller has the same rule (K18 above).
 
-### K15 — Deep nesting crashed the runtime: transient pins past 256 rooted nothing (resolved, unreleased)
+### K15 — Deep nesting crashed the runtime: transient pins past 256 rooted nothing (resolved in 0.10.0)
 
 Repeatedly walking values nested 400-509 deep (protoBaseST's codec,
 `PBCodec canonical:`) crashed intermittently with SIGSEGV in
@@ -509,7 +511,7 @@ traced slots; on 0.9.0 744 of them were not) and
 `tests/conformance/09-collections/collect-deep-nesting-gc.st` (0.9.0 crashed
 10 runs out of 10).
 
-### K17 — `JSON parse:` crashed on any `\uXXXX` escape (resolved, unreleased)
+### K17 — `JSON parse:` crashed on any `\uXXXX` escape (resolved in 0.10.0)
 
 `lib/json.st` read the four hex digits of a `\uXXXX` escape with a helper
 whose range tests were written `(code >= 48) and: [ code <= 57 ] ifTrue: [...]`.

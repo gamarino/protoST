@@ -235,6 +235,7 @@ run. A filter also stops when the program reading its output exits, so
 `/usr/bin/env` looks `protost` up on `PATH`, so a script runs with whichever
 `protost` comes first there: an activated venv's, or the system one.
 
+## 15.4 Arguments, environment and exit status
 
 `Smalltalk arguments` answers the words after the script's path on the
 command line, as an Array of Strings; `Smalltalk programPath` answers the
@@ -687,8 +688,8 @@ several connections: give each connection its own actor, as `echo.st` and
 `HTTPServer` do. There is no `select` over many sockets from one actor.
 
 **The worker pool grows while workers block.** Actors run on a pool of worker
-threads (as many as the machine has cores, at most eight; `PROTOST_WORKERS`
-overrides it). When a worker enters a blocking call and fewer than that many
+threads (as many as the machine has hardware threads, at most eight;
+`PROTOST_WORKERS` sets another number, also at most eight). When a worker enters a blocking call and fewer than that many
 workers would remain free, the runtime starts another worker, so actors that
 are ready to run are not starved by actors that wait. The pool stops growing
 at 256 threads, and threads added this way stay until the program ends. In
@@ -982,7 +983,7 @@ object to the number of bytes it used, for a stream of documents. The ext type
 
 ## 15.12 Limits
 
-What 0.9.0 does not do:
+What protoST 0.17.5 does not do:
 
 - **HTTP:** no HTTP/2, no WebSockets, no keep-alive (one request per
   connection), no TLS in `HTTPServer` (TLS is client-side only), no proxy
@@ -1026,11 +1027,11 @@ What 0.9.0 does not do:
   SHA-256, HMAC and base64); `BinaryFile` is a file read and written at
   explicit offsets, with `sync` and a lock; `MessagePack` reads and writes the
   MessagePack format (§15.11).
-- Not provided: HTTP/2, WebSockets, a TLS server, non-blocking multiplexing,
-  native Windows.
+- Not provided: HTTP/2, WebSockets, a TLS server, non-blocking multiplexing;
+  the released package is Linux-only (Windows and macOS are built from
+  source).
 - The operating-system layer is [protoIO](https://github.com/gamarino/protoIO),
-  shared with protoScala and protoClojure: the same files, processes, sockets
-  and HTTP behave the same way in the three languages.
+  which protoScala and protoClojure also use.
 
 ---
 

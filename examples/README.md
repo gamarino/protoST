@@ -25,14 +25,14 @@ module must be run from their own directory:
 
 ```bash
 # A self-contained example — run from anywhere:
-./build/protost examples/basics/01_classes_and_instances.st
+./build_release/protost examples/basics/01_classes_and_instances.st
 
 # An example that imports a sibling module — run from its directory:
-cd examples/modules && ../../build/protost 01_import_module.st
+cd examples/modules && ../../build_release/protost 01_import_module.st
 ```
 
 Every example ends by printing the result stated on its first line
-(`"EXPECT: …"`): `./build/protost examples/basics/01_classes_and_instances.st`
+(`"EXPECT: …"`): `./build_release/protost examples/basics/01_classes_and_instances.st`
 prints `2`. A script shows only what it prints; the conformance runner uses
 `--print-last`, which also prints the value of the last statement.
 
@@ -40,7 +40,7 @@ The whole set is also registered as a CTest smoke layer (one case per file).
 Run it with:
 
 ```bash
-ctest --test-dir build -R '^examples/' --output-on-failure
+ctest --test-dir build_release -R '^examples/' --output-on-failure
 ```
 
 Files whose name starts with `_` (e.g. `modules/_geometry.st`) are importable

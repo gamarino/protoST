@@ -5,12 +5,12 @@
 ---
 
 This chapter is written for one reader: someone who already knows
-Smalltalk-80. The other thirteen chapters teach the language; this one
+Smalltalk-80. The other chapters teach the language; this one
 catalogues the ways protoST is **not** the dialect you know: what is added,
 what is missing, what is changed, and what is currently broken. Every entry
-was checked against the 0.4.0 build. The catalogue covers what the 0.4.0
-audit and the probes behind this chapter found; it is not a proof that
-nothing else differs.
+was checked against the 0.17.5 build. The catalogue covers the items of
+[`docs/STATUS.md`](../STATUS.md) a Smalltalk programmer meets and the probes
+behind this chapter; it is not a proof that nothing else differs.
 
 The headline departures are the **actor model**, **futures**, and **cooperative
 yield** — protoST's reason to exist. After those come the **object-model
@@ -120,7 +120,7 @@ Python or a compiled language, not "a living image". The file-out *syntax*
 
 ## 14.4 Deviations from Smalltalk-80
 
-Every entry below was checked against the 0.4.0 build. Each says what differs,
+Every entry below was checked against the 0.17.5 build. Each says what differs,
 why, and what to write instead. The ids (`D2`, `D33`, …) are those of
 [`docs/STATUS.md`](../STATUS.md), the live tracker.
 
@@ -243,7 +243,7 @@ signals `TimeZoneUnavailable` (chapter 9, §9.9; LANGUAGE.md §12.14).
 as days, hours, minutes and seconds with milliseconds: `(Duration
 milliseconds: 1500) printString` is `'0:00:00:01.500'`.
 
-### The metaclass is thin
+### The metaclass is thin — D52
 
 `3 class class` is `SmallInteger class` and class-side methods, class
 variables and class-instance variables (`Foo class instanceVariableNames:
@@ -253,11 +253,12 @@ the class protocol (`instVarNames`, `selectors`, `canUnderstand:`,
 `subclasses`, …, §14.6) is defined on `Behavior`. What is missing is
 `ClassDescription` and method objects (`lookupSelector:` answers the class
 that holds the method, not a CompiledMethod), so the hierarchy is thinner
-than Pharo's.
+than Pharo's. As in Pharo, a send to a class looks up its metaclass chain
+only, so a class never answers its own instance-side methods (D52).
 
 ### Classes and syntax not present
 
-These Smalltalk-80 / Pharo names are not defined in 0.4.0 (a reference to
+These Smalltalk-80 / Pharo names are not defined in 0.17.5 (a reference to
 one is an `undefined global` error), and these syntax forms are not
 accepted:
 
@@ -315,15 +316,73 @@ at the limit receives that `Error` after the stack has unwound to its `on:do:`.
 - The deadlock check follows the futures actors answer; a cycle that goes
   through a `Future new` resolved by hand is not detected.
 
+### Explicit state — D60 to D64, D72
+
+protoST's own addition (0.17.0): `constantNames:`, `writeOnceNames:` and
+`atomicNames:` declare instance variables the runtime keeps constant, written
+once, or changed only by compare-and-swap (D60; [Chapter 5](05-classes-and-methods.md)
+§5.9, LANGUAGE.md §4.13). Pharo has none of them. What a Smalltalker meets:
+
+- A constant is assigned only in `initialize` (elsewhere it is a compile
+  error) and must be set when construction ends, or `new` signals
+  `the constant 'owner' of an Account is not set at the end of construction (new)`.
+  A class with constants answers a generated constructor over them
+  (`Account number: 7 owner: 'ana'`).
+- Reading a constant before it is set signals `UnsetConstantError`, not nil;
+  `instVarIsSet: #name` asks without reading (D62).
+- A `wait` inside an `update:with:` block signals an `Error`: the block must
+  be pure (D61).
+- `setInstVar:from:to:`, the pre-0.17.0 name of `compareAndSet:from:to:`, still
+  works in 0.17.x with a one-time deprecation warning and is removed in 0.18.0
+  (D63).
+- A kernel or library constructor other than `new` (`Point x:y:`,
+  `WriteStream on:`, `Random seed:`, …) does not send `initialize`, as in
+  Pharo; so a subclass with constants built through one of them fails the
+  end-of-construction check (`… not set at the end of construction (x:y:)`).
+  Write a class-side constructor that goes through the generated one:
+  `KP class >> x: ax y: ay  ^ (self label: 'k') setX: ax y: ay` (D72).
+
+### Conditionals on a non-Boolean — D53
+
+`3 ifTrue: [1] ifFalse: [2]` sends `ifTrue:ifFalse:` to `3` for real and gets
+`doesNotUnderstand:` (Pharo 9's behaviour), while a non-Boolean loop condition
+(`[3] whileTrue: []`) signals `NonBooleanReceiver` (Pharo 10's).
+
+### Float literals — D51
+
+A float literal is the correctly rounded `Float`, subnormals included
+(`5e-324` is a literal, `1e-400` is `0.0`); only a literal that overflows
+(`1.0e309`) is a compile error.
+
+### Scheduling and nested waits — D56, D59
+
+A worker runs, in one turn, every message of the actor it picked, including
+those the actor sends itself meanwhile, so an actor that keeps sending itself
+messages keeps its worker (D59). A `wait` nested in a block that a primitive
+evaluates holds its worker; past 16 such waits on a worker the pool grows, up
+to 256 workers. Beyond that, the runtime signals `deadlock: too many nested
+waits` only when it can prove nothing can end a wait; otherwise the program
+waits for ever (D56; [Chapter 10](10-actors-and-futures.md) §10.8).
+
+### Narrower items — D57, D58, D64, D67 to D70
+
+A plain instance variable that is unset reads a same-named class-instance
+variable (D67); kernel error classes other than `UnsetConstantError` can be
+rebound with `Smalltalk at:put:` (D64); the remaining items (D57, D58,
+D68 to D70) concern multi-threaded publication in late-installed methods,
+platform `pow` rounding, stale generated constructors and the debugger. See
+[`docs/STATUS.md`](../STATUS.md) for each.
+
 ### Arity limits
 
 A keyword message may have any number of parts. Blocks are called with `value`
 … `value:value:value:value:` or, for any arity, `valueWithArguments:`.
 
-### Single `STRuntime` per process — D2
+### One `STRuntime` at a time per process — D2
 
-A protoST runtime must be the only one in its process. The `protost` CLI always
-constructs exactly one, so this matters only when you embed protoST.
+Only one protoST runtime may be alive at a time in a process; runtimes
+constructed one after another are supported since 0.10.0. The `protost` CLI
+always constructs exactly one, so this matters only when you embed protoST.
 
 ### `addBehavior:` affects future instances only — D21
 
@@ -337,6 +396,17 @@ methods installed or redefined with `>>` after the call, and they are not
 `addBehavior:`, methods installed with `>>` do reach existing instances.
 Call `addBehavior:` during setup, before creating instances.
 ([Chapter 11](11-advanced-object-model.md).)
+
+### Known open bugs — D65, D66
+
+These are bugs, not deviations: [`docs/STATUS.md`](../STATUS.md) lists
+them under *Open bugs*: behaviour protoST does not intend.
+
+- `superclass` answers the first named parent, which is a mixin after `uses:`
+  or `addBehavior:`: `Object subclass: #K uses: {Mx}`, then `K superclass` is
+  `Mx`. Method lookup is not affected (D65).
+- `Both class allInstVarNames`, for a class using two mixins that each declare
+  a class-instance variable, lists only the first mixin's (D66).
 
 ## 14.5 What was different before 0.4.0 and no longer is
 
@@ -383,7 +453,7 @@ If you read older protoST material, these are now as in Pharo:
 
 ## 14.6 Protocol you can rely on
 
-Beyond the kernel classes you know, 0.4.0 answers the everyday protocol a
+Beyond the kernel classes you know, protoST answers the everyday protocol a
 Smalltalk programmer reaches for:
 
 - **Numbers:** exact Fractions, LargeIntegers, `printString:` / `printStringRadix:`,
@@ -483,7 +553,7 @@ close and as compliant as reasonable to Smalltalk-80, but standard conformance
 is not the goal" — the goal is a coherent language that shows off the protoCore
 kernel. This chapter is the precise measure of that "reasonable".
 
-## 14.8b Call-form sends — a protoCore-shaped extension
+## 14.9 Call-form sends — a protoCore-shaped extension
 
 protoST adds a *call-form* message syntax that has no equivalent in
 Smalltalk-80:
@@ -505,9 +575,9 @@ This shape exists because protoST shares the protoCore runtime kernel
 with protoPython, protoJS, and other protoCore-hosted languages. Those
 runtimes name methods with plain identifiers and pass positional + named
 arguments. The call-form syntax is meant to let protoST call such methods
-without selector-mangling at the bridge layer; in 0.4.0 it reaches protoST
-methods only, and calling a foreign runtime's method this way is not
-implemented yet ([`INTEROP.md`](../INTEROP.md) §0, §3.5).
+without selector-mangling at the bridge layer. It calls protoST methods and
+protoCore methods exported by a module (verified with a C++ module, not yet
+with another runtime; [`INTEROP.md`](../INTEROP.md) §0, §3.5).
 
 Call-form methods and keyword-form methods are **distinct attributes**: a
 class may host both `>> bar(x)` and `>> bar: x` without conflict. The
@@ -519,17 +589,20 @@ guarantees left-to-right. Use explicit temps where it matters.
 A class cannot host *both* a unary `>> bar` and a call `>> bar(...)`
 since they share the bare-name attribute key. Pick one form per name.
 
-In v1, actor receivers reject call-form sends — the async message
-envelope does not yet decode the positional + named shape. Keyword
-sends remain the way to message an actor.
+As of 0.17.5, actor receivers reject call-form sends — the async message
+envelope does not yet decode the positional + named shape (the error says
+`call-form send to an actor is not supported in v1`). Keyword sends remain
+the way to message an actor. `super name(...)` is a compile error: a
+call-form send cannot have `super` as its receiver (D40).
 
 For full grammar, see `LANGUAGE.md` §3.5.1 and §3.3.
 
-## 14.9 Summary
+## 14.10 Summary
 
 - **Added, not in Smalltalk-80:** the actor model (`asActor`), futures
   (`wait` / `thenDo:`), cooperative yield; `uses:` multiple inheritance /
   mixins; `addBehavior:` runtime composition; file-based modules and venvs;
+  constant / write-once / atomic instance variables;
   **call-form sends** (`recv name(p, k = v)`) and call-form method
   declarations (`Class >> name(p, k = default)`).
 - **Intentional deviations (§14.4):** programs are files, not an image; a
@@ -537,9 +610,14 @@ For full grammar, see `LANGUAGE.md` §3.5.1 and §3.3.
   in order (D12); strings are immutable (D34); short symbols are represented
   as strings (D35); a few printed forms differ (D36); a `ByteArray` is
   immutable and has no `asString`, a `BinaryFile` has no position (D41-D48); `Decimal` has no arithmetic (D49); calendar values are Python's, with no tz database (D50); a thin metaclass; an
-  actor that waits is not re-entrant (D37); bounded recursion depth (D38); single
-  runtime per process (D2); `addBehavior:` affects future instances only
-  (D21).
+  actor that waits is not re-entrant (D37); bounded recursion depth (D38); one
+  runtime alive at a time per process (D2); `addBehavior:` affects future
+  instances only (D21); non-Boolean conditionals (D53); float literals (D51);
+  whole-mailbox turns and the nested-wait limit (D56, D59).
+- **Explicit state (D60-D64, D72):** constant, write-once and atomic instance
+  variables; constructors other than `new` do not send `initialize`.
+- **Open bugs:** `superclass` answers a mixin after `uses:` (D65); a
+  metaclass's `allInstVarNames` can miss a second mixin's variables (D66).
 - **Not implemented:** `thisContext` is reserved (D17); the classes and
   syntax listed in "Classes and syntax not present" (§14.4).
 - **As in Pharo since 0.4.0 (§14.5):** `new` sends `initialize`; `Transcript`;

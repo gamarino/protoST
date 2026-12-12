@@ -85,13 +85,17 @@ $ ./build/protost actor-send.st
 `double:` at some point. `f wait` blocks the caller until the future *settles*,
 then answers the resolved value, `42`.
 
-> **In JavaScript** this is `async`/`await` exactly: an `async` function call
-> returns a `Promise` immediately; `await` waits for it. A protoST `Future` *is*
-> a JavaScript `Promise`, and `wait` *is* `await`. **In Python** it is an
-> `asyncio` coroutine returning an awaitable. The mental model transfers
-> directly — with one difference: in JS/Python *you* decide which functions are
-> `async`. In protoST, *every* send to an actor is asynchronous, automatically,
-> because the asynchrony belongs to the actor, not to the method.
+> **In JavaScript** this is close to `async`/`await`: an `async` function call
+> returns a `Promise` immediately; `await` waits for it. A protoST `Future`
+> plays the role of a JavaScript `Promise`, and `wait` the role of `await`.
+> **In Python** it is an `asyncio` coroutine returning an awaitable. The mental
+> model transfers, with two differences. In JS/Python *you* decide which
+> functions are `async`; in protoST, *every* send to an actor is asynchronous,
+> automatically, because the asynchrony belongs to the actor, not to the
+> method. And `await` never blocks a thread, while `wait` suspends only at the
+> top level of an actor's method (§10.7): at a script's top level it blocks
+> the main thread, and inside a block that a primitive evaluates it holds its
+> worker (§10.8).
 
 ## 10.4 The `Future` protocol
 
@@ -179,27 +183,35 @@ fc := c read.
 $ time ./build/protost parallel.st
 21
 
-real	0m0,164s
+real	0m0,130s
 ```
 
-Three sensor reads, each taking 100ms, complete in about 164ms — *not* 300ms.
-The three actors ran their `read` methods in parallel on different worker
-threads. The proof: force the runtime to a single worker and the same script
-takes about 360ms:
+Three sensor reads, each taking 100ms, complete in about 130ms — *not* 300ms.
+The three actors ran their `read` methods at the same time, on different
+worker threads. The proof: force the runtime to a single worker and the same
+script takes about 330ms:
 
 ```bash
 $ time PROTOST_WORKERS=1 ./build/protost parallel.st
 21
 
-real	0m0,360s
+real	0m0,330s
 ```
 
-Same program, same result, about 2.2× the wall-clock time — because with one
+Same program, same result, about 2.5× the wall-clock time — because with one
 worker the three reads are forced to run one after another. (Times measured
-on one 12-thread Linux notebook, 2026-10-11; the startup cost of the runtime is included, so
-yours will differ in the digits, not in the ratio's direction.) The speedup is genuine
-parallelism across OS threads, and you did not write a single thread, lock, or
-`async` keyword to get it.
+on one 12-thread Linux notebook, 2026-12-12, with protoCore 3.7.0; the
+startup cost of the runtime is included, so yours will differ in the digits,
+not in the ratio's direction.) The reads overlap on separate worker threads,
+and you did not write a single thread, lock, or `async` keyword to get it.
+
+What this demo shows is *overlap*: a sleeping read occupies a worker without
+using a core, so it would overlap on a one-core machine too. It does not
+measure multi-core speedup. For CPU-bound work, the same fan-out runs on
+several cores at once; the measured figures (and their limits) are in the
+[*Performance* section of the README](../../README.md#performance)
+(CPU-bound actors run about 2× faster on the default pool than on one
+worker there, not 8×).
 
 > **In JavaScript** the parallel pattern is `await Promise.all([a, b, c])` —
 > start all the promises, then await them together. **In protoST** the pattern
@@ -286,7 +298,10 @@ $ ./build/protost deadlock.st
 deadlock:
 ```
 
-The full text goes on to explain the rule. The cure is not to wait for a
+The full text goes on to explain the rule. The check follows the futures that
+actors answer: a cycle that goes through a `Future new` you resolve by hand is
+not detected, and then the program waits for ever (STATUS.md D39). The cure is
+not to wait for a
 reply that may need you: inside an actor, register what should happen with the
 reply — `aFuture thenDo: [ :v | … ]`, `catch:`, or `Future whenAll:` for
 several — and return from the method, so the actor keeps reading its mailbox
@@ -370,25 +385,26 @@ OrderedCollection, Interval, String) — collections that answer
 polymorphic `do:`, where a `wait` inside the block blocks the worker as
 described above.
 
-**Note (2026-05-24 update)**: `1 to: N do: [:i | body]` with a
-literal one-argument block is now compiler-inlined into a bytecode
-loop in the calling frame — exactly the same mechanism that makes
-`doYielding:` yieldable — so a `wait` *inside* its body now
-cooperates correctly too. The earlier requirement to pre-build an
-index list with `1 to: N do:` and then iterate it with
-`doYielding:` is no longer needed for the integer-loop shape:
+**Integer loops yield too.** `1 to: N do: [:i | body]` with a literal
+one-argument block is compiler-inlined into a bytecode loop in the
+calling frame — the same mechanism that makes `doYielding:` yieldable —
+so a `wait` *inside* its body suspends the actor cooperatively:
 
 ```smalltalk
-"This now works directly — the inline preserves cooperative yield."
 1 to: rounds do: [ :i |
     results add: (workers at: i) ping wait ].
 ```
 
 The benchmark `benchmarks/actors/multi_producer.st` shows the full
-multi-driver fan-out / fan-in pattern; the version written before
-the inline used the index-list workaround and still works
-(`doYielding:` is also valid for the integer-loop case, just no
-longer required for it).
+multi-driver fan-out / fan-in pattern.
+
+**The nested-wait limit.** A worker holds at most 16 waits nested in
+blocks that primitives evaluate; past that the pool adds a worker, up to
+256. A program that needs more nested waits than that cannot proceed:
+the runtime signals `deadlock: too many nested waits` when it can prove
+nothing will end a wait, and otherwise the program waits for ever
+(STATUS.md D56). Keep waits at the top level of actor methods, or in
+`doYielding:` and integer loops, and the limit does not apply.
 
 > **In JavaScript** the analogue is `for (const s of sensors)
 > { results.push(await s.read()) }` — the `for...of` works correctly
@@ -498,7 +514,8 @@ $ ./build/protost atom-counter.st
 1000
 ```
 
-Exactly `4 × 250` — not a single increment lost, on four cores, with no lock.
+Exactly `4 × 250` — not a single increment lost, on up to four workers at
+once, with no lock.
 
 If you want to drive the retry yourself — your own validation, your own
 back-off — use the raw compare-and-swap, **`value:ifCurrent:`**. It installs
@@ -567,8 +584,10 @@ $ ./build/protost shared-account.st
   atomic variable stays consistent whatever thread writes it.
 
 `setInstVar:from:to:`, the name this CAS had before 0.17.0, still works in
-0.17.0 as an alias of `compareAndSet:from:to:`. It prints a deprecation
-warning once per process and is removed in 0.18.0.
+0.17.x as an alias of `compareAndSet:from:to:`. It prints a deprecation
+warning once per process and is removed in 0.18.0. Constants and
+write-once variables, the other two modifiers, are in
+[Chapter 5](05-classes-and-methods.md), §5.9.
 
 **The block must be pure, and that includes its handlers.** The block of
 `update:with:` (and of `swap:`) may run several times, so it must not have
@@ -576,7 +595,7 @@ side effects. Above all it must not **wait**: a `wait` or `waitWithin:`
 while an `update:with:` block runs signals an `Error` (`wait inside an
 update:with: block: the block must be pure and may run several times`). A
 wait there would park the worker, which then runs other actors' messages on
-top of it (10.4); those could update the same variable, and the block would
+top of it (§10.8); those could update the same variable, and the block would
 fail its CAS, run again and wait again, for ever. An exception handler for
 something signalled inside the block runs *on top of* the block, so the
 block is still running and the same rule holds there:
@@ -644,6 +663,10 @@ A few things to know:
   monopolise the workers; Medium and Low will not run. Use High
   sparingly — the contract is "this is more important than everything
   else", and the scheduler trusts you.
+- **No fairness among actors either.** A worker runs, in one turn, every
+  message of the actor it picked, including those the actor sends itself
+  meanwhile; an actor that keeps sending itself messages keeps its worker
+  for as long as it does (STATUS.md D59).
 - **Pre-priority code keeps working.** Actors created with the plain
   `asActor` continue to land in Medium, exactly where they used to.
   The band is stored on the actor as the `__priority__` attribute; its
@@ -755,11 +778,15 @@ it with `catch:` instead of `on:do:`. The same holds for any block-nested wait
   message later. `wait` blocks for the value (or re-signals the actor's
   exception, with its class); `thenDo:` / `catch:` register callbacks.
 - **Fan out, then join**: fire many actor sends (collecting futures), then
-  `wait` on the futures — that is what gives real, multi-core parallelism.
+  `wait` on the futures — that is what lets the actors' work overlap, on
+  several cores when it is CPU-bound.
 - Inside an actor method, `self` is the wrapped object; a self-send is ordinary
   synchronous dispatch. Cross the actor boundary only via the proxy.
-- A `wait` *inside* an actor yields cooperatively, freeing its worker — so
-  thousands of mostly-waiting actors run on a small thread pool.
+- A `wait` at the top level of an actor's method (or in `doYielding:` or an
+  inlined `to:do:` loop) yields cooperatively, freeing its worker — so
+  thousands of mostly-waiting actors run on a small thread pool. A `wait`
+  inside a block that a primitive evaluates (`do:`, `collect:`, `on:do:`,
+  `ensure:`) holds its worker instead, at most 16 nested per worker (D56).
 - An actor that waits handles no other message, so actors must not wait on
   each other; such a cycle signals a "deadlock" `Error`. Chain with `thenDo:`
   instead.

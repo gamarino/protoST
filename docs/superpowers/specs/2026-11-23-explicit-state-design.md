@@ -29,7 +29,7 @@ change, and which is shared between threads and must change only by
 compare-and-swap. protoBaseST had to say it anyway. It does so by convention:
 - a test (`tests/unit/values_immutable.st`) greps the sources for `:=` and
   `setInstVar:` and checks each hit against an allowlist
-  (`tests/unit/_ivar_allowlist.txt`, 59 entries);
+  (`tests/unit/_ivar_allowlist.txt`, 59 entries [correction 2026-12-12: the file has 166 entries at protoBaseST v0.4.0, v0.4.1 and main; 59 was never its count at any release tag]);
 - private initialisers (`_setLabel:record:`) refuse a second call by hand;
 - hand-written `_publish…:` methods (`_publishOid:`, `_publishSaved:`,
   `_publishMemo:`, `_publishOrderKey:`, `_publishKeySpec:`) fill a field once

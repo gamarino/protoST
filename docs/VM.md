@@ -17,8 +17,12 @@ Contents:
 - [5. How to add a primitive](#5-how-to-add-a-primitive)
 - [6. Known oddities](#6-known-oddities)
 
-The code described is `main` at commit `e2e930f` (protoST 0.7.0). Function
-names are given instead of line numbers, which go stale; grep for them.
+This document was written at commit `e2e930f` (protoST 0.7.0) and extended
+through 0.17.0 (opcodes 64 and 65, the explicit-state stores and reads). On
+2026-12-12 its opcode table matched `src/runtime/Opcodes.h` at protoST 0.17.5
+(`f1c663d`), and the `docs/vm-examples` listings passed against that build.
+Function names are given instead of line numbers, which go stale; grep for
+them.
 
 ## Start here
 
