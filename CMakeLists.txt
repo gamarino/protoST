@@ -312,9 +312,11 @@ target_link_libraries(protost_runtime PRIVATE protost_warnings)
 # link interface; dpkg-shlibdeps turns it into the package's libssl
 # dependency.
 #
-# The floor is 0.7.1: a socket's timeout bounds a whole write, and a failed
-# write reports how many bytes it wrote (Error::bytesWritten,
-# ConnectionTimedOut>>bytesWritten). 0.7.0 brought file::realPath
+# The floor is 0.8.0: the identity of an open file (file::stat(fd),
+# file::pathOf, file::isSameFile and OpenOptions::nonBlocking, behind
+# BinaryFile>>stat, realPath, isSameFileAs: and #nonBlocking). 0.7.1 made a
+# socket's timeout bound a whole write, with a failed write reporting how many
+# bytes it wrote (Error::bytesWritten, ConnectionTimedOut>>bytesWritten). 0.7.0 brought file::realPath
 # (FileReference>>realPath). 0.6.0
 # brought file::Stat::linkCount and file::linkCount(fd)
 # (FileReference>>linkCount, BinaryFile>>linkCount). 0.5.0 brought
@@ -336,7 +338,7 @@ target_link_libraries(protost_runtime PRIVATE protost_warnings)
 # console reads and open files that can be deleted or renamed. protoIO's
 # package is compatible within one minor version (SameMinorVersion), so 0.1
 # would refuse 0.2.x.
-set(PROTOIO_MIN_VERSION "0.7.1")
+set(PROTOIO_MIN_VERSION "0.8.0")
 if(NOT PROTOST_TSAN)
     find_package(protoIO ${PROTOIO_MIN_VERSION} CONFIG QUIET)
 endif()
@@ -348,9 +350,8 @@ elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../protoIO/CMakeLists.txt")
                      "${CMAKE_CURRENT_BINARY_DIR}/_protoIO" EXCLUDE_FROM_ALL)
     # A source tree carries no version check of its own: compare here, with
     # the package's rule (SameMinorVersion): the same major.minor as the
-    # floor, and a patch level at least the floor's. So 0.7.x is accepted from
-    # 0.7.1 on, and 0.7.0, 0.6.x and 0.8.x are refused, as an installed
-    # package is.
+    # floor, and a patch level at least the floor's. So 0.8.x is accepted from
+    # 0.8.0 on, and 0.7.x and 0.9.x are refused, as an installed package is.
     get_directory_property(_protoIO_version
         DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../protoIO" DEFINITION PROJECT_VERSION)
     string(REGEX MATCH "^[0-9]+\\.[0-9]+" _protoIO_minor "${_protoIO_version}")
