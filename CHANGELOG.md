@@ -15,6 +15,22 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   10 KB to 80 KB, ASCII or not. `linesDo:` goes through `lines`.
   `FileReference >> lines` and `IOStream >> lines` read line by line and were
   already linear (5 ms at 80 KB).
+- **`String >> size` and `copyFrom:to:` decoded the whole receiver on every
+  call**, which made every kernel loop that sent them per character or per
+  piece quadratic: `findString:startingAt:` (a copy at every position, after
+  a whole-receiver `includesSubstring:` check), `occurrencesOfString:`,
+  `splitOn:` (a copy per piece), `trimLeft` / `trimSeparators` / `trimmed`
+  (`size` per leading separator) and a `ReadStream` on a String (`size` per
+  `next`). `size` now answers protoCore's code-point count (O(1)),
+  `copyFrom:to:` a rope slice (O(log n)), and `findString:startingAt:` is a
+  primitive that reads the receiver in growing slices from the start index.
+  From 5 KB to 20 KB of text, before -> after: `findString:startingAt:`
+  106 -> 0 ms and 3259 -> 0 ms; `occurrencesOfString:` 106 -> 1 and
+  3225 -> 4 ms; `splitOn:` (String, Character and Block) 121 -> 10 and
+  3457 -> 33 ms; a `ReadStream` read to the end 213 -> 10 and 5231 -> 59 ms;
+  `trimLeft` over 10 KB / 40 KB of separators 520 / 9456 -> 39 / 130 ms.
+  `findString:startingAt:` with a start below 1 now searches from 1 (it
+  signalled `SubscriptOutOfBounds` when the pattern occurred).
 
 ## 0.17.6 — 2026-12-12
 
