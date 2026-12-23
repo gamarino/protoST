@@ -137,21 +137,30 @@ String >> asArray
 
 String >> lines
   "Answer the lines of the receiver as an Array. CR, LF and CRLF each end a
-   line; empty lines are kept, and a final line terminator adds no empty line."
-  | out start i c cr lf |
+   line; empty lines are kept, and a final line terminator adds no empty line.
+   Linear in the receiver's size: one scan with at: finds where each line ends
+   and whether it is empty, and the non-empty lines, which are exactly the runs
+   between CR and LF characters, are copied once by substrings:. Answering
+   size and copyFrom:to: per line would decode the whole receiver each time."
+  | out pieces next n i c cr lf empty |
   cr := Character cr.
   lf := Character lf.
+  pieces := self substrings: (String with: cr with: lf).
+  next := 0.
   out := OrderedCollection new.
-  start := 1.
+  n := self size.
+  empty := true.
   i := 1.
-  [i <= self size] whileTrue: [
+  [i <= n] whileTrue: [
     c := self at: i.
-    (c = cr or: [c = lf]) ifTrue: [
-      out add: (self copyFrom: start to: i - 1).
-      (c = cr and: [i < self size and: [(self at: i + 1) = lf]]) ifTrue: [i := i + 1].
-      start := i + 1].
+    (c = cr or: [c = lf])
+      ifTrue: [
+        out add: (empty ifTrue: [''] ifFalse: [pieces at: (next := next + 1)]).
+        (c = cr and: [i < n and: [(self at: i + 1) = lf]]) ifTrue: [i := i + 1].
+        empty := true]
+      ifFalse: [empty := false].
     i := i + 1].
-  start <= self size ifTrue: [out add: (self copyFrom: start to: self size)].
+  empty ifFalse: [out add: (pieces at: next + 1)].
   ^ out asArray.
 
 String >> linesDo: aBlock
