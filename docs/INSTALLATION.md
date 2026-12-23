@@ -15,9 +15,10 @@ is built and tested against protoCore 3.6.2 and depends on
 Linux, macOS and Windows, and the floor job builds 3.6.1, the
 declared minimum. It pins protoIO 0.8.0 (tag `v0.8.0`), which 0.18.0 requires; for
 0.16.1 to 0.17.6 it pinned protoIO 0.7.1 (tag `v0.7.1`)
-(see *Prerequisites*). The suite was last run locally on 2026-12-12: 0.17.5
-built against protoCore 3.7.0 and protoIO 0.7.1, 1637 cases, all passing
-(`benchmarks/reports/2026-12-12-protocore-3.7.0.md`).
+(see *Prerequisites*). The suite was last run locally on 2026-12-23: 0.18.0
+built against a protoCore 3.7.1 build tree and protoIO 0.8.0, 1652 cases, all
+passing, and against the protoCore 3.6.2 and protoIO 0.8.0 packages in
+ubuntu:24.04, 1649 cases, all passing.
 
 ---
 

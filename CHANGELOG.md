@@ -10,7 +10,8 @@ Minor release. **Requires protoCore 3.6.1**, as 0.17.6 did, and **protoIO
 The `.deb` is built against protoCore 3.6.2 and protoIO 0.8.0, and installs
 with protoCore 3.6.2 or later below 4.0 (3.7.x included). `ctest` passes
 1652 of 1652 cases (690 with the `tsan` label) against a protoCore 3.7.1
-build tree, measured 2026-12-23.
+build tree, and 1649 of 1649 against the protoCore 3.6.2 and protoIO 0.8.0
+packages in ubuntu:24.04, measured 2026-12-23.
 
 ### Added
 
