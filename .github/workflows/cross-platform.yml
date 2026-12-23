@@ -26,7 +26,7 @@ env:
   PROTOIO_REPO: gamarino/protoIO
   # UNRELEASED: protoIO's feat/file-identity commit (0.8.0), as in ci.yml;
   # re-pin to the v0.8.0 tag once protoIO releases it.
-  PROTOIO_REF: 0e3fe15b836fc78998d68c3ecdc2ec39c47cdde3
+  PROTOIO_REF: f52571b89a539404b950896be0a97b1baade3577
   # As in ci.yml: a wall-clock verdict never gates.
   NON_GATING_TESTS: '^(F6 v2 T7: two actors run in parallel \(wall-clock proof\))$'
 

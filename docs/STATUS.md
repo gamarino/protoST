@@ -484,8 +484,9 @@ are noted where useful.
       the descriptor (protoIO 0.8.0's `file::stat(fd)`, `pathOf`,
       `isSameFile`). Tests: `15-binary/binfile_identity` (the request's test
       sketch, with the FIFO and directory rows on POSIX),
-      `binfile_identity_closed`, `binfile_identity_args`. The Windows and
-      macOS system calls were written by inspection.
+      `binfile_identity_closed`, `binfile_identity_args`. The Windows code
+      was built and tested in CI; the macOS code is verified by inspection
+      only (no macOS runner was available).
 - [x] `BinaryFile`, `FileSystem replace:with:` and `syncDirectory:` *(0.9.0)*
       (`lib/kernel/binfile.st`, `src/primitives/binfile_prims.cpp`): positioned
       reads and writes, `append:`, `truncateTo:`, `sync`, `dataSync`, the lock

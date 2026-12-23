@@ -275,8 +275,8 @@ protoBaseST and CI (S41-S51). Release by release, see
 [`CHANGELOG.md`](CHANGELOG.md).
 
 - **Requirements.** Built from source: protoCore 3.6.1 or later below 4.0
-  (SOVERSION 5, `ProtoObject::newClone`) and protoIO 0.7.1 (tag `v0.7.1`)
-  or a later 0.7.x. The `.deb` (below) is built against protoCore 3.6.2 and
+  (SOVERSION 5, `ProtoObject::newClone`) and protoIO 0.8.0 or a later 0.8.x
+  (unreleased: the identity of an open `BinaryFile`; 0.17.6 needed 0.7.1). The `.deb` (below) is built against protoCore 3.6.2 and
   requires protoCore 3.6.2 or later below 4.0, so it also installs with
   3.7.0. CI builds against protoCore 3.6.2 (tag `v3.6.2`); a floor job
   builds 3.6.1.
@@ -301,7 +301,7 @@ protoBaseST and CI (S41-S51). Release by release, see
 protoST depends on [protoCore](https://github.com/numaes/protoCore) 3.6.1 or
 newer, below 4.0 (3.6.1 first provides `ProtoObject::newClone`, which the
 instance templates use), which must be built first; on
-[protoIO](https://github.com/gamarino/protoIO) 0.7.1 or a later 0.7.x at
+[protoIO](https://github.com/gamarino/protoIO) 0.8.0 or a later 0.8.x at
 build time (a sibling checkout `../protoIO`, or its `protoio-dev` package; it
 is linked statically); and on OpenSSL (`libssl-dev`) and libreadline. Earlier
 floors, and why each rose, are in [`CHANGELOG.md`](CHANGELOG.md).
@@ -315,7 +315,7 @@ choice is cached in `PROTOCORE_LIBRARY` on the first configure; pass
 
 ```bash
 git clone --branch v3.7.0 https://github.com/numaes/protoCore.git
-git clone --branch v0.7.1 https://github.com/gamarino/protoIO.git
+git clone --branch v0.8.0 https://github.com/gamarino/protoIO.git   # unreleased: until the tag exists, its feat/file-identity branch
 git clone https://github.com/gamarino/protoST.git
 
 cmake -S protoCore -B protoCore/build_release -DCMAKE_BUILD_TYPE=Release

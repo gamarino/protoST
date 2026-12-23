@@ -13,7 +13,8 @@ is built and tested against protoCore 3.6.2 and depends on
 `protocore (>= 3.6.2), protocore (<< 4)`, so protoCore 3.7.0 (released
 2026-12-11: SOVERSION 5, no API change) also satisfies it. CI builds against protoCore 3.6.2 on
 Linux, macOS and Windows, and the floor job builds 3.6.1, the
-declared minimum; it pins protoIO 0.7.1 (tag `v0.7.1`), which 0.16.1 to 0.17.6 require
+declared minimum. For 0.16.1 to 0.17.6 it pinned protoIO 0.7.1 (tag `v0.7.1`), which they
+require; the unreleased work pins protoIO 0.8.0's branch commit until `v0.8.0` is tagged
 (see *Prerequisites*). The suite was last run locally on 2026-12-12: 0.17.5
 built against protoCore 3.7.0 and protoIO 0.7.1, 1637 cases, all passing
 (`benchmarks/reports/2026-12-12-protocore-3.7.0.md`).
@@ -28,7 +29,9 @@ built against protoCore 3.7.0 and protoIO 0.7.1, 1637 cases, all passing
   Fedora/RHEL, `brew install readline` on macOS). It is a hard requirement:
   `find_library(READLINE_LIBRARY NAMES readline REQUIRED)`, except on Windows,
   where the REPL uses the console's own line editing (*Windows (MSVC)*).
-- **protoIO 0.7.1 or a later 0.7.x** at build time only (0.7.1 makes a
+- **protoIO 0.8.0 or a later 0.8.x** at build time only (unreleased: 0.8.0
+  adds the identity of an open file, behind `BinaryFile >> stat`, `realPath`,
+  `isSameFileAs:` and `#nonBlocking`; 0.16.1 to 0.17.6 need 0.7.1, which makes a
   socket's timeout bound a whole write and reports the bytes a failed write
   wrote, behind `ConnectionTimedOut >> bytesWritten` in protoST 0.16.1;
   0.17.0 needs it too;

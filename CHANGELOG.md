@@ -24,7 +24,9 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
     `GetFinalPathNameByHandleW`), or `nil` when it cannot tell.
   - `BinaryFile >> isSameFileAs:`: whether a path names the open file (device
     and inode; volume serial number and file index on Windows).
-  The Windows and macOS system calls (in protoIO) were written by inspection.
+  The Windows code (in protoIO) was built and tested in CI; the macOS code
+  (`F_GETPATH`) is verified by inspection only (no macOS runner was
+  available).
 
 ### Fixed
 

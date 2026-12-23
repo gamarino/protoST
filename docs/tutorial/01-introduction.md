@@ -94,7 +94,7 @@ one carefully.
 
 To build protoST you need a C++20 compiler and CMake 3.20 or newer;
 protoCore 3.6.1 or later (below 4.0), installed or built in a sibling
-`../protoCore` checkout; protoIO 0.7.1 or a later 0.7.x (installed, or a
+`../protoCore` checkout; protoIO 0.8.0 or a later 0.8.x (installed, or a
 sibling `../protoIO` checkout that the build compiles with protoST); the
 OpenSSL development headers (for TLS); and readline (for the REPL, except on
 Windows). [`docs/INSTALLATION.md`](../INSTALLATION.md) lists the
