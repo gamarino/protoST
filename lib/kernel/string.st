@@ -311,15 +311,9 @@ String >> includesSubString: aString
 String >> findString: aString
   ^ self findString: aString startingAt: 1.
 
-String >> findString: aString startingAt: start
-  "Answer the index where aString next occurs at or after start, or 0."
-  | n |
-  n := aString size.
-  n = 0 ifTrue: [^ 0].
-  (self includesSubstring: aString) ifFalse: [^ 0].
-  start to: self size - n + 1 do: [:i |
-    (self copyFrom: i to: i + n - 1) = aString ifTrue: [^ i]].
-  ^ 0.
+"findString:startingAt: is a primitive (string_prims.cpp): the index where
+ aString next occurs at or after start, or 0, in time linear in the distance
+ scanned."
 
 String >> indexOf: aCharacter ifAbsent: aBlock
   | index |
