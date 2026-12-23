@@ -3,6 +3,19 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
+## Unreleased
+
+### Fixed
+
+- **`String >> lines` was quadratic.** It sent `size` on every iteration
+  and `copyFrom:to:` for every line, and both primitives decode the whole
+  receiver: 80 KB of 40-character lines took 147.8 s. One scan with `at:`
+  now finds the line ends and the empty lines, and a single `substrings:`
+  call copies the non-empty lines: 48 ms for the same text, linear from
+  10 KB to 80 KB, ASCII or not. `linesDo:` goes through `lines`.
+  `FileReference >> lines` and `IOStream >> lines` read line by line and were
+  already linear (5 ms at 80 KB).
+
 ## 0.17.6 — 2026-12-12
 
 Patch release. **Requires protoCore 3.6.1**, as 0.17.5 did, and protoIO 0.7.1
