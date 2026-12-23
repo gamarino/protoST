@@ -2916,14 +2916,14 @@ c := Cell new.
 
 ```
 $ ./build/protost deprecated-cas.st
-protoST: warning: setInstVar:from:to: is deprecated and is removed in protoST 0.18.0; use compareAndSet:from:to:
+protoST: warning: setInstVar:from:to: is deprecated since protoST 0.17.0; it will be removed in a later release; use compareAndSet:from:to:
 true
 true
 ```
 
 It is still present in 0.18.0; removal is planned for a later release, after
-which a send will be `MessageNotUnderstood`. The warning text, which names
-0.18.0 as the release that removes it, is outdated.
+which a send will be `MessageNotUnderstood`. (The 0.18.0 binaries print an older
+warning text, which names 0.18.0 as the release that removes it.)
 
 ### 10.9 One pattern from the attribute to the commit
 

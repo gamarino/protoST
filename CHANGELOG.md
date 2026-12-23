@@ -5,12 +5,17 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Unreleased
 
+### Fixed
+
+- The deprecation warning of `setInstVar:from:to:` said that the message is
+  removed in protoST 0.18.0, which still ships it. It now reads
+  `protoST: warning: setInstVar:from:to: is deprecated since protoST 0.17.0; it will be removed in a later release; use compareAndSet:from:to:`.
+
 ### Documentation
 
 - Corrected statements that `setInstVar:from:to:` is removed in 0.18.0: it is
   deprecated since 0.17.0 and still present in 0.18.0; removal is planned for a
-  later release. The text of its deprecation warning is unchanged and still
-  names 0.18.0.
+  later release.
 - Value classes (explicit state II) are no longer announced for 0.18.0; the
   explicit-state spec carries a dated note.
 

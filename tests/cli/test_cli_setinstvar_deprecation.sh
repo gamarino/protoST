@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Explicit-state spec §12 W1, §13.1: setInstVar:from:to: is a deprecated alias
-# of compareAndSet:from:to: in protoST 0.17.0. The first call of the process
+# of compareAndSet:from:to: since protoST 0.17.0. The first call of the process
 # prints warning W1 on stderr, once (plan decision D-i); later calls print
 # nothing more, and the alias still does its work (stdout).
 set -euo pipefail
 PROTOST="$1"
-W1='protoST: warning: setInstVar:from:to: is deprecated and is removed in protoST 0.18.0; use compareAndSet:from:to:'
+W1='protoST: warning: setInstVar:from:to: is deprecated since protoST 0.17.0; it will be removed in a later release; use compareAndSet:from:to:'
 PROGRAM="Object subclass: #Box instanceVariableNames: 'v'. Box >> v ^ v. b := Box new. b setInstVar: #v from: nil to: 1. b setInstVar: #v from: 1 to: 2. b setInstVar: #v from: 1 to: 3. b v."
 
 # The program is deterministic, so stdout and stderr are taken from two runs

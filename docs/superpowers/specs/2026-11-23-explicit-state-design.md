@@ -11,7 +11,9 @@ This is a design spec only: nothing here is implemented yet.
 > is not in 0.18.0; it takes the next minor number when it ships. Where this
 > spec says "0.18.0" for part II, including the removal of
 > `setInstVar:from:to:`, read that later release. `setInstVar:from:to:` is
-> deprecated since 0.17.0 and still present in 0.18.0.
+> deprecated since 0.17.0 and still present in 0.18.0. The text of warning W1
+> below is the one 0.17.x and 0.18.0 print; releases after 0.18.0 name no
+> removal version.
 
 Read first: LANGUAGE.md §4.4–§4.5 (instances, instance variables, runs of
 assignments), §4.10 (methods installed late), §10.4 (helping waits), §10.6
