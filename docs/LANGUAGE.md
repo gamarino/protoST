@@ -3747,9 +3747,14 @@ URL-safe variant and skips no whitespace.
 A handle to an open file with no position: every read and write names its
 offset (from 0). It is created with `BinaryFile open: aPath options: anArray`
 (a `String` or `FileReference`; the options are symbols from `#read #write
-#create #exclusive #truncate #append`; at least one of `#read`, `#write`,
-`#append` is required; an unknown option signals `Error` before anything is
-opened).
+#create #exclusive #truncate #append #nonBlocking`; at least one of `#read`,
+`#write`, `#append` is required; an unknown option signals `Error` before
+anything is opened). `#nonBlocking` (unreleased) opens with `O_NONBLOCK |
+O_NOCTTY` on POSIX, so a FIFO with no writer, or a device, opens at once and a
+terminal never becomes the controlling terminal; a regular file reads and
+writes as without it. On Windows it is accepted and changes nothing. A
+directory opens for reading on POSIX (its `stat` tells it); on Windows it
+signals `FileSystemError`.
 
 | Selector | Meaning |
 |----------|---------|
@@ -3758,6 +3763,9 @@ opened).
 | `writeAt: offset bytes: aByteArray` | overwrite, extending the file as needed; answers the receiver. A file opened with `#append` refuses it |
 | `size`, `truncateTo: n` | the size; cut the file, or extend it with zero bytes |
 | `linkCount` | the number of hard links (names) of the open file (since 0.11.0): read from the descriptor, so it describes the file opened even if its path was renamed or replaced since; 0 on POSIX once the last name was removed |
+| `stat` | (unreleased) the Array `FileReference >> stat` answers, `#(isFile isDirectory size modificationMillis readable writable linkCount)`, read from the descriptor (`fstat`; `GetFileInformationByHandle`). `isFile` is true for a regular file only: a FIFO, a socket, a device and a directory answer false. `readable` and `writable` say whether this `BinaryFile` was opened for reading and for writing |
+| `realPath` | (unreleased) a `FileReference` on the absolute path the system gives for the descriptor (Linux `/proc/self/fd`, macOS `F_GETPATH`, Windows `GetFinalPathNameByHandleW`), as the system says it (Linux's `' (deleted)'` suffix included); `nil` when the platform has no such query or it fails |
+| `isSameFileAs: aPath` | (unreleased) true when the path (a `String` or `FileReference`, symbolic links followed) names the open file: the same device and inode on POSIX, the same volume serial number and file index on Windows; false when the path cannot be examined |
 | `sync`, `dataSync` | data and metadata durable; data (with what is needed to read it) durable |
 | `tryLock`, `lock`, `unlock` | an exclusive advisory lock on the open file: `tryLock` answers a Boolean, `lock` waits |
 | `close`, `isClosed`, `path` | `close` releases the descriptor and the lock and is idempotent; any other use after `close` signals `Error` |
@@ -3795,6 +3803,14 @@ comment of `lib/kernel/binfile.st`:
   check describes the file actually opened, not whatever the path names by
   the time it runs. The count is a snapshot: a name another process adds
   after the check is not seen;
+- to read exactly the file a check of its path allowed (the path may be
+  renamed or replaced between the check and the open; the descriptor cannot),
+  open it with `#(#read #nonBlocking)`, so a FIFO cannot hold up the open,
+  check that `(f stat at: 1)` says a regular file, compare `f realPath` with
+  what was checked, or, where it is `nil`, ask `f isSameFileAs:` the checked
+  path, and read from `f`. This is what `proto_db`'s `read_data_file` does
+  with `O_NONBLOCK`, `fstat`, `/proc/self/fd` or `F_GETPATH`, and `samestat`
+  (unreleased);
 - an unclosed `BinaryFile` stays open, with its lock, until `close` or the end
   of the program; the collector never closes it.
 

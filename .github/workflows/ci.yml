@@ -89,7 +89,11 @@ env:
   # ProtoBase-compatible owner lock, packing, CRC32/BLAKE2b/SHA-256/HMAC,
   # base64 and MessagePack, so 0.7.1 is also the floor CMakeLists.txt
   # declares. Pinned so a red build is attributable; bump deliberately.
-  PROTOIO_REF: v0.7.1
+  # UNRELEASED: pinned to protoIO's feat/file-identity commit (version 0.8.0,
+  # the identity of an open file, behind BinaryFile>>stat, realPath,
+  # isSameFileAs: and #nonBlocking), the floor CMakeLists.txt now declares.
+  # Re-pin to the v0.8.0 tag once protoIO releases it.
+  PROTOIO_REF: 0e3fe15b836fc78998d68c3ecdc2ec39c47cdde3
   NON_GATING_TESTS: '^(F6 v2 T7: two actors run in parallel \(wall-clock proof\))$'
 
 jobs:

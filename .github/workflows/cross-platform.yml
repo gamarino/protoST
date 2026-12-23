@@ -24,7 +24,9 @@ env:
   # job. The declared minimum (3.6.1) is built by ci.yml's floor entry only.
   PROTOCORE_REF: v3.6.2
   PROTOIO_REPO: gamarino/protoIO
-  PROTOIO_REF: v0.7.1
+  # UNRELEASED: protoIO's feat/file-identity commit (0.8.0), as in ci.yml;
+  # re-pin to the v0.8.0 tag once protoIO releases it.
+  PROTOIO_REF: 0e3fe15b836fc78998d68c3ecdc2ec39c47cdde3
   # As in ci.yml: a wall-clock verdict never gates.
   NON_GATING_TESTS: '^(F6 v2 T7: two actors run in parallel \(wall-clock proof\))$'
 

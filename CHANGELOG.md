@@ -5,6 +5,27 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Unreleased
 
+**Requires protoIO 0.8.0** at build time (the identity of an open file).
+
+### Added
+
+- **The identity of an open `BinaryFile`**, requested by protoBaseST
+  (its `docs/proposals/2026-12-19-protost-open-file-identity.md`), for a
+  program that checks a path and must read exactly the file the check
+  allowed:
+  - `#nonBlocking`, an option of `BinaryFile class >> open:options:`:
+    `O_NONBLOCK | O_NOCTTY` on POSIX, so a FIFO with no writer, or a device,
+    opens at once; accepted with no effect on Windows.
+  - `BinaryFile >> stat`: the Array `FileReference >> stat` answers, read
+    from the descriptor; `isFile` only for a regular file; `readable` and
+    `writable` are the descriptor's access mode.
+  - `BinaryFile >> realPath`: a `FileReference` on the path the system gives
+    for the descriptor (Linux `/proc/self/fd`, macOS `F_GETPATH`, Windows
+    `GetFinalPathNameByHandleW`), or `nil` when it cannot tell.
+  - `BinaryFile >> isSameFileAs:`: whether a path names the open file (device
+    and inode; volume serial number and file index on Windows).
+  The Windows and macOS system calls (in protoIO) were written by inspection.
+
 ### Fixed
 
 - **`String >> lines` was quadratic.** It sent `size` on every iteration
