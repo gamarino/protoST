@@ -3334,8 +3334,8 @@ answers CPython's `math.fsum` of its terms, to the last bit:
 | `asSymbol` / `asString` | conversion between `String` and `Symbol` |
 | `=` `~=` `<` `>` | content equality and ordering |
 | `copyFrom:to:`, `indexOf:`, `occurrencesOf:`, `includesSubstring:`, `beginsWith:`, `substrings:`, `asUppercase`, `asLowercase`, `trimBoth`, `reversed` | the everyday protocol |
-| `copyFrom: i to: j` | the characters from `i` to `j`, a slice of the receiver's rope that costs O(log n), not a copy of the text; `''` when `j < i`; `SubscriptOutOfBounds` outside `1..size`. `copyFrom: 1 to: self size` answers the receiver itself, as `copy` does: strings are immutable, so sharing is safe (unreleased) |
-| `findString: aString startingAt: i` | the index (in code points) where `aString` next occurs at or after `i`, or 0; 0 for an empty `aString` and for a start past the end, however large; a start below 1 searches from 1, as in Pharo (`indexOf:startingAt:` still signals `SubscriptOutOfBounds` for it). Its cost is linear in the distance to the match, so `occurrencesOfString:` (non-overlapping, from the left) and `splitOn:` with a String are linear in the receiver (unreleased). `findString:` is `findString: aString startingAt: 1` |
+| `copyFrom: i to: j` | the characters from `i` to `j`, a slice of the receiver's rope that costs O(log n), not a copy of the text; `''` when `j < i`; `SubscriptOutOfBounds` outside `1..size`. `copyFrom: 1 to: self size` answers the receiver itself, as `copy` does: strings are immutable, so sharing is safe (0.18.0) |
+| `findString: aString startingAt: i` | the index (in code points) where `aString` next occurs at or after `i`, or 0; 0 for an empty `aString` and for a start past the end, however large; a start below 1 searches from 1, as in Pharo (`indexOf:startingAt:` still signals `SubscriptOutOfBounds` for it). Its cost is linear in the distance to the match, so `occurrencesOfString:` (non-overlapping, from the left) and `splitOn:` with a String are linear in the receiver (0.18.0). `findString:` is `findString: aString startingAt: 1` |
 | `do:`, `collect:`, `select:`, `first`, `last`, `isEmpty` | the collection protocol, over `Character`s |
 | `printNl` / `displayNl` | print followed by a newline, with / without quotes |
 
@@ -3751,7 +3751,7 @@ offset (from 0). It is created with `BinaryFile open: aPath options: anArray`
 (a `String` or `FileReference`; the options are symbols from `#read #write
 #create #exclusive #truncate #append #nonBlocking`; at least one of `#read`,
 `#write`, `#append` is required; an unknown option signals `Error` before
-anything is opened). `#nonBlocking` (unreleased) opens with `O_NONBLOCK |
+anything is opened). `#nonBlocking` (0.18.0) opens with `O_NONBLOCK |
 O_NOCTTY` on POSIX, so a FIFO with no writer, or a device, opens at once and a
 terminal never becomes the controlling terminal; a regular file reads and
 writes as without it. On Windows it is accepted and changes nothing. A
@@ -3765,9 +3765,9 @@ signals `FileSystemError`.
 | `writeAt: offset bytes: aByteArray` | overwrite, extending the file as needed; answers the receiver. A file opened with `#append` refuses it |
 | `size`, `truncateTo: n` | the size; cut the file, or extend it with zero bytes |
 | `linkCount` | the number of hard links (names) of the open file (since 0.11.0): read from the descriptor, so it describes the file opened even if its path was renamed or replaced since; 0 on POSIX once the last name was removed |
-| `stat` | (unreleased) the Array `FileReference >> stat` answers, `#(isFile isDirectory size modificationMillis readable writable linkCount)`, read from the descriptor (`fstat`; `GetFileInformationByHandle`). `isFile` is true for a regular file only: a FIFO, a socket, a device and a directory answer false. `readable` and `writable` say whether this `BinaryFile` was opened for reading and for writing |
-| `realPath` | (unreleased) a `FileReference` on the absolute path the system gives for the descriptor (Linux `/proc/self/fd`, macOS `F_GETPATH`, Windows `GetFinalPathNameByHandleW`), as the system says it (Linux's `' (deleted)'` suffix included); `nil` when the platform has no such query or it fails |
-| `isSameFileAs: aPath` | (unreleased) true when the path (a `String` or `FileReference`, symbolic links followed) names the open file: the same device and inode on POSIX, the same volume serial number and file index on Windows; false when the path cannot be examined. A path that holds a NUL byte names no file and answers false; unlike the `FileReference` selectors, which signal `Error` for it, this is deliberate: the question is whether the path names the open file, and it does not |
+| `stat` | (0.18.0) the Array `FileReference >> stat` answers, `#(isFile isDirectory size modificationMillis readable writable linkCount)`, read from the descriptor (`fstat`; `GetFileInformationByHandle`). `isFile` is true for a regular file only: a FIFO, a socket, a device and a directory answer false. `readable` and `writable` say whether this `BinaryFile` was opened for reading and for writing |
+| `realPath` | (0.18.0) a `FileReference` on the absolute path the system gives for the descriptor (Linux `/proc/self/fd`, macOS `F_GETPATH`, Windows `GetFinalPathNameByHandleW`), as the system says it (Linux's `' (deleted)'` suffix included); `nil` when the platform has no such query or it fails |
+| `isSameFileAs: aPath` | (0.18.0) true when the path (a `String` or `FileReference`, symbolic links followed) names the open file: the same device and inode on POSIX, the same volume serial number and file index on Windows; false when the path cannot be examined. A path that holds a NUL byte names no file and answers false; unlike the `FileReference` selectors, which signal `Error` for it, this is deliberate: the question is whether the path names the open file, and it does not |
 | `sync`, `dataSync` | data and metadata durable; data (with what is needed to read it) durable |
 | `tryLock`, `lock`, `unlock` | an exclusive advisory lock on the open file: `tryLock` answers a Boolean, `lock` waits |
 | `close`, `isClosed`, `path` | `close` releases the descriptor and the lock and is idempotent; any other use after `close` signals `Error` |
@@ -3812,7 +3812,7 @@ comment of `lib/kernel/binfile.st`:
   what was checked, or, where it is `nil`, ask `f isSameFileAs:` the checked
   path, and read from `f`. This is what `proto_db`'s `read_data_file` does
   with `O_NONBLOCK`, `fstat`, `/proc/self/fd` or `F_GETPATH`, and `samestat`
-  (unreleased);
+  (0.18.0);
 - an unclosed `BinaryFile` stays open, with its lock, until `close` or the end
   of the program; the collector never closes it.
 

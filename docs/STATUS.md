@@ -70,9 +70,10 @@ stable id and file it in the right bucket.
   well, `docs/INSTALLATION.md`, "Windows (MSVC)"). `cli_concurrent_first_call`
   (S19) gates CI again since 0.6.3. The history of earlier counts is in
   `CHANGELOG.md`.
-- **protoCore, protoIO:** 0.17.6, like 0.13.0 to 0.17.5, requires protoCore
-  3.6.1 or later, below 4.0 (`ProtoObject::newClone`), and protoIO 0.7.1 or a
-  later 0.7.x at build time. Its `.deb` is built against protoCore 3.6.2 and
+- **protoCore, protoIO:** 0.18.0, like 0.13.0 to 0.17.6, requires protoCore
+  3.6.1 or later, below 4.0 (`ProtoObject::newClone`), and protoIO 0.8.0 or a
+  later 0.8.x at build time (0.16.1 to 0.17.6 required 0.7.1 or a later
+  0.7.x). Its `.deb` is built against protoCore 3.6.2 and
   depends on `protocore (>= 3.6.2), protocore (<< 4)`, so it also installs
   with protoCore 3.7.0 (released 2026-12-11: SOVERSION 5, no API change).
   History: 0.10.0 required protoIO 0.5.0 or a
@@ -479,7 +480,7 @@ are noted where useful.
       `base64Decoded`, over protoIO; every vector of protoIO's
       `crc32`, `blake2b`, `sha256_hmac` and `base64` files passes
       (`15-binary/digest_vectors`, `base64`).
-- [x] `BinaryFile` identity of an open file *(unreleased)*: the
+- [x] `BinaryFile` identity of an open file *(0.18.0)*: the
       `#nonBlocking` option, `stat`, `realPath` and `isSameFileAs:`, read from
       the descriptor (protoIO 0.8.0's `file::stat(fd)`, `pathOf`,
       `isSameFile`). Tests: `15-binary/binfile_identity` (the request's test

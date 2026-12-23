@@ -265,9 +265,10 @@ protoST and protoCore of its date.
 
 ## Status
 
-protoST 0.17.6 (2026-12-12) is the current release, a documentation patch: its
-package installs the corrected 2026-12-17 FAST talk material. The runtime has
-not changed since 0.17.3. Recent work: explicit instance-variable state
+protoST 0.18.0 (2026-12-23) is the current release: the identity of an open
+`BinaryFile` (`stat`, `realPath`, `isSameFileAs:`, `#nonBlocking`; protoIO
+0.8.0), and `String` scans that are linear again (`lines`, `size`,
+`copyFrom:to:`, `findString:startingAt:`, `splitOn:`). Recent work: explicit instance-variable state
 (constant, write-once, atomic; 0.17.0,
 [`docs/LANGUAGE.md`](docs/LANGUAGE.md) §4.13), the correctly rounded
 `Float fsum:` family (0.15.0-0.16.0), and concurrency fixes found by
@@ -276,7 +277,7 @@ protoBaseST and CI (S41-S51). Release by release, see
 
 - **Requirements.** Built from source: protoCore 3.6.1 or later below 4.0
   (SOVERSION 5, `ProtoObject::newClone`) and protoIO 0.8.0 or a later 0.8.x
-  (unreleased: the identity of an open `BinaryFile`; 0.17.6 needed 0.7.1). The `.deb` (below) is built against protoCore 3.6.2 and
+  (the identity of an open `BinaryFile`; 0.17.6 needed 0.7.1). The `.deb` (below) is built against protoCore 3.6.2 and
   requires protoCore 3.6.2 or later below 4.0, so it also installs with
   3.7.0. CI builds against protoCore 3.6.2 (tag `v3.6.2`); a floor job
   builds 3.6.1.
@@ -315,7 +316,7 @@ choice is cached in `PROTOCORE_LIBRARY` on the first configure; pass
 
 ```bash
 git clone --branch v3.7.0 https://github.com/numaes/protoCore.git
-git clone --branch v0.8.0 https://github.com/gamarino/protoIO.git   # unreleased: until the tag exists, its feat/file-identity branch
+git clone --branch v0.8.0 https://github.com/gamarino/protoIO.git
 git clone https://github.com/gamarino/protoST.git
 
 cmake -S protoCore -B protoCore/build_release -DCMAKE_BUILD_TYPE=Release
@@ -350,7 +351,7 @@ commands, and what differs on Windows, are in
 
 ## Installation
 
-protoST can be packaged with CPack. The 0.17.6 release has a Linux `.deb`
+protoST can be packaged with CPack. The 0.18.0 release has a Linux `.deb`
 attached to its GitHub release (below, with protoCore 3.7.0); other packages
 are built from source as shown below. Every package depends on
 [protoCore](https://github.com/numaes/protoCore) — install protoCore's package
@@ -378,11 +379,11 @@ the GitHub releases (or built as below):
 wsl --install -d Ubuntu-24.04        # in PowerShell, once
 # then, in the Ubuntu shell:
 wget https://github.com/numaes/protoCore/releases/download/v3.7.0/protoCore-3.7.0-Linux.deb
-wget https://github.com/gamarino/protoST/releases/download/v0.17.6/protost-0.17.6-Linux.deb
-sudo apt install ./protoCore-3.7.0-Linux.deb ./protost-0.17.6-Linux.deb
+wget https://github.com/gamarino/protoST/releases/download/v0.18.0/protost-0.18.0-Linux.deb
+sudo apt install ./protoCore-3.7.0-Linux.deb ./protost-0.18.0-Linux.deb
 ```
 
-These are the 0.17.6 release packages. Built from source, protoST 0.17.6 needs
+These are the 0.18.0 release packages. Built from source, protoST 0.18.0 needs
 protoCore 3.6.1 or later below 4.0. The `.deb` was built against 3.6.2 and
 requires protoCore 3.6.2 or later below 4.0, so it also installs with 3.7.0,
 the current protoCore release (checked on 2026-12-12 in a clean Ubuntu 24.04

@@ -3,9 +3,14 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
-## Unreleased
+## 0.18.0 — 2026-12-23
 
-**Requires protoIO 0.8.0** at build time (the identity of an open file).
+Minor release. **Requires protoCore 3.6.1**, as 0.17.6 did, and **protoIO
+0.8.0** at build time (the identity of an open file; 0.17.6 needed 0.7.1).
+The `.deb` is built against protoCore 3.6.2 and protoIO 0.8.0, and installs
+with protoCore 3.6.2 or later below 4.0 (3.7.x included). `ctest` passes
+1652 of 1652 cases (690 with the `tsan` label) against a protoCore 3.7.1
+build tree, measured 2026-12-23.
 
 ### Added
 
