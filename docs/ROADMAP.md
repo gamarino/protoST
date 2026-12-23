@@ -42,9 +42,11 @@ below, with 1041 `ctest` cases passing at commit `d3f7235`.
 
 0.17.0 (2026-11-24) added explicit state I: instance-variable modifiers
 (constant, write-once, atomic; [`LANGUAGE.md`](LANGUAGE.md) §4.13). Planned
-for 0.18.0: declared value classes, which the runtime keeps immutable, and
-the removal of the deprecated `setInstVar:from:to:` (D63 in `STATUS.md`; a
-send becomes `MessageNotUnderstood`; use `compareAndSet:from:to:`).
+for a later release (explicit state II; 0.18.0 shipped the `String` and
+`BinaryFile` work instead): declared value classes, which the runtime keeps
+immutable, and the removal of `setInstVar:from:to:`, deprecated since 0.17.0
+and still present in 0.18.0 (D63 in `STATUS.md`; after removal a send will be
+`MessageNotUnderstood`; use `compareAndSet:from:to:`).
 
 | Area | Status |
 |------|--------|

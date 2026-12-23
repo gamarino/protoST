@@ -5,6 +5,14 @@ Status: **draft for review** (2026-11-23). Scope approved by the maintainer on
 Marino, with Claude.
 This is a design spec only: nothing here is implemented yet.
 
+> **Note (2026-12-23): release numbering.** Part I (the modifiers) shipped in
+> 0.17.0. protoST 0.18.0 shipped different work: linear `String` operations and
+> the identity of an open `BinaryFile`. Explicit state part II (value classes)
+> is not in 0.18.0; it takes the next minor number when it ships. Where this
+> spec says "0.18.0" for part II, including the removal of
+> `setInstVar:from:to:`, read that later release. `setInstVar:from:to:` is
+> deprecated since 0.17.0 and still present in 0.18.0.
+
 Read first: LANGUAGE.md §4.4–§4.5 (instances, instance variables, runs of
 assignments), §4.10 (methods installed late), §10.4 (helping waits), §10.6
 (the synchronization boundary) and §10.8 (`Atom`, `setInstVar:from:to:`).

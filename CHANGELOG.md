@@ -3,6 +3,17 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
+## Unreleased
+
+### Documentation
+
+- Corrected statements that `setInstVar:from:to:` is removed in 0.18.0: it is
+  deprecated since 0.17.0 and still present in 0.18.0; removal is planned for a
+  later release. The text of its deprecation warning is unchanged and still
+  names 0.18.0.
+- Value classes (explicit state II) are no longer announced for 0.18.0; the
+  explicit-state spec carries a dated note.
+
 ## 0.18.0 — 2026-12-23
 
 Minor release. **Requires protoCore 3.6.1**, as 0.17.6 did, and **protoIO
