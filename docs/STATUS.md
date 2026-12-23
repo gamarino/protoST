@@ -485,8 +485,8 @@ are noted where useful.
       `isSameFile`). Tests: `15-binary/binfile_identity` (the request's test
       sketch, with the FIFO and directory rows on POSIX),
       `binfile_identity_closed`, `binfile_identity_args`. The system calls
-      were tested in protoIO's CI on Linux, Windows and macOS; protoST's
-      suite ran in CI on Windows (its macOS job had no runner yet).
+      were tested in protoIO's CI on Linux, Windows and macOS, and protoST's
+      suite passes in CI on all three.
 - [x] `BinaryFile`, `FileSystem replace:with:` and `syncDirectory:` *(0.9.0)*
       (`lib/kernel/binfile.st`, `src/primitives/binfile_prims.cpp`): positioned
       reads and writes, `append:`, `truncateTo:`, `sync`, `dataSync`, the lock

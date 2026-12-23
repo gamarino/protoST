@@ -25,8 +25,7 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   - `BinaryFile >> isSameFileAs:`: whether a path names the open file (device
     and inode; volume serial number and file index on Windows).
   The system calls (in protoIO) were built and tested in protoIO's CI on
-  Linux, Windows and macOS; protoST's suite ran in CI on Windows, and its
-  macOS job had no runner yet.
+  Linux, Windows and macOS, and protoST's suite passes in CI on all three.
 
 ### Fixed
 
