@@ -469,8 +469,8 @@ const proto::ProtoObject* prim_StrSubstringsSep(STRuntime& rt, proto::ProtoConte
 // the start on, never as a whole: 64 code points (or twice the pattern's
 // length) first, then twice as many each time, each slice overlapping the
 // previous one by the pattern's length minus one, so a match across a slice
-// boundary is found. The slices read sum to less than twice the distance
-// from start to the match plus a constant, so the cost is linear
+// boundary is found. The slices read sum to O(distance + pattern length)
+// (at most about 4 times that), so for ordinary text the cost is linear
 // in the distance from start to the match (or to the end), plus the
 // pattern's length, so occurrencesOfString: and splitOn: with a String,
 // which call it from where the last match ended, are linear in the receiver.
@@ -488,13 +488,18 @@ const proto::ProtoObject* prim_StrFindStringStartingAt(STRuntime&, proto::ProtoC
     if (!str) return ctx->fromLong(0);
     const long long n = static_cast<long long>(str->getSize(ctx));
     const long long m = static_cast<long long>(decodeCodepoints(pattern).size());
-    long long pos = std::max(1LL, startArg.value) - 1;  // 0-based code point
-    // Small first: the slices read sum to less than twice the distance to the
-    // match plus a constant, so a match close by (dense matches, a
-    // separator per few characters) costs a short slice, not a long one.
+    // 0-based code point. indexArg saturates an Integer beyond a long long
+    // to LLONG_MAX / LLONG_MIN, so the start is clamped to 0..n before any
+    // sum: pos + m or pos + chunk on an unclamped start would overflow.
+    long long pos = std::min(std::max(1LL, startArg.value) - 1, n);
+    // Small first: the slices read sum to O(distance + pattern length), so a
+    // match close by (dense matches, a separator per few characters) costs a
+    // short slice, not a long one. Within a slice std::string::find is
+    // O(slice x pattern) on adversarial text (a long run of near-matches);
+    // on ordinary text it is linear.
     long long chunk = std::max(64LL, 2 * m);
-    while (pos + m <= n) {
-        const long long end = std::min(n, pos + chunk);
+    while (m <= n - pos) {  // 0 <= pos <= n: no overflow
+        const long long end = pos + std::min(chunk, n - pos);
         const std::string text = str->getSlice(ctx, static_cast<int>(pos), static_cast<int>(end))
                                      ->toStdString(ctx);
         const size_t off = text.find(pattern);
