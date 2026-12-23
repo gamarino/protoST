@@ -3,6 +3,75 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
+## 0.18.0 — 2026-12-23
+
+Minor release. **Requires protoCore 3.6.1**, as 0.17.6 did, and **protoIO
+0.8.0** at build time (the identity of an open file; 0.17.6 needed 0.7.1).
+The `.deb` is built against protoCore 3.6.2 and protoIO 0.8.0, and installs
+with protoCore 3.6.2 or later below 4.0 (3.7.x included). `ctest` passes
+1652 of 1652 cases (690 with the `tsan` label) against a protoCore 3.7.1
+build tree, and 1649 of 1649 against the protoCore 3.6.2 and protoIO 0.8.0
+packages in ubuntu:24.04, measured 2026-12-23.
+
+### Added
+
+- **The identity of an open `BinaryFile`**, requested by protoBaseST
+  (its `docs/proposals/2026-12-19-protost-open-file-identity.md`), for a
+  program that checks a path and must read exactly the file the check
+  allowed:
+  - `#nonBlocking`, an option of `BinaryFile class >> open:options:`:
+    `O_NONBLOCK | O_NOCTTY` on POSIX, so a FIFO with no writer, or a device,
+    opens at once; accepted with no effect on Windows.
+  - `BinaryFile >> stat`: the Array `FileReference >> stat` answers, read
+    from the descriptor; `isFile` only for a regular file; `readable` and
+    `writable` are the descriptor's access mode.
+  - `BinaryFile >> realPath`: a `FileReference` on the path the system gives
+    for the descriptor (Linux `/proc/self/fd`, macOS `F_GETPATH`, Windows
+    `GetFinalPathNameByHandleW`), or `nil` when it cannot tell.
+  - `BinaryFile >> isSameFileAs:`: whether a path names the open file (device
+    and inode; volume serial number and file index on Windows).
+  The system calls (in protoIO) were built and tested in protoIO's CI on
+  Linux, Windows and macOS, and protoST's suite passes in CI on all three.
+
+### Fixed
+
+- **`String >> lines` was quadratic.** It sent `size` on every iteration
+  and `copyFrom:to:` for every line, and both primitives decode the whole
+  receiver: 80 KB of 40-character lines took 147.8 s. One scan with `at:`
+  now finds the line ends and the empty lines, and a single `substrings:`
+  call copies the non-empty lines: 48 ms for the same text, linear from
+  10 KB to 80 KB, ASCII or not. `linesDo:` goes through `lines`.
+  `FileReference >> lines` and `IOStream >> lines` read line by line and were
+  already linear (5 ms at 80 KB).
+- **`String >> size` and `copyFrom:to:` decoded the whole receiver on every
+  call**, which made every kernel loop that sent them per character or per
+  piece quadratic: `findString:startingAt:` (a copy at every position, after
+  a whole-receiver `includesSubstring:` check), `occurrencesOfString:`,
+  `splitOn:` (a copy per piece), `trimLeft` / `trimSeparators` / `trimmed`
+  (`size` per leading separator) and a `ReadStream` on a String (`size` per
+  `next`). `size` now answers protoCore's code-point count (O(1)),
+  `copyFrom:to:` a rope slice (O(log n)), and `findString:startingAt:` is a
+  primitive that reads the receiver in growing slices from the start index.
+  From 5 KB to 20 KB of text, before -> after: `findString:startingAt:`
+  106 -> 0 ms and 3259 -> 0 ms; `occurrencesOfString:` 106 -> 1 and
+  3225 -> 4 ms; `splitOn:` (String, Character and Block) 121 -> 10 and
+  3457 -> 33 ms; a `ReadStream` read to the end 213 -> 10 and 5231 -> 59 ms;
+  `trimLeft` over 10 KB / 40 KB of separators 520 / 9456 -> 39 / 130 ms.
+  The search reads a 64-character slice first and doubles it, so its cost
+  follows the distance to the match: dense matches (`occurrencesOfString:
+  'a'` over 40 KB of a's, 132 ms; `splitOn: ','` as fast as `splitOn: $,`)
+  cost what a character scan costs.
+  Behaviour changes: `findString:startingAt:` with a start below 1 now
+  searches from 1, as Pharo does. Before, the answer depended on the text:
+  `SubscriptOutOfBounds` when the pattern occurred in the receiver (the copy
+  at index 0 failed), and 0 when it did not. `indexOf:startingAt:` is
+  unchanged and still signals `SubscriptOutOfBounds` for a start below 1. A
+  pattern that is not a String now signals `Error` naming
+  `findString:startingAt:`. `copyFrom: 1 to: self size` now answers the
+  receiver itself instead of an equal new String (`==` is true), as `copy`
+  already did; Strings are immutable, so nothing can tell them apart but
+  identity (`string-copy-whole-is-receiver`).
+
 ## 0.17.6 — 2026-12-12
 
 Patch release. **Requires protoCore 3.6.1**, as 0.17.5 did, and protoIO 0.7.1

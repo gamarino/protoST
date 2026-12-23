@@ -14,7 +14,11 @@ bug is fixed, move it to *Closed items* with the fixing commit SHA. When a
 relevant checklist line. When a new divergence is discovered, give it a fresh
 stable id and file it in the right bucket.
 
-- **Test suite:** 1637 `ctest` cases on Linux; 1637/1637 passing on
+- **Test suite:** 1652 `ctest` cases on Linux; 1652/1652 passing on
+  2026-12-23 for 0.18.0 built against a protoCore 3.7.1 build tree and protoIO
+  0.8.0, and 1649/1649 against the protoCore 3.6.2 and protoIO 0.8.0 packages
+  in ubuntu:24.04 (the two CPython interop cases skip there: no `msgpack`).
+  1637/1637 passed on
   2026-12-12 for 0.17.5 built against protoCore 3.7.0 and protoIO 0.7.1
   (`benchmarks/reports/2026-12-12-protocore-3.7.0.md`). The count depends on the protoCore the build
   uses: the three `umd/` tests are built only when protoCore's example
@@ -70,9 +74,10 @@ stable id and file it in the right bucket.
   well, `docs/INSTALLATION.md`, "Windows (MSVC)"). `cli_concurrent_first_call`
   (S19) gates CI again since 0.6.3. The history of earlier counts is in
   `CHANGELOG.md`.
-- **protoCore, protoIO:** 0.17.6, like 0.13.0 to 0.17.5, requires protoCore
-  3.6.1 or later, below 4.0 (`ProtoObject::newClone`), and protoIO 0.7.1 or a
-  later 0.7.x at build time. Its `.deb` is built against protoCore 3.6.2 and
+- **protoCore, protoIO:** 0.18.0, like 0.13.0 to 0.17.6, requires protoCore
+  3.6.1 or later, below 4.0 (`ProtoObject::newClone`), and protoIO 0.8.0 or a
+  later 0.8.x at build time (0.16.1 to 0.17.6 required 0.7.1 or a later
+  0.7.x). Its `.deb` is built against protoCore 3.6.2 and
   depends on `protocore (>= 3.6.2), protocore (<< 4)`, so it also installs
   with protoCore 3.7.0 (released 2026-12-11: SOVERSION 5, no API change).
   History: 0.10.0 required protoIO 0.5.0 or a
@@ -479,6 +484,14 @@ are noted where useful.
       `base64Decoded`, over protoIO; every vector of protoIO's
       `crc32`, `blake2b`, `sha256_hmac` and `base64` files passes
       (`15-binary/digest_vectors`, `base64`).
+- [x] `BinaryFile` identity of an open file *(0.18.0)*: the
+      `#nonBlocking` option, `stat`, `realPath` and `isSameFileAs:`, read from
+      the descriptor (protoIO 0.8.0's `file::stat(fd)`, `pathOf`,
+      `isSameFile`). Tests: `15-binary/binfile_identity` (the request's test
+      sketch, with the FIFO and directory rows on POSIX),
+      `binfile_identity_closed`, `binfile_identity_args`. The system calls
+      were tested in protoIO's CI on Linux, Windows and macOS, and protoST's
+      suite passes in CI on all three.
 - [x] `BinaryFile`, `FileSystem replace:with:` and `syncDirectory:` *(0.9.0)*
       (`lib/kernel/binfile.st`, `src/primitives/binfile_prims.cpp`): positioned
       reads and writes, `append:`, `truncateTo:`, `sync`, `dataSync`, the lock

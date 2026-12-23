@@ -90,7 +90,7 @@ Object subclass: #BinaryFile instanceVariableNames: 'handle path'.
 
 BinaryFile class >> options
   "The option symbols open:options: accepts, in the order of the primitive's flag bits."
-  ^ #(#read #write #create #exclusive #truncate #append).
+  ^ #(#read #write #create #exclusive #truncate #append #nonBlocking).
 
 BinaryFile class >> open: aPath options: anArrayOfSymbols
   "Opens the file at aPath (a String or a FileReference). The options:
@@ -101,6 +101,12 @@ BinaryFile class >> open: aPath options: anArrayOfSymbols
      #truncate   with #write: empty the file;
      #append     every write goes to the end (implies #write; refuses
                  writeAt:bytes:).
+     #nonBlocking   POSIX: the open never waits (O_NONBLOCK | O_NOCTTY):
+                 a FIFO with no writer, or a device, opens at once, and a
+                 terminal never becomes the controlling terminal. A regular
+                 file reads and writes as without it. Opening a FIFO for
+                 writing with no reader then signals FileSystemError
+                 instead of waiting. Windows: accepted, no effect.
    At least one of #read, #write or #append is needed. An unknown option
    signals Error before anything is opened."
   | known flags p |
@@ -154,6 +160,51 @@ BinaryFile >> linkCount
    while open answers 0. The count is a snapshot: another process may add or
    remove a name at once."
   ^ self __binFileLinkCount: handle.
+
+"--- the identity of the open file ---------------------------------------------
+ stat, realPath and isSameFileAs: ask the open descriptor, not the path, so
+ they describe the file this BinaryFile opened even if the path was renamed or
+ replaced since. A program that checks a path and must read exactly the file
+ the check allowed opens it (#read #nonBlocking, so a FIFO cannot hold up the
+ open), checks that stat says a regular file, and compares realPath, or where
+ that is nil isSameFileAs:, with what it checked; then it reads from this
+ BinaryFile. Each answer is a snapshot: another process may rename or replace
+ a path at once."
+
+BinaryFile >> stat
+  "The Array FileReference>>stat answers, #(isFile isDirectory size
+   modificationMillis readable writable linkCount), read from the open
+   descriptor (fstat; GetFileInformationByHandle on Windows). isFile is true
+   for a regular file only: a FIFO, a socket, a device and a directory answer
+   false. readable and writable say whether this BinaryFile was opened for
+   reading and for writing (FileReference>>stat asks whether the process may)."
+  ^ self __binFileStat: handle.
+
+BinaryFile >> realPath
+  "A FileReference on the absolute path the system gives for the open
+   descriptor (Linux /proc/self/fd, macOS F_GETPATH, Windows
+   GetFinalPathNameByHandleW), or nil when the platform has no such query or
+   it fails (no /proc mounted, a FIFO or a pipe with no path): then use
+   isSameFileAs:. The path is answered as the system says it, including
+   Linux's ' (deleted)' suffix for a file whose last name was removed."
+  | p |
+  p := self __binFileRealPath: handle.
+  p isNil ifTrue: [^ nil].
+  ^ FileReference path: p.
+
+BinaryFile >> isSameFileAs: aPathOrFileReference
+  "True when aPathOrFileReference (a String or a FileReference; symbolic links
+   are followed) names the file this BinaryFile opened: the same device and
+   inode on POSIX, the same volume serial number and file index on Windows
+   (Python's os.path.samestat). False when the path cannot be examined (it
+   does not exist, or a component is not a directory)."
+  | p |
+  (aPathOrFileReference isString or: [aPathOrFileReference isKindOf: FileReference])
+    ifFalse: [^ Error signal: 'BinaryFile>>isSameFileAs: a String or a FileReference was expected'].
+  p := aPathOrFileReference isString
+    ifTrue: [aPathOrFileReference]
+    ifFalse: [aPathOrFileReference pathString].
+  ^ self __binFileIsSame: handle path: p.
 
 BinaryFile >> truncateTo: aSize
   "Sets the size of the file: cuts it, or extends it with zero bytes."

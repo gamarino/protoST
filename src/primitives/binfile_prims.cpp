@@ -3,6 +3,8 @@
 #include "protoST/primitives.h"
 #include "primitives/ArgSupport.h"
 #include "primitives/BytesSupport.h"
+#include "primitives/CollectionSupport.h"
+#include "primitives/StringSupport.h"
 #include "primitives/BinFileGuard.h"
 #include "primitives/IoBrackets.h"
 #include "runtime/Bootstrap.h"
@@ -12,8 +14,10 @@
 #include <protoio/stream.h>
 
 #include <cstdint>
+#include <algorithm>
 #include <memory>
 #include <exception>
+#include <optional>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -52,11 +56,12 @@ namespace protoST {
 // closes the descriptors.
 //
 // Which bracket each call uses (spec section 3): readAt, writeAt, append,
-// size, linkCount, truncate, tryLock, unlock and close are local and bounded, so they
-// run unmanaged(); lock (another holder may keep the lock without bound),
+// size, linkCount, stat, realPath, isSameFileAs:, truncate, tryLock, unlock and
+// close are local and bounded, so they run unmanaged(); lock (another holder may keep the lock without bound),
 // sync and dataSync (they wait for the storage device) run blocking(), which
 // also lets the worker pool add a worker while this one waits. Opening runs
-// blocking() as __fileOpen:mode: does: opening a FIFO waits for its other end.
+// blocking() as __fileOpen:mode: does: opening a FIFO waits for its other end
+// (unless #nonBlocking asked it not to).
 
 namespace {
 
@@ -154,8 +159,10 @@ auto onFileBlocking(STRuntime& rt, proto::ProtoContext* ctx, std::shared_ptr<Ope
                      (void) rt; (void) r; (void) a
 
 // The bits of __binFileOpen:flags:, in the order of the option symbols in
-// lib/kernel/binfile.st: #read #write #create #exclusive #truncate #append.
-enum : long long { kRead = 1, kWrite = 2, kCreate = 4, kExclusive = 8, kTruncate = 16, kAppend = 32 };
+// lib/kernel/binfile.st: #read #write #create #exclusive #truncate #append
+// #nonBlocking.
+enum : long long { kRead = 1, kWrite = 2, kCreate = 4, kExclusive = 8, kTruncate = 16, kAppend = 32,
+                   kNonBlocking = 64 };
 
 // __binFileOpen: path flags: anInteger — answers a new handle.
 PRIM(prim_BinFileOpen) {
@@ -169,6 +176,7 @@ PRIM(prim_BinFileOpen) {
     o.exclusive = flags & kExclusive;
     o.truncate = flags & kTruncate;
     o.append = flags & kAppend;
+    o.nonBlocking = flags & kNonBlocking;
     const int fd = blocking(rt, ctx, [&] { return protoio::file::open(path, o); });
     // From here the descriptor is owned: by the catch below until the
     // OpenFile exists, then by the OpenFile. The map receives a copy of the
@@ -269,6 +277,60 @@ PRIM(prim_BinFileLinkCount) {
     const std::int64_t n = onFileUnmanaged(ctx, std::move(file),
         [](int fd) { return protoio::file::linkCount(fd); });
     return ctx->fromLong(static_cast<long long>(n));
+}
+
+// The identity of the open file (protoio::file::stat, pathOf, isSameFile):
+// all three ask the descriptor, so they describe the file this BinaryFile
+// opened, whatever its path names by now.
+
+// __binFileStat: h — #(isFile isDirectory size modificationMillis readable
+// writable linkCount), the shape of __fileStat:, from fstat. readable and
+// writable are the descriptor's access mode.
+PRIM(prim_BinFileStat) {
+    ARGS(1, "__binFileStat:");
+    auto file = openFile(ctx, a[0], "BinaryFile>>stat");
+    const protoio::file::Stat st = onFileUnmanaged(ctx, std::move(file),
+        [](int fd) { return protoio::file::stat(fd); });
+    auto boolean = [](bool b) { return b ? PROTO_TRUE : PROTO_FALSE; };
+    proto::ProtoContext::CriticalSection cs(ctx);
+    const proto::ProtoList* l = ctx->newList();
+    for (const PO* e : {boolean(st.isFile), boolean(st.isDirectory),
+                        ctx->fromLong(static_cast<long long>(st.size)),
+                        ctx->fromLong(static_cast<long long>(st.modifiedMs)),
+                        boolean(st.readable), boolean(st.writable),
+                        ctx->fromLong(static_cast<long long>(st.linkCount))})
+        l = l->appendLast(ctx, e);
+    return makeArrayInstance(rt, ctx, l);
+}
+
+// __binFileRealPath: h — the path the system gives for the descriptor, as a
+// String, or nil when it cannot tell. On Windows its '\' separators become
+// '/', as for every path the system hands to protoST code (io_prims.cpp's
+// portablePath).
+PRIM(prim_BinFileRealPath) {
+    ARGS(1, "__binFileRealPath:");
+    auto file = openFile(ctx, a[0], "BinaryFile>>realPath");
+    std::optional<std::string> p = onFileUnmanaged(ctx, std::move(file),
+        [](int fd) { return protoio::file::pathOf(fd); });
+    if (!p) return PROTO_NONE;
+#if defined(_WIN32)
+    std::replace(p->begin(), p->end(), '\\', '/');
+#endif
+    return makeString(ctx, *p);
+}
+
+// __binFileIsSame: h path: aString — whether the path (links followed) names
+// the open file. A path with a NUL byte names no file: false, not an error.
+PRIM(prim_BinFileIsSame) {
+    ARGS(2, "__binFileIsSame:path:");
+    const char* who = "BinaryFile>>isSameFileAs:";
+    const proto::ProtoString* ps = (a[1] && a[1] != PROTO_NONE) ? a[1]->asString(ctx) : nullptr;
+    if (!ps) throw NativeError(errorPrefix(who) + "a String or a FileReference was expected");
+    const std::string path = ps->toStdString(ctx);  // copied before the call leaves the quorum
+    auto file = openFile(ctx, a[0], who);
+    const bool same = onFileUnmanaged(ctx, std::move(file),
+        [&](int fd) { return protoio::file::isSameFile(fd, path); });
+    return same ? PROTO_TRUE : PROTO_FALSE;
 }
 
 // __binFileTruncate: h to: n — cuts the file, or extends it with zeros.
@@ -389,6 +451,9 @@ void installBinaryFilePrimitives(STRuntime& rt) {
         {"__binFileWriteAt:offset:data:", primitiveMethod<prim_BinFileWriteAt>},
         {"__binFileSize:", primitiveMethod<prim_BinFileSize>},
         {"__binFileLinkCount:", primitiveMethod<prim_BinFileLinkCount>},
+        {"__binFileStat:", primitiveMethod<prim_BinFileStat>},
+        {"__binFileRealPath:", primitiveMethod<prim_BinFileRealPath>},
+        {"__binFileIsSame:path:", primitiveMethod<prim_BinFileIsSame>},
         {"__binFileTruncate:to:", primitiveMethod<prim_BinFileTruncate>},
         {"__binFileSync:", primitiveMethod<prim_BinFileSync>},
         {"__binFileDataSync:", primitiveMethod<prim_BinFileDataSync>},

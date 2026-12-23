@@ -249,10 +249,12 @@ const proto::ProtoObject* prim_StrConcat(STRuntime& rt, proto::ProtoContext* ctx
 const proto::ProtoObject* prim_StrSize(STRuntime&, proto::ProtoContext* ctx,
                                         const proto::ProtoObject* r,
                                         const proto::ProtoObject* const*, int) {
-    // Character count (codepoints), consistent with `at:` which is codepoint-
-    // indexed — for pure ASCII this equals the byte count.
-    return ctx->fromLong(
-        static_cast<long long>(decodeCodepoints(toUtf8(r, ctx)).size()));
+    // Character count (code points), consistent with `at:` which is code-point
+    // indexed. protoCore keeps the count in the rope (ProtoString::getSize),
+    // so this does not read the text: a loop that sends size per character
+    // (ReadStream>>atEnd, trimLeft) stays linear.
+    const proto::ProtoString* str = r->asString(ctx);
+    return ctx->fromLong(str ? static_cast<long long>(str->getSize(ctx)) : 0LL);
 }
 
 const proto::ProtoObject* prim_StrEq(STRuntime&, proto::ProtoContext* ctx,
@@ -310,17 +312,22 @@ const proto::ProtoObject* prim_StrCopyFromTo(STRuntime&, proto::ProtoContext* ct
                                              const proto::ProtoObject* r,
                                              const proto::ProtoObject* const* a, int argc) {
     if (argc != 2) throw NativeError("copyFrom:to: expects 2 args");
-    const std::vector<uint32_t> cps = decodeCodepoints(toUtf8(r, ctx));
+    const proto::ProtoString* str = r->asString(ctx);
+    const long long size = str ? static_cast<long long>(str->getSize(ctx)) : 0;
     const IndexArg fromArg = indexArg(ctx, a[0], "String>>copyFrom:to:");
     const IndexArg toArg = indexArg(ctx, a[1], "String>>copyFrom:to:");
     const long long from = fromArg.value, to = toArg.value;
     if (to < from) return ctx->fromUTF8String("");
-    if (from < 1 || to > static_cast<long long>(cps.size()))
+    if (from < 1 || to > size)
         throw ClassedErrorSignal("SubscriptOutOfBounds", "copyFrom:to: range " + fromArg.text(ctx) + " to "
                                  + toArg.text(ctx) + " out of bounds (size "
-                                 + std::to_string(cps.size()) + ")");
-    return makeString(ctx, encodeAll(cps, static_cast<size_t>(from - 1),
-                                     static_cast<size_t>(to)));
+                                 + std::to_string(size) + ")");
+    // A slice of the rope (ProtoString::getSlice): it shares the receiver's
+    // leaves and costs O(log n), where decoding the whole receiver made every
+    // copy O(n) and a copy per line, piece or position quadratic. A slice is
+    // a rope, which Dictionary keys handle (collection_prims.cpp dictKeyHash
+    // hashes a String by its content).
+    return str->getSlice(ctx, static_cast<int>(from - 1), static_cast<int>(to))->asObject(ctx);
 }
 
 uint32_t caseMap(uint32_t cp, bool upper) {
@@ -454,6 +461,61 @@ const proto::ProtoObject* prim_StrSubstringsSep(STRuntime& rt, proto::ProtoConte
                         decodeCodepoints(stringArg(ctx, a[0], "substrings:")));
 }
 
+// String>>findString: aString startingAt: start — the index (1-based, in
+// code points) where aString next occurs at or after start, or 0; 0 for an
+// empty aString. A start below 1 searches from 1.
+//
+// The receiver is read in slices (ProtoString::getSlice, O(log n) each) from
+// the start on, never as a whole: 64 code points (or twice the pattern's
+// length) first, then twice as many each time, each slice overlapping the
+// previous one by the pattern's length minus one, so a match across a slice
+// boundary is found. The slices read sum to O(distance + pattern length)
+// (at most about 4 times that), so for ordinary text the cost is linear
+// in the distance from start to the match (or to the end), plus the
+// pattern's length, so occurrencesOfString: and splitOn: with a String,
+// which call it from where the last match ended, are linear in the receiver.
+// UTF-8 is self-synchronizing: a byte match of a well-formed pattern starts
+// at a character boundary, and the bytes before it give its code-point
+// index (those that are not continuation bytes).
+const proto::ProtoObject* prim_StrFindStringStartingAt(STRuntime&, proto::ProtoContext* ctx,
+                                                       const proto::ProtoObject* r,
+                                                       const proto::ProtoObject* const* a, int argc) {
+    if (argc != 2) throw NativeError("findString:startingAt: expects 2 args");
+    const std::string pattern = stringArg(ctx, a[0], "findString:startingAt:");
+    const IndexArg startArg = indexArg(ctx, a[1], "String>>findString:startingAt:");
+    if (pattern.empty()) return ctx->fromLong(0);
+    const proto::ProtoString* str = r->asString(ctx);
+    if (!str) return ctx->fromLong(0);
+    const long long n = static_cast<long long>(str->getSize(ctx));
+    const long long m = static_cast<long long>(decodeCodepoints(pattern).size());
+    // 0-based code point. indexArg saturates an Integer beyond a long long
+    // to LLONG_MAX / LLONG_MIN, so the start is clamped to 0..n before any
+    // sum: pos + m or pos + chunk on an unclamped start would overflow.
+    long long pos = std::min(std::max(1LL, startArg.value) - 1, n);
+    // Small first: the slices read sum to O(distance + pattern length), so a
+    // match close by (dense matches, a separator per few characters) costs a
+    // short slice, not a long one. Within a slice std::string::find is
+    // O(slice x pattern) on adversarial text (a long run of near-matches);
+    // on ordinary text it is linear.
+    long long chunk = std::max(64LL, 2 * m);
+    while (m <= n - pos) {  // 0 <= pos <= n: no overflow
+        const long long end = pos + std::min(chunk, n - pos);
+        const std::string text = str->getSlice(ctx, static_cast<int>(pos), static_cast<int>(end))
+                                     ->toStdString(ctx);
+        const size_t off = text.find(pattern);
+        if (off != std::string::npos) {
+            long long cps = 0;
+            for (size_t i = 0; i < off; ++i)
+                if ((static_cast<unsigned char>(text[i]) & 0xC0) != 0x80) ++cps;
+            return ctx->fromLong(pos + cps + 1);
+        }
+        if (end == n) break;
+        pos = end - (m - 1);
+        if (chunk < (1LL << 24)) chunk *= 2;
+    }
+    return ctx->fromLong(0);
+}
+
 // Ordering by code points (Pharo compares case-sensitively too).
 int compareStrings(proto::ProtoContext* ctx, const proto::ProtoObject* r,
                    const proto::ProtoObject* o) {
@@ -511,6 +573,7 @@ void installStringPrimitives(STRuntime& rt) {
     bindPrimitive(rt, b.numberProto, "asCharacter", primitiveMethod<prim_NumAsCharacter>);
     bindPrimitive(rt, b.stringProto, "asNumber",   primitiveMethod<prim_StrAsNumber>);
     bindPrimitive(rt, b.stringProto, "copyFrom:to:", primitiveMethod<prim_StrCopyFromTo>);
+    bindPrimitive(rt, b.stringProto, "findString:startingAt:", primitiveMethod<prim_StrFindStringStartingAt>);
     bindPrimitive(rt, b.stringProto, "asUppercase", primitiveMethod<prim_StrAsUppercase>);
     bindPrimitive(rt, b.stringProto, "asLowercase", primitiveMethod<prim_StrAsLowercase>);
     bindPrimitive(rt, b.stringProto, "reversed",   primitiveMethod<prim_StrReversed>);
