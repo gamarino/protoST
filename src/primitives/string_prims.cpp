@@ -466,9 +466,11 @@ const proto::ProtoObject* prim_StrSubstringsSep(STRuntime& rt, proto::ProtoConte
 // empty aString. A start below 1 searches from 1.
 //
 // The receiver is read in slices (ProtoString::getSlice, O(log n) each) from
-// the start on, never as a whole: 4096 code points first, then twice as many
-// each time, each slice overlapping the previous one by the pattern's length
-// minus one, so a match across a slice boundary is found. The cost is linear
+// the start on, never as a whole: 64 code points (or twice the pattern's
+// length) first, then twice as many each time, each slice overlapping the
+// previous one by the pattern's length minus one, so a match across a slice
+// boundary is found. The slices read sum to less than twice the distance
+// from start to the match plus a constant, so the cost is linear
 // in the distance from start to the match (or to the end), plus the
 // pattern's length, so occurrencesOfString: and splitOn: with a String,
 // which call it from where the last match ended, are linear in the receiver.
@@ -487,7 +489,10 @@ const proto::ProtoObject* prim_StrFindStringStartingAt(STRuntime&, proto::ProtoC
     const long long n = static_cast<long long>(str->getSize(ctx));
     const long long m = static_cast<long long>(decodeCodepoints(pattern).size());
     long long pos = std::max(1LL, startArg.value) - 1;  // 0-based code point
-    long long chunk = std::max(4096LL, 2 * m);
+    // Small first: the slices read sum to less than twice the distance to the
+    // match plus a constant, so a match close by (dense matches, a
+    // separator per few characters) costs a short slice, not a long one.
+    long long chunk = std::max(64LL, 2 * m);
     while (pos + m <= n) {
         const long long end = std::min(n, pos + chunk);
         const std::string text = str->getSlice(ctx, static_cast<int>(pos), static_cast<int>(end))

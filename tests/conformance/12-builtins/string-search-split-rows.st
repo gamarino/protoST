@@ -1,5 +1,5 @@
-"EXPECT: 3 0 0 2 2 0 0 5 1 2 3 0 0 2 1 4097 4095 3 | an OrderedCollection('' 'b' '' 'ñ' '') an OrderedCollection('aé' 'c') an OrderedCollection('') an OrderedCollection('x') an OrderedCollection('' '') | 'ñx ' '' 'ñ' 'x' | 5 2 'él' 'ñ' '' #(1 2 3 4 5) 6 | true true"
-"Correctness rows for the String search, split, trim and stream methods whose cost no longer grows with the receiver: findString:startingAt: (non-ASCII, an empty or longer pattern, a start past the match or past the end, an overlapping pattern, matches beside and across the 4096-character chunk the search reads at a time), occurrencesOfString: (non-overlapping, scanning from the left), splitOn: with a String, a Character and a Block (empty pieces kept), trimLeft/trimRight/trimmed, size, copyFrom:to: and a ReadStream on non-ASCII text, and the out-of-bounds errors of copyFrom:to:."
+"EXPECT: 3 0 0 2 2 0 0 5 1 2 3 0 0 2 1 4097 4095 63 63 3 | an OrderedCollection('' 'b' '' 'ñ' '') an OrderedCollection('aé' 'c') an OrderedCollection('') an OrderedCollection('x') an OrderedCollection('' '') | 'ñx ' '' 'ñ' 'x' | 5 2 'él' 'ñ' '' #(1 2 3 4 5) 6 | true true"
+"Correctness rows for the String search, split, trim and stream methods whose cost no longer grows with the receiver: findString:startingAt: (non-ASCII, an empty or longer pattern, a start past the match or past the end, an overlapping pattern, matches beside and across the boundaries of the slices the search reads (64 characters first, doubling)), occurrencesOfString: (non-overlapping, scanning from the left), splitOn: with a String, a Character and a Block (empty pieces kept), trimLeft/trimRight/trimmed, size, copyFrom:to: and a ReadStream on non-ASCII text, and the out-of-bounds errors of copyFrom:to:."
 | join rows big errs |
 join := [:c | c inject: '' into: [:acc :each | acc isEmpty ifTrue: [each] ifFalse: [acc , ' ' , each]]].
 rows := OrderedCollection new.
@@ -22,6 +22,8 @@ big := (String new: 4096 withAll: 'é' first) , 'XYZ' , (String new: 10 withAll:
 rows add: (big findString: 'XYZ' startingAt: 1) printString.
 big := (String new: 4094 withAll: 'ñ' first) , 'XYZaa'.
 rows add: (big findString: 'XYZ' startingAt: 1) printString.
+rows add: (((String new: 62 withAll: 'ñ' first) , 'XYZ') findString: 'XYZ' startingAt: 1) printString.
+rows add: (((String new: 62 withAll: 'ñ' first) , 'XYZ') findString: 'XYZ' startingAt: 3) printString.
 rows add: ((String new: 5000 withAll: 'é' first) , 'XYZ' , (String new: 5000 withAll: 'ñ' first) , 'XYZ' , 'é' , 'XYZ' occurrencesOfString: 'XYZ') printString.
 rows add: '|'.
 rows add: (',b,,ñ,' splitOn: ',') printString.

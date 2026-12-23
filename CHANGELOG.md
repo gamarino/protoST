@@ -52,8 +52,20 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   3225 -> 4 ms; `splitOn:` (String, Character and Block) 121 -> 10 and
   3457 -> 33 ms; a `ReadStream` read to the end 213 -> 10 and 5231 -> 59 ms;
   `trimLeft` over 10 KB / 40 KB of separators 520 / 9456 -> 39 / 130 ms.
-  `findString:startingAt:` with a start below 1 now searches from 1 (it
-  signalled `SubscriptOutOfBounds` when the pattern occurred).
+  The search reads a 64-character slice first and doubles it, so its cost
+  follows the distance to the match: dense matches (`occurrencesOfString:
+  'a'` over 40 KB of a's, 132 ms; `splitOn: ','` as fast as `splitOn: $,`)
+  cost what a character scan costs.
+  Behaviour changes: `findString:startingAt:` with a start below 1 now
+  searches from 1, as Pharo does. Before, the answer depended on the text:
+  `SubscriptOutOfBounds` when the pattern occurred in the receiver (the copy
+  at index 0 failed), and 0 when it did not. `indexOf:startingAt:` is
+  unchanged and still signals `SubscriptOutOfBounds` for a start below 1. A
+  pattern that is not a String now signals `Error` naming
+  `findString:startingAt:`. `copyFrom: 1 to: self size` now answers the
+  receiver itself instead of an equal new String (`==` is true), as `copy`
+  already did; Strings are immutable, so nothing can tell them apart but
+  identity (`string-copy-whole-is-receiver`).
 
 ## 0.17.6 — 2026-12-12
 

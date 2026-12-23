@@ -3327,13 +3327,15 @@ answers CPython's `math.fsum` of its terms, to the last bit:
 | Selector | Meaning |
 |----------|---------|
 | `,` | concatenation → a new `String` |
-| `size` | character count (Unicode code points) |
+| `size` | character count (Unicode code points); constant time (protoCore keeps the count) |
 | `at:` | the n-th `Character` (1-based); an out-of-bounds index signals `SubscriptOutOfBounds` |
 | `at:put:` | signals `ModificationForbidden`: strings are immutable (D34) |
 | `asInteger` / `asNumber` | the number the string spells (`'42' asInteger` is `42`, `'3.5' asNumber` is `3.5`), or `nil` when it spells none (`'abc' asInteger` is `nil`) |
 | `asSymbol` / `asString` | conversion between `String` and `Symbol` |
 | `=` `~=` `<` `>` | content equality and ordering |
 | `copyFrom:to:`, `indexOf:`, `occurrencesOf:`, `includesSubstring:`, `beginsWith:`, `substrings:`, `asUppercase`, `asLowercase`, `trimBoth`, `reversed` | the everyday protocol |
+| `copyFrom: i to: j` | the characters from `i` to `j`, a slice of the receiver's rope that costs O(log n), not a copy of the text; `''` when `j < i`; `SubscriptOutOfBounds` outside `1..size`. `copyFrom: 1 to: self size` answers the receiver itself, as `copy` does: strings are immutable, so sharing is safe (unreleased) |
+| `findString: aString startingAt: i` | the index (in code points) where `aString` next occurs at or after `i`, or 0; 0 for an empty `aString`; a start below 1 searches from 1, as in Pharo (`indexOf:startingAt:` still signals `SubscriptOutOfBounds` for it). Its cost is linear in the distance to the match, so `occurrencesOfString:` (non-overlapping, from the left) and `splitOn:` with a String are linear in the receiver (unreleased). `findString:` is `findString: aString startingAt: 1` |
 | `do:`, `collect:`, `select:`, `first`, `last`, `isEmpty` | the collection protocol, over `Character`s |
 | `printNl` / `displayNl` | print followed by a newline, with / without quotes |
 
