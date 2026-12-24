@@ -94,6 +94,12 @@ the gate programs); `micro/instances.st`, `micro/vm_ops.st`,
 `micro/point_new.st` and `micro/fraction_new.st` are measured that way. The
 0.17.0 figures are in `reports/2026-11-23-release-0.17.0-const-read.md`.
 
+`micro/scoped_value.st` measures `ScopedValue` (LANGUAGE.md §8.8): 10^6 reads
+unbound, bound and under three other bindings, against a loop that reads an
+instance variable and one that sends a method answering it, and 10^5
+`value:during:` against `ensure:`. Run it with `protost` directly; it checks
+its own counts.
+
 ## Running
 
 ```bash
