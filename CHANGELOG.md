@@ -3,6 +3,27 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
+## Unreleased
+
+### Added
+
+- **`ScopedValue`, a binding for the dynamic extent of a block**, requested
+  by protoBaseST (its `docs/decisions.md`, P4-73 and P4-74, "Proposals to
+  protoST"): `aScopedValue value: anObject during: aBlock` binds the value
+  for the extent of `aBlock` and ends the binding on every exit (a normal
+  return, an unwind, a non-local return, `retry`); `aScopedValue value`
+  answers the innermost binding or the default given by `ScopedValue
+  default:`, without a signal, a lock or an allocation. A library can now
+  know that it runs inside a scope its caller opened without an
+  application's `on: Exception do:` seeing the question. A binding is
+  visible exactly where a handler established at the same point would be
+  eligible: a handler block sees the bindings of its `on:do:`, and another
+  actor's message (also one run on the thread of an actor that waits inside
+  a block), a Future callback, a foreign send and a debugger evaluation see
+  none of the bindings below them. LANGUAGE.md §8.8, tutorial §7.6a, STATUS
+  deviation D73 (the differences from Pharo's `DynamicVariable`); design in
+  `docs/superpowers/specs/2026-12-24-dynamic-variables-design.md`.
+
 ## 0.18.0 — 2026-12-23
 
 Minor release. **Requires protoCore 3.6.1**, as 0.17.6 did, and **protoIO

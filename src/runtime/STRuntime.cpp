@@ -80,6 +80,7 @@ namespace protoST { void installDebuggerPrimitives(STRuntime& rt); }
 namespace protoST { void installObjectPrimitives(STRuntime& rt); }
 namespace protoST { void installFuturePrimitives(STRuntime& rt); }
 namespace protoST { void installAtomPrimitives(STRuntime& rt); }
+namespace protoST { void installScopedValuePrimitives(STRuntime& rt); }
 namespace protoST { void installStatePrimitives(STRuntime& rt); }
 namespace protoST { void installImportGlobal(STRuntime& rt); }
 namespace protoST { void installWorkerPoolGlobal(STRuntime& rt); }
@@ -565,6 +566,10 @@ struct STRuntime::Impl {
         auto* atomKey = proto::ProtoString::createSymbol(rootCtx, "Atom");
         globals->setAttribute(rootCtx, atomKey, bootstrap.atomProto);
 
+        // ScopedValue — a value bound for the dynamic extent of a block.
+        globals->setAttribute(rootCtx,
+            proto::ProtoString::createSymbol(rootCtx, "ScopedValue"), bootstrap.scopedValueProto);
+
         // Track 1 slice 2 (EXC-a): register the exception class hierarchy in
         // globals so user code can name `Exception`, `Error`, `Warning` and
         // do `Exception subclass: #MyError`.
@@ -907,6 +912,7 @@ void STRuntime::construct() {
     installObjectPrimitives(*this);
     installFuturePrimitives(*this);
     installAtomPrimitives(*this);
+    installScopedValuePrimitives(*this);
     installStatePrimitives(*this);
     installExceptionPrimitives(*this);
     installIoPrimitives(*this);

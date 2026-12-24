@@ -54,6 +54,9 @@ struct Bootstrap {
     // Atom: a shared mutable cell with lock-free optimistic-concurrency
     // compare-and-swap (the agent/atom pair, atom side).
     const proto::ProtoObject* atomProto          = nullptr;
+    // ScopedValue: a value bound for the dynamic extent of a block
+    // (runtime/ScopedBindings.h, LANGUAGE.md §8.8).
+    const proto::ProtoObject* scopedValueProto   = nullptr;
     const proto::ProtoObject* nilProto           = nullptr;
     // Track 1 slice 2 (EXC-a): exception class hierarchy.
     //   Exception
@@ -196,6 +199,7 @@ struct Bootstrap {
         const proto::ProtoString* waitingOn       = nullptr;  // __waiting_on__
         const proto::ProtoString* targetActor     = nullptr;  // __target_actor__
         const proto::ProtoString* suspendedFuture = nullptr;  // __suspended_future__
+        const proto::ProtoString* scopedDefault   = nullptr;  // __scoped_default__
         const proto::ProtoString* bcPtr           = nullptr;  // __bc_ptr__
         const proto::ProtoString* captured        = nullptr;  // __captured__
         const proto::ProtoString* atomValue       = nullptr;  // __atom_value__

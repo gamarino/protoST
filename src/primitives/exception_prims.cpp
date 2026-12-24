@@ -532,6 +532,7 @@ const proto::ProtoObject* runHandlers(STRuntime& rt, proto::ProtoContext* ctx,
     // skipped while this handler runs and by its outer / pass (HandlerStack.h).
     const proto::proto_ulong constructId = entry->constructId;
     const proto::ProtoObject* hBlock = entry->handlerBlock;
+    const std::size_t bindingDepth = entry->bindingDepth;
 
     // S23: no engine is left for the handler block at this depth.
     if (!ExecutionEngine::canStartNestedEngine())
@@ -550,6 +551,10 @@ const proto::ProtoObject* runHandlers(STRuntime& rt, proto::ProtoContext* ctx,
     std::exception_ptr propagate;
     const proto::ProtoObject* resumed = nullptr;
     try {
+        // The handler block sees the ScopedValue bindings of its on:do:, not
+        // those its protected block made (LANGUAGE.md §8.8), as it sees none
+        // of the handlers disabled above.
+        ScopedBindingsHidden hiddenBindings(bindingDepth);
         // The handler actions (`return:`, `resume:`, `retry`, `pass`,
         // `outer`) -- which only receive the exception as their receiver --
         // find this entry through the active-signal stack while the handler

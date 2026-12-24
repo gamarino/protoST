@@ -27,6 +27,7 @@ proto::proto_ulong handlerStackPush(const proto::ProtoObject* guardClass,
     e.handlerBlock = handlerBlock;
     e.handlerId    = g_nextHandlerId.fetch_add(1, std::memory_order_relaxed);
     e.constructId  = constructId != 0 ? constructId : e.handlerId;
+    e.bindingDepth = scopedBindingDepth();
     e.enabled      = true;
     g_handlerStack.push_back(e);
     return e.handlerId;

@@ -34,6 +34,8 @@ Tests are organised by language-reference section:
 16-explicit-state/    §4.13 instance-variable modifiers (0.17.0): constants,
                       write-once and atomic variables, the generated
                       constructor, UnsetConstantError, instVarIsSet:
+17-scoped-values/     §8.8 ScopedValue: the extent of a binding, every exit
+                      path, handler blocks, actors and Future callbacks
 ```
 
 `16-explicit-state/` follows the numbering of the explicit-state spec's
