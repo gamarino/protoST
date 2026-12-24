@@ -667,6 +667,14 @@ add_test(NAME cli_buried_actor_deadlock
 add_test(NAME cli_helped_message_handler_actions
     COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_helped_message_handler_actions.sh $<TARGET_FILE:protost>)
 
+# ScopedValue (LANGUAGE.md §8.8): bindings are hidden from another actor's
+# message helped on the same worker (one worker), and stay reachable under GC
+# pressure.
+add_test(NAME cli_scoped_value_one_worker
+    COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_scoped_value_one_worker.sh $<TARGET_FILE:protost>)
+add_test(NAME cli_scoped_value_gc
+    COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_scoped_value_gc.sh $<TARGET_FILE:protost>)
+
 add_test(NAME cli_nested_wait_progress
     COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_nested_wait_progress.sh $<TARGET_FILE:protost>)
 
@@ -810,6 +818,7 @@ endif()
 # or the text prompt), so each DAP session is a concurrency test.
 set_tests_properties(cli_actor_unobserved_error cli_callback_error_reported
                      cli_buried_actor_deadlock cli_helped_message_handler_actions
+                     cli_scoped_value_one_worker cli_scoped_value_gc
                      cli_nested_wait_progress cli_capped_wait_parks cli_future_callback_barrier
                      cli_exit_capped_pending cli_late_main_park cli_helping_bounded_turn
                      cli_actor_stress cli_concurrent_first_call
