@@ -244,6 +244,7 @@ add_library(protost_runtime STATIC
     src/runtime/InstanceTemplate.cpp
     src/runtime/IvarModifiers.cpp
     src/runtime/HandlerStack.cpp
+    src/runtime/ScopedBindings.cpp
     src/runtime/ValueFormat.cpp
     src/debugger/DebuggerRuntime.cpp
     src/debugger/BreakpointTable.cpp
@@ -259,6 +260,7 @@ add_library(protost_runtime STATIC
     src/primitives/object_prims.cpp
     src/primitives/future_prims.cpp
     src/primitives/atom_prims.cpp
+    src/primitives/scoped_value_prims.cpp
     src/primitives/state_prims.cpp
     src/primitives/exception_prims.cpp
     src/primitives/collection_prims.cpp

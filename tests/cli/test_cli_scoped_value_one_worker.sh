@@ -9,10 +9,13 @@
 set -uo pipefail
 PROTOST="$1"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-out="$(PROTOST_WORKERS=1 timeout 60 "$PROTOST" --print-last "$HERE/fixtures/scoped_value_helped_messages.st" 2>&1)"
+FIX="$HERE/fixtures/scoped_value_helped_messages.st"
+# The value on stdout; the Warning's text goes to stderr, read in a second run.
+out="$(PROTOST_WORKERS=1 timeout 60 "$PROTOST" --print-last "$FIX" 2>/dev/null)"
 rc=$?
 want="#(#(#(nil #(#(nil 'h1' nil)) nil) 'holder'))"
 [ "$rc" -eq 0 ] || { echo "FAIL: exit $rc: $out"; exit 1; }
 [ "$(echo "$out" | tail -1)" = "$want" ] || { echo "FAIL: expected $want, got: $out"; exit 1; }
-echo "$out" | grep -q "not the holder's" || { echo "FAIL: the helper's Warning did not reach its default action: $out"; exit 1; }
+err="$(PROTOST_WORKERS=1 timeout 60 "$PROTOST" --print-last "$FIX" 2>&1 >/dev/null)"
+echo "$err" | grep -q "not the holder's" || { echo "FAIL: the helper's Warning did not reach its default action: $err"; exit 1; }
 echo PASS

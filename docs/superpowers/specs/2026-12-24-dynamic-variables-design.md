@@ -218,8 +218,9 @@ message), plus a GC-pressure program run with a low heap ceiling.
 - D5. Debugger evaluations see no binding of the program (they are behind a
   `HandlerBarrier`, as for handlers).
 - D6. `hasEnabledHandler` is not implemented (section 2, approach 4).
-- D7. `value:during:` requires a block with no arguments; any other argument
-  count is the error `invokeBlock` already signals for a wrong argument
-  count.
+- D7. The block argument of `value:during:` is evaluated as `ensure:`
+  evaluates its receiver (`invokeBlock`): a block with arguments is the
+  usual `block arg count mismatch` error, and an object that is not a block
+  answers itself (`s value: 1 during: 3` answers 3, as `3 value` does).
 - D8. No `isBound`: `value` with a default covers protoBaseST's use; it can be
   added without changing anything else.

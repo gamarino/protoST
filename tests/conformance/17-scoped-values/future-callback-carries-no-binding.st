@@ -1,4 +1,4 @@
-"EXPECT: #(nil nil 'settler')"
+"EXPECT: #(nil nil #settler)"
 "§8.8: a thenDo: callback run by the code that settles the Future sees none of the settler's bindings"
 | s f g r afterSettle |
 s := ScopedValue new.

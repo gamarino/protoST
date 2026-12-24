@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <vector>
 #include "protoCore.h"  // proto::proto_ulong
+#include "runtime/ScopedBindings.h"
 
 namespace proto { class ProtoContext; class ProtoObject; }
 
@@ -37,6 +38,10 @@ struct HandlerEntry {
     const proto::ProtoObject* handlerBlock = nullptr; // a BlockClosure
     proto::proto_ulong             handlerId    = 0;       // unique, process-global
     proto::proto_ulong             constructId  = 0;       // the construct's outermost entry
+    // The size of this thread's ScopedValue binding stack when the entry was
+    // pushed: while its handler block runs, the bindings above it (made inside
+    // the protected block) are hidden (ScopedBindings.h).
+    std::size_t               bindingDepth = 0;
     bool                      enabled      = true;
 };
 
@@ -108,16 +113,18 @@ std::size_t activeSignalsHide();
 void activeSignalsRestore(std::size_t previousFloor);
 
 // A barrier between the code that runs inside it and the protoST code on the
-// C++ stack below it: the handlers below are disabled and their running
-// handler blocks hidden for the barrier's lifetime, and restored on every
-// exit. Used where code that does not belong to the activation below runs on
+// C++ stack below it: the handlers below are disabled, their running
+// handler blocks hidden and the ScopedValue bindings below made invisible
+// for the barrier's lifetime, and restored on every exit. Used where code that does not belong to the activation below runs on
 // its thread: another actor's message while this one waits (waitHelping), a
 // send from a foreign runtime's frame, a debugger evaluation.
 class HandlerBarrier {
 public:
     HandlerBarrier()
-        : disabled_(handlerStackDisableAll()), activeFloor_(activeSignalsHide()) {}
+        : disabled_(handlerStackDisableAll()), activeFloor_(activeSignalsHide()),
+          bindingFloor_(scopedBindingsRaiseFloor()) {}
     ~HandlerBarrier() {
+        scopedBindingsRestoreFloor(bindingFloor_);
         activeSignalsRestore(activeFloor_);
         handlerStackRestore(disabled_);
     }
@@ -129,6 +136,7 @@ public:
 private:
     std::vector<proto::proto_ulong> disabled_;
     std::size_t activeFloor_;
+    std::size_t bindingFloor_;
 };
 
 } // namespace protoST

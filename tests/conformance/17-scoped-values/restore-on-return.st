@@ -1,4 +1,4 @@
-"EXPECT: #(nil 'fromHandler' nil)"
+"EXPECT: #(nil #fromHandler nil)"
 "§8.8: return: from a handler ends the bindings made inside the protected block"
 | s inHandler r |
 s := ScopedValue new.
