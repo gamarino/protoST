@@ -316,6 +316,15 @@ at the limit receives that `Error` after the stack has unwound to its `on:do:`.
 - The deadlock check follows the futures actors answer; a cycle that goes
   through a `Future new` resolved by hand is not detected.
 
+### Scoped values are not `DynamicVariable` — D73
+
+`ScopedValue` keeps `DynamicVariable`'s `value` and `value:during:`, but a
+scoped value is an instance with a default given at creation
+(`ScopedValue default: false`), not a class with a `default` method, and a
+handler block sees the bindings of its `on:do:`, not those of the signal
+point. Nothing is inherited by an actor message or a Future callback
+(LANGUAGE.md §8.8, §7.6a of this tutorial).
+
 ### Explicit state — D60 to D64, D72
 
 protoST's own addition (0.17.0): `constantNames:`, `writeOnceNames:` and
