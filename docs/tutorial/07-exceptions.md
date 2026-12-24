@@ -375,8 +375,10 @@ Read `value` as often as you like: it signals nothing and allocates nothing.
 The full rules are in LANGUAGE.md §8.8.
 
 > **In Python** a `ScopedValue` is a `contextvars.ContextVar` set inside a
-> `with` block that resets it. **In Pharo** it is close to `DynamicVariable`,
-> but it is an instance rather than a class, its default is a value given at
+> `with` block that resets it, except that a `ContextVar`'s value is copied
+> into every asyncio task (and, in Python 3.14, optionally into new threads),
+> while nothing is copied into another actor's turn here. **In Pharo** it
+> is close to `DynamicVariable`, but it is an instance rather than a class, its default is a value given at
 > creation, and a handler block sees the bindings of its `on:do:` (deviation
 > D73).
 

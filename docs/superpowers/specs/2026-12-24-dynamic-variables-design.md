@@ -87,7 +87,11 @@ sees the bindings of its `on:do:` (section 4). The selectors `value` and
 does not, so it gets a name of its own (the principle of the 2026-11-09
 spec, "a Pharo name only where Pharo's meaning holds"). `ScopedValue` says
 what it is: a value scoped to the extent of a block, not a variable that is
-assigned. The difference is recorded as STATUS deviation D73.
+assigned. It is also the closest precedent's name: Java's `ScopedValue`
+(JEP 446 and its successors) is an instance key with immutable per-scope
+bindings that nest by rebinding and no setter, as here. Java inherits the
+bindings into the child threads of a structured-concurrency scope; protoST
+deliberately inherits nothing (section 4, rule 6). The difference is recorded as STATUS deviation D73.
 
 ## 4. The scoping rule
 

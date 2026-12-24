@@ -1,5 +1,6 @@
 #include "ScopedBindings.h"
 
+#include <cassert>
 #include <vector>
 
 namespace protoST {
@@ -47,8 +48,13 @@ ScopedBindingsHidden::ScopedBindingsHidden(std::size_t depth)
 ScopedBindingsHidden::~ScopedBindingsHidden() {
     // The entries of the range belong to frames below the handler block, which
     // are still alive: only bindings pushed after construction (and popped
-    // since, LIFO) have come and gone above them.
-    for (std::size_t i = from_; i < to_ && i < t_bindings.size(); ++i) --t_bindings[i].hidden;
+    // since, LIFO) have come and gone above them. A violation of that order
+    // must fail loudly, not decrement an entry that took another's place.
+    assert(t_bindings.size() >= to_);
+    for (std::size_t i = from_; i < to_; ++i) {
+        assert(t_bindings[i].hidden > 0);
+        --t_bindings[i].hidden;
+    }
 }
 
 std::size_t scopedBindingsRaiseFloor() {

@@ -1,8 +1,11 @@
-"GC pressure: each binding holds a freshly built Array reachable from nothing
- but the binding's own frame, while the block allocates far more than the heap
- ceiling the test sets, so collections run while values are bound (and while
- another binding of the same value is hidden from a handler block). Every read must still answer the
- bound Array with its contents. Runs on the main thread and in an actor."
+"GC pressure: each binding holds a freshly built Array, while the block
+ allocates far more than the heap ceiling the test sets, so collections run
+ while values are bound (and while another binding of the same value is
+ hidden from a handler block). Every read must still answer the bound Array
+ with its contents. Runs on the main thread and in an actor. The value is
+ also held by the calling frame's slots, so this checks the property end to
+ end; it does not isolate the primitive's TransientPin, which matters for
+ C++ callers that pass the argument from a C++ array."
 Object subclass: #Churn.
 Churn >> run: n
   | s ok |
