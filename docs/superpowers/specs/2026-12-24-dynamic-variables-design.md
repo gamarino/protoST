@@ -187,13 +187,20 @@ stack is; nothing is shared between threads, and no lock is taken. A
 - `value`: one TLS access and a backward walk of the visible bindings of
   this thread, which is normally zero to three entries, then on a miss one
   own-attribute read for the default. No allocation, no signal, no lock.
-  Measured in section 9 of the report (`benchmarks/micro`).
+  Measured with `benchmarks/micro/scoped_value.st` (2026-12-24, Release,
+  three runs): a read costs 105 to 125 ns over the loop that contains it,
+  unbound or bound, under three other bindings or none, against 130 to
+  140 ns for a send of a method that answers an instance variable.
 - `value:during:`: one `push_back`/`pop_back` on a vector that keeps its
-  capacity (no allocation after the first), one pin, and the block
-  evaluation `ensure:` also pays.
+  capacity (no allocation after the first), two pins, and the block
+  evaluation `ensure:` also pays: 0.40 µs per binding of an empty block,
+  against 0.62 µs for `ensure:` of an empty block.
 - The exception path: one comparison in `runHandlers` when no binding was
   made inside the protected block (the common case); otherwise a loop over
   those bindings, twice. `on:do:` stores one more word per handler entry.
+  `comparable/exception_latency.st` runs the same instructions within 0.3 %
+  (perf stat -r 3, two rounds in alternating order); its cycles moved by
+  -2.3 % to +1.1 %, within the run-to-run spread.
 - `HandlerBarrier`: two word stores.
 
 ## 7. Tests

@@ -67,6 +67,9 @@ target_sources(protost_unit_tests PRIVATE
     unit/test_exceptions.cpp
 )
 target_sources(protost_unit_tests PRIVATE
+    unit/test_scoped_bindings.cpp
+)
+target_sources(protost_unit_tests PRIVATE
     unit/test_unified_exceptions.cpp
 )
 target_sources(protost_unit_tests PRIVATE
