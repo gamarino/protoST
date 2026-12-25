@@ -171,7 +171,7 @@ REPL.
 
 ```bash
 $ ./build/protost -i
-protoST 0.18.0 — interactive REPL
+protoST 0.19.0 — interactive REPL
 :help for commands, :quit or Ctrl-D to exit
 protoST> 3 + 4
 => 7

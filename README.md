@@ -265,10 +265,10 @@ protoST and protoCore of its date.
 
 ## Status
 
-protoST 0.18.0 (2026-12-23) is the current release: the identity of an open
-`BinaryFile` (`stat`, `realPath`, `isSameFileAs:`, `#nonBlocking`; protoIO
-0.8.0), and `String` scans that are linear again (`lines`, `size`,
-`copyFrom:to:`, `findString:startingAt:`, `splitOn:`). Recent work: explicit instance-variable state
+protoST 0.19.0 (2026-12-25) is the current release: `ScopedValue`, a value
+bound for the dynamic extent of a block and read without signalling anything
+([`docs/LANGUAGE.md`](docs/LANGUAGE.md) §8.8). Recent work: the identity of an
+open `BinaryFile` and linear `String` scans (0.18.0), explicit instance-variable state
 (constant, write-once, atomic; 0.17.0,
 [`docs/LANGUAGE.md`](docs/LANGUAGE.md) §4.13), the correctly rounded
 `Float fsum:` family (0.15.0-0.16.0), and concurrency fixes found by
@@ -281,11 +281,11 @@ protoBaseST and CI (S41-S51). Release by release, see
   requires protoCore 3.6.2 or later below 4.0, so it also installs with
   3.7.0. CI builds against protoCore 3.6.2 (tag `v3.6.2`); a floor job
   builds 3.6.1.
-- **Tests.** `ctest` runs 1652 cases on Linux when built against a protoCore
-  build tree, all passing with 0.18.0 on protoCore 3.7.1 (2026-12-23), and
-  1649 against an installed protoCore package, which lacks the example module
-  the three `umd/` tests import (0.18.0, protoCore 3.6.2 and protoIO 0.8.0
-  packages, 1649/1649); 690 carry the `tsan` label, which CI also runs under ThreadSanitizer.
+- **Tests.** `ctest` runs 1676 cases on Linux when built against a protoCore
+  build tree, all passing with 0.19.0 on protoCore 3.7.1 (2026-12-25), and
+  1673 against an installed protoCore package, which lacks the example module
+  the three `umd/` tests import (0.19.0, protoCore 3.6.2 and protoIO 0.8.0
+  packages, 1673/1673); 700 carry the `tsan` label, which CI also runs under ThreadSanitizer.
 - **Memory.** Since 0.6.2 protoCore's adaptive heap controller sizes the
   heap (budget: 75 % of physical memory or of the process memory limit).
   `PROTOCORE_HEAP_LIMIT_CELLS` forces a fixed limit and
@@ -293,7 +293,7 @@ protoBaseST and CI (S41-S51). Release by release, see
   (precedence in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) K5; measurements in
   `benchmarks/reports/2026-10-12-adaptive-heap-default.md`).
 - **Deprecated.** `setInstVar:from:to:`, deprecated since 0.17.0 and still
-  present in 0.18.0; removal is planned for a later release. Use
+  present in 0.19.0; removal is planned for a later release. Use
   `compareAndSet:from:to:`.
 - Known deviations from Smalltalk-80 and open bugs:
   [`docs/STATUS.md`](docs/STATUS.md); runtime hard edges:
@@ -353,7 +353,7 @@ commands, and what differs on Windows, are in
 
 ## Installation
 
-protoST can be packaged with CPack. The 0.18.0 release has a Linux `.deb`
+protoST can be packaged with CPack. The 0.19.0 release has a Linux `.deb`
 attached to its GitHub release (below, with protoCore 3.7.0); other packages
 are built from source as shown below. Every package depends on
 [protoCore](https://github.com/numaes/protoCore) — install protoCore's package
@@ -381,11 +381,11 @@ the GitHub releases (or built as below):
 wsl --install -d Ubuntu-24.04        # in PowerShell, once
 # then, in the Ubuntu shell:
 wget https://github.com/numaes/protoCore/releases/download/v3.7.0/protoCore-3.7.0-Linux.deb
-wget https://github.com/gamarino/protoST/releases/download/v0.18.0/protost-0.18.0-Linux.deb
-sudo apt install ./protoCore-3.7.0-Linux.deb ./protost-0.18.0-Linux.deb
+wget https://github.com/gamarino/protoST/releases/download/v0.19.0/protost-0.19.0-Linux.deb
+sudo apt install ./protoCore-3.7.0-Linux.deb ./protost-0.19.0-Linux.deb
 ```
 
-These are the 0.18.0 release packages. Built from source, protoST 0.18.0 needs
+These are the 0.19.0 release packages. Built from source, protoST 0.19.0 needs
 protoCore 3.6.1 or later below 4.0. The `.deb` was built against 3.6.2 and
 requires protoCore 3.6.2 or later below 4.0, so it also installs with 3.7.0,
 the current protoCore release (checked on 2026-12-12 in a clean Ubuntu 24.04

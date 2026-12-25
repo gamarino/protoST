@@ -342,7 +342,7 @@ once, or changed only by compare-and-swap (D60; [Chapter 5](05-classes-and-metho
 - A `wait` inside an `update:with:` block signals an `Error`: the block must
   be pure (D61).
 - `setInstVar:from:to:`, the pre-0.17.0 name of `compareAndSet:from:to:`, is
-  deprecated since 0.17.0 and still present in 0.18.0, with a one-time warning;
+  deprecated since 0.17.0 and still present in 0.19.0, with a one-time warning;
   removal is planned for a later release (D63).
 - A kernel or library constructor other than `new` (`Point x:y:`,
   `WriteStream on:`, `Random seed:`, …) does not send `initialize`, as in

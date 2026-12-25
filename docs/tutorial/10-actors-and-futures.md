@@ -584,7 +584,7 @@ $ ./build/protost shared-account.st
   atomic variable stays consistent whatever thread writes it.
 
 `setInstVar:from:to:`, the name this CAS had before 0.17.0, is deprecated
-since 0.17.0 and still present in 0.18.0 as an alias of
+since 0.17.0 and still present in 0.19.0 as an alias of
 `compareAndSet:from:to:`. It prints a deprecation warning once per process,
 and its removal is planned for a later release. Constants and
 write-once variables, the other two modifiers, are in

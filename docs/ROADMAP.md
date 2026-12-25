@@ -32,7 +32,7 @@ possible. The measure of success is not "does it match Smalltalk-80" but
 
 Phases F1–F8 are complete, plus a backlog hardening pass. Tracks 1–11 below
 are also complete; each has a `trackN-complete` git tag (`track1-complete` …
-`track11-complete`). The latest release is `v0.18.0` (2026-12-23; floor
+`track11-complete`). The latest release is `v0.19.0` (2026-12-25; floor
 protoCore 3.6.1 and protoIO 0.8.0; its `.deb` is built against protoCore 3.6.2
 and also runs on protoCore 3.7.0). The release history is in
 [`CHANGELOG.md`](../CHANGELOG.md); the current test count and the state of
@@ -43,9 +43,9 @@ below, with 1041 `ctest` cases passing at commit `d3f7235`.
 0.17.0 (2026-11-24) added explicit state I: instance-variable modifiers
 (constant, write-once, atomic; [`LANGUAGE.md`](LANGUAGE.md) §4.13). Planned
 for a later release (explicit state II; 0.18.0 shipped the `String` and
-`BinaryFile` work instead): declared value classes, which the runtime keeps
+`BinaryFile` work and 0.19.0 `ScopedValue` instead): declared value classes, which the runtime keeps
 immutable, and the removal of `setInstVar:from:to:`, deprecated since 0.17.0
-and still present in 0.18.0 (D63 in `STATUS.md`; after removal a send will be
+and still present in 0.19.0 (D63 in `STATUS.md`; after removal a send will be
 `MessageNotUnderstood`; use `compareAndSet:from:to:`).
 
 | Area | Status |
