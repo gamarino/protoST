@@ -14,10 +14,11 @@ bug is fixed, move it to *Closed items* with the fixing commit SHA. When a
 relevant checklist line. When a new divergence is discovered, give it a fresh
 stable id and file it in the right bucket.
 
-- **Test suite:** 1652 `ctest` cases on Linux; 1652/1652 passing on
-  2026-12-23 for 0.18.0 built against a protoCore 3.7.1 build tree and protoIO
-  0.8.0, and 1649/1649 against the protoCore 3.6.2 and protoIO 0.8.0 packages
+- **Test suite:** 1676 `ctest` cases on Linux; 1676/1676 passing on
+  2026-12-25 for 0.19.0 built against a protoCore 3.7.1 build tree and protoIO
+  0.8.0, and 1673/1673 against the protoCore 3.6.2 and protoIO 0.8.0 packages
   in ubuntu:24.04 (the two CPython interop cases skip there: no `msgpack`).
+  0.18.0 passed 1652/1652 and 1649/1649 the same two ways on 2026-12-23.
   1637/1637 passed on
   2026-12-12 for 0.17.5 built against protoCore 3.7.0 and protoIO 0.7.1
   (`benchmarks/reports/2026-12-12-protocore-3.7.0.md`). The count depends on the protoCore the build

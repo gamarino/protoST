@@ -10,7 +10,10 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 Minor release: `ScopedValue`. **Requires protoCore 3.6.1** and **protoIO
 0.8.0** at build time, both unchanged from 0.18.0. The `.deb` is built against
 protoCore 3.6.2 and protoIO 0.8.0, and installs with protoCore 3.6.2 or later
-below 4.0 (3.7.x included).
+below 4.0 (3.7.x included). `ctest` passes 1676 of 1676 cases (700 with the
+`tsan` label) against a protoCore 3.7.1 build tree, and 1673 of 1673 against
+the protoCore 3.6.2 and protoIO 0.8.0 packages in ubuntu:24.04 (the two
+CPython interop cases skip there), measured 2026-12-25.
 
 ### Added
 
