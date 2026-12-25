@@ -50,6 +50,8 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     out.futureProto       = const_cast<proto::ProtoObject*>(out.objectProto)->newChild(ctx, /*isMutable=*/true);
     // Atom prototype — a shared mutable cell with optimistic-concurrency CAS.
     out.atomProto         = const_cast<proto::ProtoObject*>(out.objectProto)->newChild(ctx, /*isMutable=*/true);
+    // ScopedValue prototype — a binding for the dynamic extent of a block.
+    out.scopedValueProto  = const_cast<proto::ProtoObject*>(out.objectProto)->newChild(ctx, /*isMutable=*/true);
 
     // Track 1 slice 2 (EXC-a): exception class hierarchy. Ordinary mutable
     // prototypes — `Exception subclass: #MyError` works through the standard
@@ -178,6 +180,7 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     stamp(out.actorProto,        "Actor");
     stamp(out.futureProto,       "Future");
     stamp(out.atomProto,         "Atom");
+    stamp(out.scopedValueProto,  "ScopedValue");
     stamp(out.nilProto,          "UndefinedObject");
     stamp(out.exceptionProto,    "Exception");
     stamp(out.errorProto,        "Error");
@@ -253,6 +256,7 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     out.sym.bcPtr           = S("__bc_ptr__");
     out.sym.captured        = S("__captured__");
     out.sym.atomValue       = S("__atom_value__");
+    out.sym.scopedDefault   = S("__scoped_default__");
     out.sym.ready           = S("__ready__");
     out.sym.sched           = S("__sched__");
     out.sym.anchored        = S("__anchored__");
@@ -309,7 +313,7 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
              out.objectProto, out.numberProto, out.integerProto, out.smallIntegerProto,
              out.largeIntegerProto, out.floatProto, out.booleanProto, out.stringProto,
              out.symbolProto, out.byteArrayProto, out.characterProto, out.blockProto,
-             out.actorProto, out.futureProto, out.atomProto, out.nilProto,
+             out.actorProto, out.futureProto, out.atomProto, out.scopedValueProto, out.nilProto,
              out.exceptionProto, out.errorProto, out.warningProto,
              out.messageNotUnderstoodProto, out.arithmeticErrorProto, out.zeroDivideProto,
              out.messageProto, out.blockCannotReturnProto, out.nonBooleanReceiverProto,

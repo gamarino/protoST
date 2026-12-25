@@ -320,6 +320,68 @@ sensibly continue from, so "continue past the signal" is meaningless. A
 you subclass, the resumability is inherited — a subclass of `Error` is
 non-resumable, a subclass of `Warning` is resumable.
 
+## 7.6a Scoped values: a binding no handler sees
+
+Sometimes code must know that it runs *inside* something its caller started:
+inside a key extractor, inside a commit, inside a request. Passing a flag
+through every method is noisy, and signalling a resumable exception to ask
+the question lets any `on: Exception do:` of the application see it. A
+**`ScopedValue`** answers the question directly:
+
+```smalltalk
+"-- scoped.st --"
+Smalltalk at: #Depth put: (ScopedValue default: 0).
+
+Object subclass: #Walker.
+Walker >> visit: aTree
+  ^ Depth value: Depth value + 1 during: [
+      aTree isArray
+        ifTrue: [ (aTree collect: [ :each | self visit: each ]) inject: 0 into: [ :a :b | a max: b ] ]
+        ifFalse: [ Depth value ] ].
+
+(Walker new visit: #(1 #(2 #(3)) 4)) displayNl.
+Depth value displayNl.
+```
+
+```bash
+$ ./build/protost scoped.st
+4
+0
+```
+
+`value: v during: aBlock` binds the value for exactly as long as `aBlock`
+runs; `value` answers the innermost binding, or the default. Nothing is
+assigned: each `visit:` binds one level deeper, and the binding ends when its
+block ends, however it ends (a normal return, an exception unwinding through,
+a `^`). After the walk, `Depth value` is the default again.
+
+Two rules keep a scoped value private to the code that binds it:
+
+- A **handler block sees the bindings of its `on:do:`**, not those the
+  protected block made before the `signal`:
+
+  ```smalltalk
+  s := ScopedValue new.
+  s value: #outer during: [
+      [ s value: #inner during: [ Error signal: 'x' ] ]
+          on: Error do: [ :e | s value ] ]        "=> #outer"
+  ```
+
+- **Another actor never sees them.** A message sent to an actor runs in its
+  own turn with none of the sender's bindings; pass a value as an argument
+  when the actor needs it.
+
+Read `value` as often as you like: it signals nothing and allocates nothing.
+The full rules are in LANGUAGE.md §8.8.
+
+> **In Python** a `ScopedValue` is a `contextvars.ContextVar` set inside a
+> `with` block that resets it, except that a `ContextVar`'s value is copied
+> into every asyncio task (and, in Python 3.14, optionally into new threads),
+> while nothing is copied into another actor's turn here. **In Pharo** it
+> is close to `DynamicVariable`, but it is an instance rather than a class, its default is a value given at
+> creation, and a handler block sees the bindings of its `on:do:` (deviation
+> D73).
+
 ## 7.7 A worked example
 
 Putting the pieces together — a custom exception, a handler that supplies a
@@ -385,6 +447,8 @@ followed by the rest of the method — works equally well.
   `pass` the exception outward.
 - `[ work ] ensure: [ cleanup ]` always runs the cleanup;
   `[ work ] ifCurtailed: [ cleanup ]` runs it only on an abnormal exit.
+- `aScopedValue value: v during: [ work ]` binds a value for the extent of a
+  block; `aScopedValue value` reads it, with no signal for a handler to see.
 
 ---
 

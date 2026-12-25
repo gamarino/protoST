@@ -698,6 +698,7 @@ Object
   Actor
   Future
   Atom
+  ScopedValue           (a binding for the extent of a block, §8.8)
   Exception             (see §8.1 for its subclasses)
   Collection
     SequenceableCollection
@@ -2323,6 +2324,90 @@ actor's worker thread and a `Future` callback — report an uncaught exception
 of any kind (with its `at` trace when protoST raised it) instead of
 terminating the process.
 
+### 8.8 Scoped values: a binding for the extent of a block
+
+A **`ScopedValue`** (unreleased; after 0.18.0) is a value bound for the dynamic extent of a
+block and read without signalling anything. A library uses it to know that it
+runs inside a scope its caller opened, without any handler of the application
+seeing the question, as a resumable notification answered by a handler would
+let it see (`on: Exception do:` catches every signal, §8.7).
+
+```smalltalk
+Smalltalk at: #Extracting put: (ScopedValue default: false).
+
+Object subclass: #Index.
+Index >> keyOf: anObject
+  ^ Extracting value: true during: [ anObject key ].
+Index >> checkNotExtracting
+  Extracting value ifTrue: [ ^ self error: 'a read inside a key extractor' ].
+
+Extracting value.                                   "=> false"
+Extracting value: true during: [ Extracting value ] "=> true"
+```
+
+| Message | Answer |
+|---------|--------|
+| `ScopedValue new` | a new scoped value whose default is `nil` |
+| `ScopedValue default: anObject` | a new scoped value whose default is `anObject` (an instance of the receiver, built by `new`, so a subclass works) |
+| `value: anObject during: aBlock` | evaluates `aBlock` with the receiver bound to `anObject`, and answers the block's value |
+| `value` | the innermost binding visible here, or the default |
+| `default` | the default |
+
+A scoped value is never assigned: a binding changes only by binding again in
+an inner block, and the default is fixed when the instance is made. An
+instance is therefore an immutable definition that any number of actors may
+share; each binding lives on the thread that made it, never in the instance.
+
+**A binding is visible exactly where a handler established at the same point
+would be eligible:**
+
+- **The extent.** A binding is visible to the code that runs while its block
+  is being evaluated: the block, every method and block it calls
+  synchronously (a self-send inside an actor included, §10.5) and the
+  primitives it calls. The innermost binding of a scoped value wins.
+- **Every exit ends it**: a normal return, an exception that unwinds through
+  the block (a handler's `return:` or fall-through, an unhandled `Error`), a
+  non-local return out of it (§7), a `retry` or `retryUsing:` of a handler
+  outside it, a `resume:` that abandons it.
+- **A handler block sees the bindings of its `on:do:`**, not those its
+  protected block made between the `on:do:` and the `signal`, as it sees
+  none of the handlers disabled while it runs (§8.3); the bindings the
+  handler block makes are visible to it. `outer` and `pass` run the
+  enclosing handler with the bindings of its own `on:do:`, and when a
+  handler resumes, the protected block continues with its own bindings. So a
+  library scope opened inside a protected block is never seen by an
+  application handler outside it. Pharo's handler blocks run on top of the
+  signal and see its bindings; this is one of the differences recorded as
+  deviation D73.
+- **`ensure:` and `ifCurtailed:` blocks** run during an unwind with the
+  bindings of the point where they were written: the bindings inside them
+  have already ended.
+- **Another actor's code sees none of them.** A message sent to an actor
+  (another actor or the sender itself, through its proxy) runs in its own
+  turn with no binding: a message does not carry the sender's bindings, so
+  what the receiver sees never depends on who sent it last. A library that
+  needs the value there passes it as an argument. The same holds for another
+  actor's message run on the thread of an actor that waits inside a block
+  (§10.4), for a `thenDo:` / `catch:` callback (§10.3), for a timer's
+  settle, for a send from another language into protoST, and for an
+  expression the debugger evaluates: exactly the places where the handlers
+  below are not visible either.
+
+```smalltalk
+s := ScopedValue new.
+s value: #outer during: [
+    [ s value: #inner during: [ Error signal: 'x' ] ]
+        on: Error do: [ :e | s value ] ].        "=> #outer"
+```
+
+Reading `value` costs a walk of the current thread's visible bindings
+(normally none to a few) and, when none binds the receiver, one read of the
+default. It allocates nothing and signals nothing. `value:during:` costs
+about what `ensure:` costs. A wait inside the block of `value:during:` blocks
+its worker instead of suspending the actor, as a wait inside any block a
+primitive evaluates does (§10.4), so a suspended actor never holds a
+binding.
+
 ---
 
 ## 9. Collections
@@ -3376,6 +3461,19 @@ A shared mutable cell with optimistic-concurrency compare-and-swap — see
 | `value` | the current snapshot |
 | `value: new ifCurrent: expected` | raw CAS — install `new` iff the cell still holds `expected`; answer whether it did |
 | `swap: aBlock` | read-modify-CAS retry loop; applies `aBlock` to the current value, retrying on contention; answers the value installed |
+
+### 12.6b `ScopedValue`
+
+A value bound for the dynamic extent of a block — see
+[§8.8](#88-scoped-values-a-binding-for-the-extent-of-a-block).
+
+| Selector | Meaning |
+|----------|---------|
+| `ScopedValue new` | a new instance whose default is `nil` |
+| `ScopedValue default: anObject` | a new instance of the receiver (built by `new`) whose default is `anObject` |
+| `value: anObject during: aBlock` | evaluate `aBlock` with the receiver bound to `anObject`; answer its value |
+| `value` | the innermost visible binding, or the default |
+| `default` | the default |
 
 ### 12.7 `Exception` / `Error` / `Warning`
 
