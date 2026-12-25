@@ -63,8 +63,8 @@ public:
 std::atomic<bool> gSetInstVarWarned{false};
 
 constexpr const char* kSetInstVarWarning =
-    "protoST: warning: setInstVar:from:to: is deprecated and is removed in protoST 0.18.0; "
-    "use compareAndSet:from:to:";
+    "protoST: warning: setInstVar:from:to: is deprecated since protoST 0.17.0; "
+    "it will be removed in a later release; use compareAndSet:from:to:";
 
 // The receiver as the error texts name it: "an Account", or a class by its
 // bare name (pre-flight ruling C7), nil as nil. Reads attributes only;

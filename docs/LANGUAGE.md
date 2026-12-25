@@ -3001,12 +3001,14 @@ c := Cell new.
 
 ```
 $ ./build/protost deprecated-cas.st
-protoST: warning: setInstVar:from:to: is deprecated and is removed in protoST 0.18.0; use compareAndSet:from:to:
+protoST: warning: setInstVar:from:to: is deprecated since protoST 0.17.0; it will be removed in a later release; use compareAndSet:from:to:
 true
 true
 ```
 
-It is removed in 0.18.0, where a send is `MessageNotUnderstood`.
+It is still present in 0.18.0; removal is planned for a later release, after
+which a send will be `MessageNotUnderstood`. (The 0.18.0 binaries print an older
+warning text, which names 0.18.0 as the release that removes it.)
 
 ### 10.9 One pattern from the attribute to the commit
 
@@ -3043,7 +3045,7 @@ s record: 5; record: -2.
 
 `Range` is never changed after its constructor answers it, which is what
 makes a version safe to keep; declared value classes, which the runtime
-keeps immutable, are planned for 0.18.0.
+keeps immutable, are planned for a later release.
 
 The same four steps appear at every level: a snapshot, a pure computation,
 a conditional publish, and a re-run on conflict.
@@ -3172,7 +3174,7 @@ It is a reference snapshot of the current implementation.
 | `compareAndSet: #name from: expected to: new` | atomic compare-and-swap on a declared instance variable: install `new` only if the variable holds `expected` (identity; nil matches unset); answer whether it did (§4.13.4, §10.8) |
 | `update: #name with: aBlock` | compare-and-swap loop on a declared instance variable: install `aBlock value: current`, re-running the pure block on contention; answer the value installed (§4.13.4) |
 | `instVarIsSet: #name` | whether a declared instance variable is set (non-nil), without reading it as a value and without signalling (§4.13.7) |
-| `setInstVar:from:to:` | **deprecated** (0.17.0, removed in 0.18.0): an alias of `compareAndSet:from:to:` that prints a warning once per process (§10.8) |
+| `setInstVar:from:to:` | **deprecated** (since 0.17.0; still present in 0.18.0; removal planned for a later release): an alias of `compareAndSet:from:to:` that prints a warning once per process (§10.8) |
 | `sleep:` | sleep the current thread N ms (a test helper, not for production use) |
 
 **`Behavior`** (the class protocol, answered by every class; §4.7, STATUS D52):

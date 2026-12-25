@@ -24,6 +24,20 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   deviation D73 (the differences from Pharo's `DynamicVariable`); design in
   `docs/superpowers/specs/2026-12-24-dynamic-variables-design.md`.
 
+### Fixed
+
+- The deprecation warning of `setInstVar:from:to:` said that the message is
+  removed in protoST 0.18.0, which still ships it. It now reads
+  `protoST: warning: setInstVar:from:to: is deprecated since protoST 0.17.0; it will be removed in a later release; use compareAndSet:from:to:`.
+
+### Documentation
+
+- Corrected statements that `setInstVar:from:to:` is removed in 0.18.0: it is
+  deprecated since 0.17.0 and still present in 0.18.0; removal is planned for a
+  later release.
+- Value classes (explicit state II) are no longer announced for 0.18.0; the
+  explicit-state spec carries a dated note.
+
 ## 0.18.0 — 2026-12-23
 
 Minor release. **Requires protoCore 3.6.1**, as 0.17.6 did, and **protoIO
