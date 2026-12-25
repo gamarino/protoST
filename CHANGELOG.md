@@ -5,6 +5,13 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Unreleased
 
+## 0.19.0 — 2026-12-25
+
+Minor release: `ScopedValue`. **Requires protoCore 3.6.1** and **protoIO
+0.8.0** at build time, both unchanged from 0.18.0. The `.deb` is built against
+protoCore 3.6.2 and protoIO 0.8.0, and installs with protoCore 3.6.2 or later
+below 4.0 (3.7.x included).
+
 ### Added
 
 - **`ScopedValue`, a binding for the dynamic extent of a block**, requested
