@@ -5,6 +5,22 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Unreleased
 
+### Fixed
+
+- **`JSON parse:` answers the correctly rounded `Float` of a number
+  literal**, the one the same literal reads as in source and `String >>
+  asNumber` answers, as Python's `json.loads` does. The parser assembled a
+  `Float` with arithmetic (integer part, plus the fraction, times `10.0` once
+  per exponent digit), which rounds at every step: `1.5e300` read as
+  `1.5000000000000004e300`, `1e-300` as `9.999999999999999e-301`, and the
+  subnormal `5e-324` as `0.0`; a `Float` that `JSON stringify:` wrote did
+  not always read back as itself. The scanner still checks the grammar and
+  then reads the literal's text with `asNumber`. Integers are unchanged.
+  Reported by protoBaseST. An exponent now takes at most one sign, as RFC
+  8259 has it: `1e+-5` was read as `1e-5`, and is now a parse error. New
+  conformance tests: `json-parse-float-correctly-rounded.st`,
+  `json-parse-float-roundtrip.st`, `json-invalid-exponent-two-signs.st`.
+
 ## 0.19.0 — 2026-12-25
 
 Minor release: `ScopedValue`. **Requires protoCore 3.6.1** and **protoIO
