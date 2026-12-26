@@ -74,6 +74,10 @@ _JSONScanner >> next
 _JSONScanner >> position
   ^ position.
 
+"The input text from the 1-based start to stop, both included."
+_JSONScanner >> copyFrom: start to: stop
+  ^ text copyFrom: start to: stop.
+
 "Signal a catchable Error describing a syntax problem at the cursor."
 _JSONScanner >> signalError: aMessage
   ^ Error signal: 'JSON parse error at position ' , position printString
@@ -270,57 +274,41 @@ JSON class >> hexValue: aChar forScanner: scanner
   ((code >= 97) and: [ code <= 102 ]) ifTrue: [ ^ code - 87 ].
   ^ scanner signalError: 'invalid hex digit ' , aChar asString.
 
-"Parse a JSON number. Builds the value digit by digit: an integral mantissa
- with no fraction and no exponent yields an integer (which promotes to a
- LargeInteger on overflow); a fraction or exponent yields a Float."
+"Parse a JSON number. The scanner checks the grammar digit by digit. An
+ integral mantissa with no fraction and no exponent yields an integer (which
+ promotes to a LargeInteger on overflow). A fraction or exponent yields the
+ correctly rounded Float of the literal's text (String >> asNumber, the
+ conversion source literals use), as Python's json.loads: assembling it with
+ Float arithmetic (one multiplication by 10.0 per exponent digit) rounds at
+ every step, so 1.5e300 read as 1.5000000000000004e300 and 5e-324 as 0.0."
 JSON class >> parseNumber: scanner
-  | negative intPart isFloat fracValue fracScale expPart expNeg c code result |
+  | start negative intPart isFloat fracDigits |
+  start := scanner position.
   negative := false.
   scanner peek = $- ifTrue: [ scanner next. negative := true ].
   intPart := self readDigits: scanner requireOne: true.
   isFloat := false.
-  fracValue := 0.
-  fracScale := 1.
   "optional fraction"
   scanner peek = $. ifTrue: [
     scanner next.
     isFloat := true.
+    fracDigits := 0.
     [ scanner atEnd not and: [ self isDigitCode: scanner peek asInteger ] ]
-      whileTrue: [
-        c := scanner next.
-        fracValue := (fracValue * 10) + (c asInteger - 48).
-        fracScale := fracScale * 10 ].
-    fracScale = 1
+      whileTrue: [ scanner next. fracDigits := fracDigits + 1 ].
+    fracDigits = 0
       ifTrue: [ ^ scanner signalError: 'expected digit after ''.''' ] ].
-  "optional exponent"
-  expPart := 0.
-  expNeg := false.
+  "optional exponent: e or E, at most one sign, then one digit or more"
   (scanner atEnd not
     and: [ (scanner peek = $e) or: [ scanner peek = $E ] ]) ifTrue: [
     scanner next.
     isFloat := true.
-    (scanner atEnd not and: [ scanner peek = $+ ])
+    (scanner atEnd not and: [ (scanner peek = $+) or: [ scanner peek = $- ] ])
       ifTrue: [ scanner next ].
-    (scanner atEnd not and: [ scanner peek = $- ])
-      ifTrue: [ scanner next. expNeg := true ].
-    expPart := self readDigits: scanner requireOne: true ].
-  isFloat
-    ifFalse: [
-      result := intPart.
-      negative ifTrue: [ result := result negated ].
-      ^ result ].
-  "Float assembly: integer part + fraction, then scale by the exponent."
-  result := intPart asFloat + (fracValue asFloat / fracScale asFloat).
-  expPart > 0 ifTrue: [
-    | factor i |
-    factor := 1.0.
-    i := 1.
-    [ i <= expPart ] whileTrue: [ factor := factor * 10.0. i := i + 1 ].
-    expNeg
-      ifTrue: [ result := result / factor ]
-      ifFalse: [ result := result * factor ] ].
-  negative ifTrue: [ result := result negated ].
-  ^ result.
+    self readDigits: scanner requireOne: true ].
+  isFloat ifFalse: [ ^ negative ifTrue: [ intPart negated ] ifFalse: [ intPart ] ].
+  "The literal's text, sign included, read as a Float (correctly rounded,
+   locale-independent; an exponent past the range reads as infinity or 0.0)."
+  ^ (scanner copyFrom: start to: scanner position - 1) asNumber.
 
 "Read a run of ASCII digits, accumulating an integer. With requireOne true,
  signal an Error when no digit is present."
