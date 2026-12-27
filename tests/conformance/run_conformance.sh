@@ -73,13 +73,22 @@ fi
 #   "ENV: NAME=VALUE [NAME=VALUE ...]"   set these variables for the program
 #                                        only, e.g. a low heap limit that makes
 #                                        collections run during the test.
+#
+# The line is trimmed of trailing whitespace (a CR included) before its closing
+# quote is removed, and split with `read -ra`, which neither globs nor expands:
+# an entry is taken literally. A value cannot hold whitespace or a quote.
 env_assignments=()
 if [[ "$env_line" == '"ENV:'* ]]; then
     env_spec="${env_line#\"ENV:}"
-    env_spec="${env_spec%$'\r'}"
+    env_spec="${env_spec%"${env_spec##*[![:space:]]}"}"     # rtrim
+    if [[ "$env_spec" != *'"' ]]; then
+        echo "FAIL: $FILE has an ENV: line without its closing quote"
+        exit 1
+    fi
     env_spec="${env_spec%\"}"
-    for assignment in $env_spec; do
-        if [[ ! "$assignment" =~ ^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*$ ]]; then
+    read -r -a env_entries <<< "$env_spec"
+    for assignment in ${env_entries[@]+"${env_entries[@]}"}; do
+        if [[ ! "$assignment" =~ ^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]\"]*$ ]]; then
             echo "FAIL: $FILE has a malformed ENV: entry [$assignment]"
             exit 1
         fi

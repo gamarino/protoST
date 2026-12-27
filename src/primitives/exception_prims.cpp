@@ -1488,12 +1488,14 @@ const proto::ProtoObject* prim_Block_on_do_on_do(STRuntime& rt,
 //
 // FutureYield is deliberately EXCLUDED from triggering the cleanup: a
 // cooperative yield is a SUSPENSION of the protected block, not a termination
-// of it. The block will be resumed later from the snapshot, at which point it
-// finishes (or unwinds) normally. Running the cleanup on the yield would (a)
-// be semantically wrong — the protected computation has not finished — and
-// (b) run the cleanup a SECOND time when the block later completes. So
-// FutureYield is caught specifically before `catch (...)` and merely
-// re-thrown.
+// of it, so running the cleanup on it would be wrong. In practice no
+// FutureYield crosses this primitive: the protected block runs in a nested
+// engine, and prim_Future_wait (future_prims.cpp) never suspends an actor
+// with more than one live engine on its thread, because the snapshot would
+// not hold this primitive's C++ frame; it blocks the worker and helps run
+// other actors instead (waitHelping). The catch clause below keeps the rule
+// explicit should that wait policy change: FutureYield is caught before
+// `catch (...)` and merely re-thrown, with no cleanup.
 //
 // A ResumeSignal that resumes a signal raised inside the protected block is
 // consumed by that signal's loop before control leaves the protected block,
@@ -1509,11 +1511,13 @@ const proto::ProtoObject* prim_Block_on_do_on_do(STRuntime& rt,
 // UnwindToHandler / RetrySignal / NonLocalReturn still reaches its real
 // target frame.
 //
-// Sharp edge (documented, not engineered around): if the cleanup block itself
-// unwinds while an exception is already in flight, ordinary C++ semantics
-// apply (a throw escaping a catch during an active exception calls
-// std::terminate). The common, supported path is a normally-completing
-// cleanup.
+// A cleanup that itself unwinds (it raises an Error a handler returns from,
+// an unhandled Error, a `^`) runs outside every catch clause, on both paths,
+// so its exception simply propagates: no std::terminate. On an abnormal exit
+// it replaces the exception that was in flight, which is dropped: the
+// cleanup's own exception is the one that propagates. Either way the
+// cleanup runs exactly once (tests/conformance/08-exceptions/
+// ensure-raising-cleanup-*.st and 07-non-local-return/ensure-cleanup-*.st).
 //
 // Block-capture limitation: block closures currently run with
 // `self == PROTO_NONE` and do not capture method locals / instance variables

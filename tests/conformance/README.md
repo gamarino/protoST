@@ -68,7 +68,11 @@ that program only. It is for a test that needs the runtime configured, such as
 a low heap limit that makes collections run while the program holds values
 the collector must not free
 (`08-exceptions/ensure-keeps-result-alive-across-cleanup.st` sets
-`PROTOCORE_HEAP_LIMIT_CELLS=100000`). A malformed entry fails the test.
+`PROTOCORE_HEAP_LIMIT_CELLS=100000`). Entries are separated by whitespace
+and taken literally (no globbing, no expansion); a value cannot hold
+whitespace or a double quote. A malformed entry, or a line without its closing
+quote, fails the test. `14-io/runner-env-line-taken-literally.st` checks the
+runner itself.
 
 **Visible skips.** A test that cannot verify its subject on the current
 platform (for example, a handshake that needs Linux's `/proc/locks`) ends

@@ -3027,8 +3027,11 @@ blocks are frames inside one context per thread (1.3, 1.8).
    `tests/CMakeLists.txt` registers it. The first line is the directive:
    `"EXPECT: <text>"` (exit 0, last line of standard output equals the
    text), `"EXPECT-ERROR"` / `"EXPECT-ERROR: <text>"`, or `"XFAIL: ..."` for a
-   known deviation (`tests/conformance/run_conformance.sh`). Cover the error
-   cases too.
+   known deviation (`tests/conformance/run_conformance.sh`). The line after
+   it may be `"ENV: NAME=VALUE ..."`, which sets those variables for that
+   program only, such as `PROTOCORE_HEAP_LIMIT_CELLS=100000` to make
+   collections run during the test (`tests/conformance/README.md`). Cover
+   the error cases too.
    ```smalltalk
    "EXPECT: 3"
    #(10 20 30) size printNl.

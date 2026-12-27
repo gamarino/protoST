@@ -34,8 +34,9 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `on:do:`, the handler and `resume:` paths and the unwind carriers
   (non-local return, `return:`, `retry`) already pinned what they hold. The
   conformance runner reads an optional `"ENV: NAME=VALUE ..."` line after the
-  directive, which sets variables for that program only
-  (`tests/conformance/README.md`). New conformance tests, both run with a
+  directive, which sets variables for that program only. The entries are
+  taken literally, and `14-io/runner-env-line-taken-literally.st` checks the
+  runner (`tests/conformance/README.md`). New conformance tests, both run with a
   heap limit of 100,000 cells and failing 20 runs out of 20 before the fix:
   `ensure-keeps-result-alive-across-cleanup.st`,
   `sort-keeps-elements-alive-across-block.st`.
@@ -59,7 +60,14 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `ensure-cleanup-runs-once-on-error.st`,
   `ensure-cleanup-runs-once-on-resumed-error.st`,
   `ensure-cleanup-runs-once-on-resumed-error-in-cleanup.st` and
-  `ensure-cleanup-runs-once-on-non-local-return.st`.
+  `ensure-cleanup-runs-once-on-non-local-return.st`. Two more cover a cleanup
+  that unwinds while an Error is already unwinding the receiver block: one
+  raises, one returns with `^`. In both, the cleanup's own unwind replaces the
+  one in flight and the cleanup runs once:
+  `ensure-raising-cleanup-during-unwind-runs-once.st` and
+  `ensure-cleanup-non-local-return-during-unwind-runs-once.st`. That path was
+  already outside the `try`, so these two are regression guards; they have not
+  been seen to fail.
 
 ## 0.19.0 — 2026-12-25
 

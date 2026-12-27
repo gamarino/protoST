@@ -2259,9 +2259,10 @@ const proto::ProtoObject* prim_Collection_injectInto(STRuntime& rt, proto::Proto
 // aSequence sort: aBlock (sort, with no argument: <=) → sorts an Array or an
 // OrderedCollection in place, stably, and answers it. aBlock answers true when
 // its first argument may precede its second (Pharo's sortBlock); the strict
-// order std::stable_sort needs is "b may not precede a". The elements stay
-// reachable through the receiver's current list until the sorted list
-// replaces it, so the comparisons (which may allocate) cannot lose them.
+// order std::stable_sort needs is "b may not precede a". The elements are
+// copied into a C++ vector for the sort; the list they came from is pinned
+// for the whole sort (see prim_Seq_sort), since the sort block may store into
+// the receiver and leave that list reachable from nothing else.
 const proto::ProtoObject* sendDynamicForSort(STRuntime& rt, proto::ProtoContext* ctx,
                                              const proto::ProtoObject* recv,
                                              const proto::ProtoObject* arg) {
