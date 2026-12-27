@@ -5,6 +5,17 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Unreleased
 
+## 0.19.1 — 2026-12-28
+
+Patch release: two fixes, in `JSON parse:` and in `ensure:` / `sort:`, with no
+API change. **Requires protoCore 3.6.1** and **protoIO 0.8.0** at build time,
+both unchanged from 0.19.0. The `.deb` is built against protoCore 3.6.2 and
+protoIO 0.8.0, and installs with protoCore 3.6.2 or later below 4.0 (3.7.x
+included). `ctest` passes 1692 of 1692 cases (701 with the `tsan` label)
+against protoCore 3.7.1 with its example geometry module, and 1689 of 1689
+against the protoCore 3.6.2 and protoIO 0.8.0 packages in ubuntu:24.04 (the
+two CPython interop cases skip there), measured 2026-12-28.
+
 ### Fixed
 
 - **`JSON parse:` answers the correctly rounded `Float` of a number
