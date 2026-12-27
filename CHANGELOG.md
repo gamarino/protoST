@@ -39,6 +39,27 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   heap limit of 100,000 cells and failing 20 runs out of 20 before the fix:
   `ensure-keeps-result-alive-across-cleanup.st`,
   `sort-keeps-elements-alive-across-block.st`.
+- **An `ensure:` cleanup runs once when it raises or returns after a normal
+  exit.** The primitive ran the cleanup of a normal exit inside the C++ `try`
+  that guards the receiver block. An unwind that left the cleanup itself (an
+  Error that a handler outside returned from, an unhandled Error, a `^` in
+  the cleanup) was therefore taken for an abnormal exit of the receiver
+  block, and the cleanup ran a second time:
+  `[[1] ensure: [n := n + 1. Error signal]] on: Error do: [:e | -1]` left
+  `n = 2`. That matters to a cleanup with effects, such as protoBaseST's
+  commit in an `ensure:` block. Only the receiver block runs inside the
+  `try` now, and whatever leaves the cleanup propagates as it is. New
+  conformance tests, one per exit path, each checking that the cleanup runs
+  exactly once. These three failed before the fix:
+  `ensure-raising-cleanup-runs-once.st`,
+  `ensure-raising-cleanup-unhandled-runs-once.st` and
+  `ensure-cleanup-with-non-local-return-runs-once.st`. These five already
+  passed and guard the other paths:
+  `ensure-cleanup-runs-once-on-normal-exit.st`,
+  `ensure-cleanup-runs-once-on-error.st`,
+  `ensure-cleanup-runs-once-on-resumed-error.st`,
+  `ensure-cleanup-runs-once-on-resumed-error-in-cleanup.st` and
+  `ensure-cleanup-runs-once-on-non-local-return.st`.
 
 ## 0.19.0 — 2026-12-25
 

@@ -1533,18 +1533,17 @@ const proto::ProtoObject* prim_Block_ensure(STRuntime& rt, proto::ProtoContext* 
     // The cleanup and the re-throw run after the catch clause, once the
     // frames below this primitive are released: see translateNativeException
     // (NativeExceptionBridge.h) for why.
+    //
+    // Only the receiver block runs inside the try. The cleanup of a normal
+    // exit runs after it: run inside, an unwind leaving the cleanup itself (an
+    // Error it raises that a handler outside returns from, a `^` in it) was
+    // caught as an abnormal exit of the receiver block, and the cleanup ran a
+    // second time. Whatever leaves the cleanup now propagates as it is.
     std::exception_ptr exit;
     bool cleanup = false;
+    const proto::ProtoObject* result = nullptr;
     try {
-        const proto::ProtoObject* result =
-            invokeBlock(rt, ctx, protectedBlock, nullptr, 0);
-        // The block's frame is gone, so its value is held only here while
-        // the cleanup runs: the cleanup's safepoints hand the young
-        // generation to the collector, which would free an unrooted value.
-        TransientPin pinResult(ctx, result);
-        // Normal exit → run the cleanup; its value is discarded.
-        invokeBlock(rt, ctx, cleanupBlock, nullptr, 0);
-        return result;
+        result = invokeBlock(rt, ctx, protectedBlock, nullptr, 0);
     } catch (const FutureYield&) {
         // A yield is a suspension, not an exit — propagate without cleanup.
         exit = std::current_exception();
@@ -1554,8 +1553,17 @@ const proto::ProtoObject* prim_Block_ensure(STRuntime& rt, proto::ProtoContext* 
         exit = std::current_exception();
         cleanup = true;
     }
-    if (cleanup) invokeBlock(rt, ctx, cleanupBlock, nullptr, 0);
-    std::rethrow_exception(exit);
+    if (exit) {
+        if (cleanup) invokeBlock(rt, ctx, cleanupBlock, nullptr, 0);
+        std::rethrow_exception(exit);
+    }
+    // Normal exit. The block's frame is gone, so its value is held only here
+    // while the cleanup runs: the cleanup's safepoints hand the young
+    // generation to the collector, which would free an unrooted value.
+    TransientPin pinResult(ctx, result);
+    // Run the cleanup once; its value is discarded.
+    invokeBlock(rt, ctx, cleanupBlock, nullptr, 0);
+    return result;
 }
 
 // protectedBlock ifCurtailed: cleanupBlock
