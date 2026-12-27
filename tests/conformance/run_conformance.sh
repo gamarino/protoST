@@ -63,9 +63,39 @@ TEST_BASE="$(basename "$FILE")"
 # An executable script starts with an interpreter line (`#!/usr/bin/env
 # protost`); its directive is then on the second line.
 directive_line="$(head -n 1 "$FILE")"
+env_line="$(sed -n 2p "$FILE")"
 if [[ "$directive_line" == '#!'* ]]; then
     directive_line="$(sed -n 2p "$FILE")"
+    env_line="$(sed -n 3p "$FILE")"
 fi
+
+# --- optional environment (the line after the directive) ------------------
+#   "ENV: NAME=VALUE [NAME=VALUE ...]"   set these variables for the program
+#                                        only, e.g. a low heap limit that makes
+#                                        collections run during the test.
+#
+# The line is trimmed of trailing whitespace (a CR included) before its closing
+# quote is removed, and split with `read -ra`, which neither globs nor expands:
+# an entry is taken literally. A value cannot hold whitespace or a quote.
+env_assignments=()
+if [[ "$env_line" == '"ENV:'* ]]; then
+    env_spec="${env_line#\"ENV:}"
+    env_spec="${env_spec%"${env_spec##*[![:space:]]}"}"     # rtrim
+    if [[ "$env_spec" != *'"' ]]; then
+        echo "FAIL: $FILE has an ENV: line without its closing quote"
+        exit 1
+    fi
+    env_spec="${env_spec%\"}"
+    read -r -a env_entries <<< "$env_spec"
+    for assignment in ${env_entries[@]+"${env_entries[@]}"}; do
+        if [[ ! "$assignment" =~ ^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]\"]*$ ]]; then
+            echo "FAIL: $FILE has a malformed ENV: entry [$assignment]"
+            exit 1
+        fi
+        env_assignments+=("$assignment")
+    done
+fi
+
 # strip a leading/trailing double-quote and surrounding whitespace
 directive="${directive_line#\"}"
 directive="${directive%\"}"
@@ -126,7 +156,8 @@ trap 'exit 143' TERM
 # A hung program fails instead of holding the suite (the CTest default is
 # 1500 s per test). Standard input is empty, so a filter that reads it ends
 # instead of waiting on the terminal.
-out="$(cd "$TEST_DIR" && timeout "${CONFORMANCE_TIMEOUT:-60}" "$PROTOST" --print-last "$TEST_BASE" </dev/null 2>"$err_file")"
+out="$(cd "$TEST_DIR" && env ${env_assignments[@]+"${env_assignments[@]}"} \
+           timeout "${CONFORMANCE_TIMEOUT:-60}" "$PROTOST" --print-last "$TEST_BASE" </dev/null 2>"$err_file")"
 rc=$?
 # A shell variable cannot hold a NUL byte: an error text that contains one
 # (native_error_nul_uncaught.st) is compared without it, dropped here

@@ -20,6 +20,54 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   8259 has it: `1e+-5` was read as `1e-5`, and is now a parse error. New
   conformance tests: `json-parse-float-correctly-rounded.st`,
   `json-parse-float-roundtrip.st`, `json-invalid-exponent-two-signs.st`.
+- **`ensure:` keeps the value of its receiver block alive while the cleanup
+  block runs.** The primitive held that value in a C++ local, not in a GC
+  root, while the cleanup ran; a cleanup that allocated enough to reach a
+  collection could free it, and `ensure:` then answered a recycled cell (a
+  wrong value, or a crash on the next send). It is now held by a
+  `TransientPin`. Reported by protoBaseST, whose reproduction lost the value
+  about 5 times in 100 under `PROTOCORE_HEAP_LIMIT_CELLS=300000`. The audit
+  of the primitives that hold a value across a block or a send found one
+  more: `sort:` kept the elements it sorts in a C++ array while the sort
+  block ran, and a block that stored into the receiver left them reachable
+  from nothing; it now pins the list they came from. `ifCurtailed:`,
+  `on:do:`, the handler and `resume:` paths and the unwind carriers
+  (non-local return, `return:`, `retry`) already pinned what they hold. The
+  conformance runner reads an optional `"ENV: NAME=VALUE ..."` line after the
+  directive, which sets variables for that program only. The entries are
+  taken literally, and `14-io/runner-env-line-taken-literally.st` checks the
+  runner (`tests/conformance/README.md`). New conformance tests, both run with a
+  heap limit of 100,000 cells and failing 20 runs out of 20 before the fix:
+  `ensure-keeps-result-alive-across-cleanup.st`,
+  `sort-keeps-elements-alive-across-block.st`.
+- **An `ensure:` cleanup runs once when it raises or returns after a normal
+  exit.** The primitive ran the cleanup of a normal exit inside the C++ `try`
+  that guards the receiver block. An unwind that left the cleanup itself (an
+  Error that a handler outside returned from, an unhandled Error, a `^` in
+  the cleanup) was therefore taken for an abnormal exit of the receiver
+  block, and the cleanup ran a second time:
+  `[[1] ensure: [n := n + 1. Error signal]] on: Error do: [:e | -1]` left
+  `n = 2`. That matters to a cleanup with effects, such as protoBaseST's
+  commit in an `ensure:` block. Only the receiver block runs inside the
+  `try` now, and whatever leaves the cleanup propagates as it is. New
+  conformance tests, one per exit path, each checking that the cleanup runs
+  exactly once. These three failed before the fix:
+  `ensure-raising-cleanup-runs-once.st`,
+  `ensure-raising-cleanup-unhandled-runs-once.st` and
+  `ensure-cleanup-with-non-local-return-runs-once.st`. These five already
+  passed and guard the other paths:
+  `ensure-cleanup-runs-once-on-normal-exit.st`,
+  `ensure-cleanup-runs-once-on-error.st`,
+  `ensure-cleanup-runs-once-on-resumed-error.st`,
+  `ensure-cleanup-runs-once-on-resumed-error-in-cleanup.st` and
+  `ensure-cleanup-runs-once-on-non-local-return.st`. Two more cover a cleanup
+  that unwinds while an Error is already unwinding the receiver block: one
+  raises, one returns with `^`. In both, the cleanup's own unwind replaces the
+  one in flight and the cleanup runs once:
+  `ensure-raising-cleanup-during-unwind-runs-once.st` and
+  `ensure-cleanup-non-local-return-during-unwind-runs-once.st`. That path was
+  already outside the `try`, so these two are regression guards; they have not
+  been seen to fail.
 
 ## 0.19.0 — 2026-12-25
 

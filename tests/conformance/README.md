@@ -62,6 +62,18 @@ directive is the second line. The program runs with an empty standard input.
 | `"EXPECT-ERROR: <text>"` | As above, and the error output must contain `<text>`. |
 | `"XFAIL: <inner-directive>"` | A test **expected to fail today**. The text after `XFAIL:` is itself an `EXPECT:`/`EXPECT-ERROR` directive describing the **spec-correct** behaviour. The runner inverts the verdict: the test "passes" when the program does **not** match the spec-correct expectation, and **fails loudly** if it unexpectedly matches (a signal the deviation was fixed — remove the `XFAIL:` marker). |
 
+**Environment.** The line right after the directive may be
+`"ENV: NAME=VALUE [NAME=VALUE ...]"`: the runner sets those variables for
+that program only. It is for a test that needs the runtime configured, such as
+a low heap limit that makes collections run while the program holds values
+the collector must not free
+(`08-exceptions/ensure-keeps-result-alive-across-cleanup.st` sets
+`PROTOCORE_HEAP_LIMIT_CELLS=100000`). Entries are separated by whitespace
+and taken literally (no globbing, no expansion); a value cannot hold
+whitespace or a double quote. A malformed entry, or a line without its closing
+quote, fails the test. `14-io/runner-env-line-taken-literally.st` checks the
+runner itself.
+
 **Visible skips.** A test that cannot verify its subject on the current
 platform (for example, a handshake that needs Linux's `/proc/locks`) ends
 with a value whose text starts with `SKIP: ` and gives the reason. When the
