@@ -1538,6 +1538,10 @@ const proto::ProtoObject* prim_Block_ensure(STRuntime& rt, proto::ProtoContext* 
     try {
         const proto::ProtoObject* result =
             invokeBlock(rt, ctx, protectedBlock, nullptr, 0);
+        // The block's frame is gone, so its value is held only here while
+        // the cleanup runs: the cleanup's safepoints hand the young
+        // generation to the collector, which would free an unrooted value.
+        TransientPin pinResult(ctx, result);
         // Normal exit → run the cleanup; its value is discarded.
         invokeBlock(rt, ctx, cleanupBlock, nullptr, 0);
         return result;

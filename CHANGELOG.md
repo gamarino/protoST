@@ -20,6 +20,25 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   8259 has it: `1e+-5` was read as `1e-5`, and is now a parse error. New
   conformance tests: `json-parse-float-correctly-rounded.st`,
   `json-parse-float-roundtrip.st`, `json-invalid-exponent-two-signs.st`.
+- **`ensure:` keeps the value of its receiver block alive while the cleanup
+  block runs.** The primitive held that value in a C++ local, not in a GC
+  root, while the cleanup ran; a cleanup that allocated enough to reach a
+  collection could free it, and `ensure:` then answered a recycled cell (a
+  wrong value, or a crash on the next send). It is now held by a
+  `TransientPin`. Reported by protoBaseST, whose reproduction lost the value
+  about 5 times in 100 under `PROTOCORE_HEAP_LIMIT_CELLS=300000`. The audit
+  of the primitives that hold a value across a block or a send found one
+  more: `sort:` kept the elements it sorts in a C++ array while the sort
+  block ran, and a block that stored into the receiver left them reachable
+  from nothing; it now pins the list they came from. `ifCurtailed:`,
+  `on:do:`, the handler and `resume:` paths and the unwind carriers
+  (non-local return, `return:`, `retry`) already pinned what they hold. The
+  conformance runner reads an optional `"ENV: NAME=VALUE ..."` line after the
+  directive, which sets variables for that program only
+  (`tests/conformance/README.md`). New conformance tests, both run with a
+  heap limit of 100,000 cells and failing 20 runs out of 20 before the fix:
+  `ensure-keeps-result-alive-across-cleanup.st`,
+  `sort-keeps-elements-alive-across-block.st`.
 
 ## 0.19.0 — 2026-12-25
 

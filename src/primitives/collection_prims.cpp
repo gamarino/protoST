@@ -2280,6 +2280,11 @@ const proto::ProtoObject* prim_Seq_sort(STRuntime& rt, proto::ProtoContext* ctx,
         throw NativeError("sort: needs an Array or an OrderedCollection (use sorted)");
     const proto::ProtoObject* block = (argc >= 1 && a[0] && a[0] != PROTO_NONE) ? a[0] : nullptr;
     const proto::ProtoList* data = arrayData(rt, ctx, r);
+    // `elems` is a C++ copy of `data`, held across the sort block (or the <=
+    // sends), which runs bytecode and so reaches safepoints. The block may
+    // store into the receiver, after which only `data` holds the elements:
+    // pin it, so the elements stay alive until the sorted list is stored.
+    TransientPin pinData(ctx, reinterpret_cast<const proto::ProtoObject*>(data));
     std::vector<const proto::ProtoObject*> elems;
     elems.reserve(data->getSize(ctx));
     for (proto::proto_ulong i = 0; i < data->getSize(ctx); ++i)
