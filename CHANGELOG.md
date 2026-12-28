@@ -25,6 +25,10 @@ creating and updating objects faster, and protoST needs no rebuild to use it.
   for n up to 400 takes 43 ms instead of 13.5 s. New conformance
   tests: `largeint-division-crosscheck.st` (152 divisions against values
   computed by Python) and `fraction-long-sum.st`.
+- **Test:** the allocation bound of the `IvarGroups` cells case no longer
+  assumes protoCore's old shard count. The case constructs an object and sets
+  its five variables with one publication each: 57.5 cells with protoCore
+  3.7.1, 24.9 with 3.7.2.
 
 ### Acknowledgements
 
