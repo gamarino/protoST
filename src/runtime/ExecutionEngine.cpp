@@ -1416,9 +1416,13 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
 #endif
 #endif
 
+#if PROTOST_THREADED_DISPATCH
     // Word-sized: with a 32-bit `arg` GCC kept a second, widened copy of it
     // up to date in every dispatch.
     std::size_t arg = 0;
+#else
+    unsigned int arg = 0;
+#endif
     Op op{};
 
     // --- the frame's registers -------------------------------------------

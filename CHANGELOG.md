@@ -38,6 +38,15 @@ recommended.
   - `+ - *` and the comparisons compute on Floats directly while the class
     still answers them with the built-in primitive.
   - A closure's captured variables and home are looked up only when used.
+
+  In Hernán Wilkinson's benchmark suite (three alternated runs, minimum):
+  `fibonacci-30` 1.29 times faster, `float-series-2M` 1.28, `object-churn-2M`
+  1.22, `integer-arithmetic-3M` 1.18; collections and instance-variable
+  updates are unchanged within the noise.
+- **Known cost:** signalling and handling an exception executes about 8 %
+  more instructions (`exception-handling-100k`: 670 ms before, 733 ms now).
+  The C++ unwinder searches `runLoop`'s table of call sites in order, and the
+  new code layout puts the relevant one further along.
 - **Debugger:** one attached while a program runs is noticed at the next send,
   return or loop back-edge instead of the next instruction.
 
