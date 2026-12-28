@@ -2,6 +2,7 @@
 #include "runtime/NativeError.h"
 #include "protoST/primitives.h"
 #include "runtime/Bootstrap.h"
+#include "runtime/ExecutionEngine.h"
 #include "runtime/ValueFormat.h"
 #include "runtime/TransientPin.h"
 #include "protoCore.h"
@@ -433,6 +434,20 @@ void installIntPrimitives(STRuntime& rt) {
     bindPrimitive(rt, N, "bitXor:",   primitiveMethod<prim_IntBitXor>);
     bindPrimitive(rt, N, "bitInvert", primitiveMethod<prim_IntBitInvert>);
     bindPrimitive(rt, N, "bitShift:", primitiveMethod<prim_IntBitShift>);
+}
+
+proto::ProtoMethod numberOperatorPrimitive(Op op) {
+    switch (op) {
+        case Op::BIN_INT_ADD: return primitiveMethod<prim_NumAdd>;
+        case Op::BIN_INT_SUB: return primitiveMethod<prim_NumSub>;
+        case Op::BIN_INT_MUL: return primitiveMethod<prim_NumMul>;
+        case Op::BIN_INT_LT:  return primitiveMethod<prim_NumLt>;
+        case Op::BIN_INT_LE:  return primitiveMethod<prim_NumLe>;
+        case Op::BIN_INT_GT:  return primitiveMethod<prim_NumGt>;
+        case Op::BIN_INT_GE:  return primitiveMethod<prim_NumGe>;
+        case Op::BIN_INT_EQ:  return primitiveMethod<prim_NumEq>;
+        default:              return nullptr;
+    }
 }
 
 } // namespace protoST

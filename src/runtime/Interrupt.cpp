@@ -14,8 +14,10 @@
 
 namespace protoST {
 
+namespace detail { std::atomic<bool> g_interruptPending{false}; }
+
 namespace {
-std::atomic<bool> g_pending{false};
+std::atomic<bool>& g_pending = detail::g_interruptPending;
 std::atomic<const proto::ProtoThread*> g_armedThread{nullptr};
 
 #if defined(_WIN32)
@@ -112,7 +114,7 @@ void* interruptWakeEvent() { return g_wakeEvent; }
 int interruptWakeFd() { return g_wakePipe[0]; }
 #endif
 
-void pollInterrupt(proto::ProtoContext* ctx) {
+void deliverInterrupt(proto::ProtoContext* ctx) {
     if (!g_pending.load(std::memory_order_relaxed)) return;
     const proto::ProtoThread* armed = g_armedThread.load(std::memory_order_relaxed);
     if (!armed || !ctx || ctx->thread != armed) return;

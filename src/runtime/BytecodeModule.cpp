@@ -37,11 +37,7 @@ BytecodeModule::ConstCache::~ConstCache() {
 // and reused. Different `argc` values would only differ in the max(argc,
 // maxSlot+1) term — the cache validates argc and rescans if it differs,
 // which in practice never fires (argc == m.argCount() always).
-unsigned int BytecodeModule::cachedLocalCount(unsigned int argc) const {
-    const uint64_t cached = localCountCache_.load(std::memory_order_acquire);
-    if (cached != kNoLocalCount && static_cast<unsigned int>(cached >> 32) == argc) {
-        return static_cast<unsigned int>(cached);
-    }
+unsigned int BytecodeModule::computeLocalCount(unsigned int argc) const {
     unsigned int maxSlot = 0;
     bool sawSlot = false;
     // Decode EXTEND prefixes exactly as the engine does (BL-2).
@@ -377,11 +373,56 @@ size_t BytecodeModule::addString(const std::string& s) {
     consts_.push_back(Const{ConstKind::String, 0, 0.0, s});
     return consts_.size() - 1;
 }
+BytecodeModule::QuickBody BytecodeModule::computeQuickBody() const {
+    QuickBody q{Quick::None, 0};
+    std::size_t pc = 0;
+    // An empty method body is `PUSH_NIL; PUSH_LOCAL 0; RETURN`.
+    if (bytes_.size() >= 3 * kInstrSize && static_cast<Op>(bytes_[0]) == Op::PUSH_NIL
+        && static_cast<Op>(bytes_[kInstrSize]) != Op::RETURN)
+        pc = kInstrSize;
+    // Two instructions, so no jump can be involved, and an operand that needs
+    // EXTEND simply does not match.
+    if (bytes_.size() >= pc + 2 * kInstrSize
+        && static_cast<Op>(bytes_[pc + kInstrSize]) == Op::RETURN) {
+        const unsigned int arg = bytes_[pc + 1];
+        switch (static_cast<Op>(bytes_[pc])) {
+            case Op::PUSH_SELF:    q = {Quick::Self, 0}; break;
+            case Op::PUSH_NIL:     q = {Quick::Nil, 0}; break;
+            case Op::PUSH_TRUE:    q = {Quick::True, 0}; break;
+            case Op::PUSH_FALSE:   q = {Quick::False, 0}; break;
+            case Op::PUSH_INSTVAR: q = {Quick::InstVar, arg}; break;
+            case Op::PUSH_LOCAL:
+                if (static_cast<int>(arg) < argCount_) q = {Quick::Local, arg};
+                break;
+            default: break;
+        }
+    }
+    quickCache_.store(static_cast<std::uint32_t>(q.kind) | (q.arg << 8),
+                      std::memory_order_relaxed);
+    return q;
+}
+
+bool BytecodeModule::computeUsesHome() const {
+    bool uses = false;
+    for (std::size_t pc = 0; pc + 1 < bytes_.size() && !uses; pc += kInstrSize) {
+        const Op op = static_cast<Op>(bytes_[pc]);
+        uses = op == Op::RETURN || op == Op::PUSH_BLOCK || op == Op::PUSH_DEOPT_BLOCK;
+    }
+    usesHomeCache_.store(uses ? 2 : 1, std::memory_order_relaxed);
+    return uses;
+}
+
 size_t BytecodeModule::internSymbol(const std::string& s) {
     auto it = symbolIndex_.find(s);
     if (it != symbolIndex_.end()) return it->second;
     const long long colons = static_cast<long long>(std::count(s.begin(), s.end(), ':'));
-    consts_.push_back(Const{ConstKind::Symbol, colons, 0.0, s});
+    bool blockValue = s == "value";
+    if (colons > 0 && s.size() == 6u * static_cast<std::size_t>(colons)) {
+        blockValue = true;
+        for (std::size_t k = 0; k < s.size() && blockValue; k += 6)
+            blockValue = s.compare(k, 6, "value:") == 0;
+    }
+    consts_.push_back(Const{ConstKind::Symbol, colons, 0.0, s, blockValue});
     size_t idx = consts_.size() - 1;
     symbolIndex_[s] = idx;
     return idx;

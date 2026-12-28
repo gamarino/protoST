@@ -1,4 +1,5 @@
 #pragma once
+#include "runtime/Opcodes.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +21,10 @@ class EntryContext;
 class DebuggerRuntime;
 struct Bootstrap;
 struct DebugFrame;
+
+// The built-in primitive behind the BIN_INT_* operator `op` (int_prims.cpp),
+// or nullptr: what Number answers for its selector until a program redefines it.
+proto::ProtoMethod numberOperatorPrimitive(Op op);
 
 // F6 v3 A: ExecutionEngine is now non-recursive. Each user-method SEND no
 // longer creates a sub-engine on the C++ stack — instead a Frame is pushed
@@ -211,7 +216,13 @@ private:
         // variable is shared with a de-optimised closure and lives in a
         // scope dictionary. PUSH_SHARED_LOCAL and STORE_SHARED_LOCAL test it
         // before reading or writing their slot directly.
-        bool                       deoptForwarded = false;
+        bool                       deoptForwarded : 1 = false;
+        // The captured slot still holds the closure this frame runs, not its
+        // captured dictionary: few bodies read captured variables, so the
+        // closure's `__captured__` is looked up by the first getCaptured.
+        // (It is a cache fill, hence mutable; both bits share a byte so that
+        // a Frame stays 64 bytes.)
+        mutable bool               capturedPending : 1 = false;
         uint16_t                   ivGroupPending = 0;
         unsigned int               ivGroupBase    = 0;
         std::size_t                ivGroupFirst   = 0;
@@ -265,15 +276,23 @@ private:
     // "stack depth exceeded" error can run.
     static constexpr unsigned int kOverflowReserve = 16384;
 
-    // True when a frame for `m` would pass the depth limit; the overflow has
-    // then been signalled as an Error and its value pushed on `f`.
     const proto::ProtoObject* doesNotUnderstand(proto::ProtoContext* ctx,
                                                 const proto::ProtoObject* recv,
                                                 const std::string& selector,
                                                 const proto::ProtoObject* const* args,
                                                 int argc);
-    bool signalIfTooDeep(proto::ProtoContext* ctx, Frame& f,
-                         const BytecodeModule* m, unsigned int argc);
+    // Whether a frame for `m` would pass the depth limit. signalTooDeep then
+    // signals it as an Error and pushes the error's value on `f`.
+    bool frameTooDeep(const BytecodeModule* m, unsigned int argc) const;
+    void signalTooDeep(proto::ProtoContext* ctx, Frame& f);
+    // The result of the BIN_INT_* operator `op` when an operand is a Float
+    // (and the other one a Float or, for arithmetic, a SmallInteger) and the
+    // receiver still answers `selector` with the built-in primitive; nullptr
+    // otherwise, and the instruction sends.
+    const proto::ProtoObject* floatOperator(proto::ProtoContext* ctx, Op op,
+                                            const proto::ProtoObject* lhs,
+                                            const proto::ProtoObject* rhs,
+                                            const proto::ProtoString* selector);
 
     // --- per-frame region geometry -----------------------------------------
     static unsigned int frameRegionSize(const Frame& f) {

@@ -363,11 +363,18 @@ ExecutionEngine::setSelf(const Frame& f, const proto::ProtoObject* v) {
 }
 const proto::ProtoObject*
 ExecutionEngine::getCaptured(const Frame& f) const {
-    return ctx_->getAutomaticLocal(f.baseSlot + 0);
+    const proto::ProtoObject* v = ctx_->getAutomaticLocal(f.baseSlot + 0);
+    if (!f.capturedPending) return v;
+    const proto::ProtoObject* captured = v->getOwnAttributeDirect(ctx_, bs_.sym.captured);
+    if (!captured) captured = PROTO_NONE;
+    ctx_->setAutomaticLocal(f.baseSlot + 0, captured);
+    f.capturedPending = false;
+    return captured;
 }
 void
 ExecutionEngine::setCaptured(const Frame& f, const proto::ProtoObject* v) {
     ctx_->setAutomaticLocal(f.baseSlot + 0, v);
+    f.capturedPending = false;
 }
 // The failures of the inline push / pop / peek (ExecutionEngine.h).
 void
@@ -836,12 +843,26 @@ ExecutionEngine::pushFrame(const BytecodeModule* m,
                            const proto::ProtoObject* const* args,
                            unsigned int argc,
                            proto::proto_ulong homeFrameId) {
-    Frame fr;
+    // Allocate this frame's region from the shared thread-local cursor so it
+    // never overlaps an outer (nested-engine) frame's region.
+    const unsigned int baseSlot   = g_slotCursor;
+    const unsigned int localCount = computeLocalCount(*m, argc);
+    const unsigned int maxStack   = computeMaxStack(*m);
+    const unsigned int regionEnd  = baseSlot + kHeaderSlots + localCount + maxStack;
+    // Frame regions start at kFrameRegionBase, above the transient-pin
+    // scratch region, and end at kFrameRegionLimit, the array's maximum.
+    if (regionEnd > kFrameRegionLimit)
+        throw NativeError("engine slot region exhausted");
+    // Grow the array if this region does not fit yet (one compare on the
+    // common path). Growing reallocates it, so the raw pointer is read after.
+    ensureEngineSlots(ctx_, regionEnd);
+
+    // Nothing below throws once the frame is on the stack (built in place).
+    Frame& fr     = frames_.emplace_back();
     fr.m          = m;
-    fr.pc         = 0;
-    fr.localCount = computeLocalCount(*m, argc);
-    fr.maxStack   = computeMaxStack(*m);
-    fr.sp         = 0;
+    fr.baseSlot   = baseSlot;
+    fr.localCount = localCount;
+    fr.maxStack   = maxStack;
     // Track 1 slice 1: assign frame identity. homeFrameId == 0 means "I am my
     // own home" — a method or top-level frame returns from itself. A non-zero
     // homeFrameId is a block frame inheriting its creating method's home, so
@@ -856,19 +877,6 @@ ExecutionEngine::pushFrame(const BytecodeModule* m,
     static_assert(kSlotCapacity == kEngineSlotCapacity,
                   "engine kSlotCapacity must equal TransientPin kEngineSlotCapacity");
 
-    // Allocate this frame's region from the shared thread-local cursor so it
-    // never overlaps an outer (nested-engine) frame's region.
-    fr.baseSlot = g_slotCursor;
-    const unsigned int regionSize = frameRegionSize(fr);
-    const unsigned int regionEnd  = fr.baseSlot + regionSize;
-    // Frame regions start at kFrameRegionBase, above the transient-pin
-    // scratch region, and end at kFrameRegionLimit, the array's maximum.
-    if (regionEnd > kFrameRegionLimit)
-        throw NativeError("engine slot region exhausted");
-    // Grow the array if this region does not fit yet (one compare on the
-    // common path). Growing reallocates it, so the raw pointer is read after.
-    ensureEngineSlots(ctx_, regionEnd);
-
     // 2026-05-24 perf: tight-loop init via the raw automaticLocals array.
     // The previous version called `ctx_->setAutomaticLocal(s, PROTO_NONE)`
     // per slot, paying its bounds check on every iteration even though
@@ -877,7 +885,7 @@ ExecutionEngine::pushFrame(const BytecodeModule* m,
     // least regionEnd slots (ensured just above), so the direct write is
     // safe.
     //
-    // Only the header and the locals are cleared (locals start nil). The
+    // Only the header and the locals are written (locals start nil). The
     // operand stack is not (0.10.0; it was most of the fill, 48 slots or
     // more per call): every read of it stops at `sp` (pop, peek, opAt, the
     // debugger's and the yield's copies), and a value left in it by an
@@ -892,20 +900,17 @@ ExecutionEngine::pushFrame(const BytecodeModule* m,
     // program can observe it. If it ever matters: clear on pop, up to a
     // high-water mark recorded by `push`.
     const proto::ProtoObject** slots = ctx_->getAutomaticLocals();
-    std::fill_n(slots + fr.baseSlot, kHeaderSlots + fr.localCount, PROTO_NONE);
+    slots += baseSlot;
+    slots[0] = captured ? captured : PROTO_NONE;
+    slots[1] = self ? self : PROTO_NONE;
+    static_assert(kHeaderSlots == 2);
+    slots += kHeaderSlots;
+    // The arguments are locals 0..argc-1.
+    unsigned int i = 0;
+    for (; i < argc; ++i) slots[i] = args[i] ? args[i] : PROTO_NONE;
+    for (; i < localCount; ++i) slots[i] = PROTO_NONE;
 
-    // Header slots — direct writes (region was zeroed above).
-    slots[fr.baseSlot + 0] = captured ? captured : PROTO_NONE;
-    slots[fr.baseSlot + 1] = self ? self : PROTO_NONE;
-
-    // Bind incoming args into locals 0..argc-1 (direct writes; region is
-    // already in-bounds).
-    const unsigned int lb = localsBase(fr);
-    for (unsigned int i = 0; i < argc; ++i)
-        slots[lb + i] = args[i] ? args[i] : PROTO_NONE;
-
-    g_slotCursor += regionSize;
-    frames_.push_back(fr);
+    g_slotCursor = regionEnd;
 }
 
 // F6 v3 E3: pop the top frame and rewind the shared slot cursor by exactly
@@ -917,6 +922,41 @@ ExecutionEngine::popFrame() {
     const Frame& top = frames_.back();
     g_slotCursor = top.baseSlot;   // == g_slotCursor - frameRegionSize(top)
     frames_.pop_back();
+}
+
+const proto::ProtoObject*
+ExecutionEngine::floatOperator(proto::ProtoContext* ctx, Op op,
+                               const proto::ProtoObject* lhs,
+                               const proto::ProtoObject* rhs,
+                               const proto::ProtoString* selector) {
+    const bool lf = lhs->isDouble(ctx);
+    const bool rf = rhs->isDouble(ctx);
+    if (!lf && !rf) return nullptr;
+    const bool arithmetic =
+        op == Op::BIN_INT_ADD || op == Op::BIN_INT_SUB || op == Op::BIN_INT_MUL;
+    // A SmallInteger is converted, as protoCore's arithmetic does. An ordering
+    // against an integer is exact by value there, not a conversion: send it.
+    if (!(lf && rf) && !(arithmetic && proto::isSmallInt(lf ? rhs : lhs))) return nullptr;
+    // Late binding is kept: the operator is computed here only while the
+    // receiver's class still answers the selector with the primitive.
+    const proto::ProtoObject* holder = lf ? bs_.floatProto : bs_.smallIntegerProto;
+    const proto::ProtoObject* method = holder->getAttribute(ctx, selector);
+    if (!method || method == PROTO_NONE
+        || method->asMethod(ctx) != numberOperatorPrimitive(op)) return nullptr;
+    const double a = lf ? lhs->asDouble(ctx) : static_cast<double>(proto::asSmallInt(lhs));
+    const double b = rf ? rhs->asDouble(ctx) : static_cast<double>(proto::asSmallInt(rhs));
+    switch (op) {
+        case Op::BIN_INT_ADD: return ctx->fromDouble(a + b);
+        case Op::BIN_INT_SUB: return ctx->fromDouble(a - b);
+        case Op::BIN_INT_MUL: return ctx->fromDouble(a * b);
+        // IEEE 754, as the primitives: a NaN is unordered with everything.
+        case Op::BIN_INT_LT:  return a <  b ? PROTO_TRUE : PROTO_FALSE;
+        case Op::BIN_INT_LE:  return a <= b ? PROTO_TRUE : PROTO_FALSE;
+        case Op::BIN_INT_GT:  return a >  b ? PROTO_TRUE : PROTO_FALSE;
+        case Op::BIN_INT_GE:  return a >= b ? PROTO_TRUE : PROTO_FALSE;
+        case Op::BIN_INT_EQ:  return a == b ? PROTO_TRUE : PROTO_FALSE;
+        default:              return nullptr;
+    }
 }
 
 // Nesting guard for engines. Primitives such as do: run their block through a
@@ -1018,16 +1058,16 @@ std::string ExecutionEngine::describeActiveStack(std::size_t maxFrames) {
 // stop kOverflowReserve slots short of kFrameRegionLimit, so the handler that
 // catches the overflow (and any ensure: block it unwinds) still has room to
 // run. The overflow is an ordinary Error, catchable by on:do: at any level.
-bool ExecutionEngine::signalIfTooDeep(proto::ProtoContext* ctx, Frame& f,
-                                      const BytecodeModule* m, unsigned int argc) {
-    const unsigned int regionEnd =
-        g_slotCursor + kHeaderSlots + computeLocalCount(*m, argc) + computeMaxStack(*m);
-    if (regionEnd <= kFrameRegionLimit - kOverflowReserve) return false;
+inline bool ExecutionEngine::frameTooDeep(const BytecodeModule* m, unsigned int argc) const {
+    return g_slotCursor + kHeaderSlots + computeLocalCount(*m, argc) + computeMaxStack(*m)
+           > kFrameRegionLimit - kOverflowReserve;
+}
+
+void ExecutionEngine::signalTooDeep(proto::ProtoContext* ctx, Frame& f) {
     const std::string msg = "stack depth exceeded (" + std::to_string(frames_.size())
         + " frames in this activation chain)";
     auto* r = signalErrorOfClass(rt_, ctx, bs_.errorProto, msg);
     push(f, r ? r : PROTO_NONE);
-    return true;
 }
 
 const proto::ProtoObject*
@@ -1730,6 +1770,12 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     }
                 }
                 SPILL_FRAME();
+                if (const proto::ProtoObject* r =
+                        floatOperator(ctx, op, lhs, rhs, fp->m->constSym(ctx, arg))) {
+                    --sp;
+                    sp[-1] = r;
+                    DISPATCH_FAST();
+                }
                 if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
@@ -1773,6 +1819,14 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     }
                 }
                 push(f, lhs); push(f, rhs);
+                if (op == Op::BIN_INT_MUL) {
+                    if (const proto::ProtoObject* r =
+                            floatOperator(ctx, op, lhs, rhs, f.m->constSym(ctx, arg))) {
+                        --sp;
+                        sp[-1] = r;
+                        DISPATCH_FAST();
+                    }
+                }
                 if (f.ivGroupActive) flushInstVarGroup(ctx, f);  // the send may observe self
                 if (op == Op::BIN_INT_MUL || op == Op::BIN_INT_MOD || op == Op::BIN_INT_QUO) {
                     op = Op::SEND_BINARY; goto L_SEND_BINARY;
@@ -1793,6 +1847,12 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     }
                 }
                 SPILL_FRAME();
+                if (const proto::ProtoObject* r =
+                        floatOperator(ctx, op, lhs, rhs, fp->m->constSym(ctx, arg))) {
+                    --sp;
+                    sp[-1] = r;
+                    DISPATCH_FAST();
+                }
                 if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
@@ -1806,6 +1866,12 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     DISPATCH_FAST();
                 }
                 SPILL_FRAME();
+                if (const proto::ProtoObject* r =
+                        floatOperator(ctx, op, lhs, rhs, fp->m->constSym(ctx, arg))) {
+                    --sp;
+                    sp[-1] = r;
+                    DISPATCH_FAST();
+                }
                 if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
@@ -1819,6 +1885,12 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     DISPATCH_FAST();
                 }
                 SPILL_FRAME();
+                if (const proto::ProtoObject* r =
+                        floatOperator(ctx, op, lhs, rhs, fp->m->constSym(ctx, arg))) {
+                    --sp;
+                    sp[-1] = r;
+                    DISPATCH_FAST();
+                }
                 if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
@@ -1832,6 +1904,12 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     DISPATCH_FAST();
                 }
                 SPILL_FRAME();
+                if (const proto::ProtoObject* r =
+                        floatOperator(ctx, op, lhs, rhs, fp->m->constSym(ctx, arg))) {
+                    --sp;
+                    sp[-1] = r;
+                    DISPATCH_FAST();
+                }
                 if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
@@ -1845,6 +1923,12 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     DISPATCH_FAST();
                 }
                 SPILL_FRAME();
+                if (const proto::ProtoObject* r =
+                        floatOperator(ctx, op, lhs, rhs, fp->m->constSym(ctx, arg))) {
+                    --sp;
+                    sp[-1] = r;
+                    DISPATCH_FAST();
+                }
                 if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
@@ -1858,6 +1942,12 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     DISPATCH_FAST();
                 }
                 SPILL_FRAME();
+                if (const proto::ProtoObject* r =
+                        floatOperator(ctx, op, lhs, rhs, fp->m->constSym(ctx, arg))) {
+                    --sp;
+                    sp[-1] = r;
+                    DISPATCH_FAST();
+                }
                 if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
@@ -2037,8 +2127,6 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 {
                     const proto::ProtoString* recvBcKey =
                         bs_.sym.bcPtr;
-                    const proto::ProtoString* recvCapKey =
-                        bs_.sym.captured;
                     const proto::ProtoString* recvHomeKey =
                         bs_.sym.homeFrame;
                     const proto::ProtoString* recvBlkSelfKey =
@@ -2052,18 +2140,9 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     // is tested first and only such a send probes the
                     // receiver for __bc_ptr__ (0.10.0: every send to an
                     // object paid that probe). SEND_BINARY never matches.
-                    bool isValueFamily = false;
-                    if (op == Op::SEND_UNARY) {
-                        isValueFamily = (selStr == "value");
-                    } else if (op == Op::SEND_KEYWORD && argcOp > 0
-                               && selStr.size() == 6u * static_cast<std::size_t>(argcOp)) {
-                        isValueFamily = true;
-                        for (std::size_t k = 0; k < selStr.size(); k += 6)
-                            if (selStr.compare(k, 6, "value:") != 0) {
-                                isValueFamily = false;
-                                break;
-                            }
-                    }
+                    const bool isValueFamily =
+                        (op == Op::SEND_UNARY || op == Op::SEND_KEYWORD)
+                        && f.m->constIsBlockValue(arg);
                     const protoST::BytecodeModule* recvCode = isValueFamily
                         ? blockCodeOfCached(rt_, ctx, recv->getOwnAttributeDirect(ctx, recvBcKey))
                         : nullptr;
@@ -2080,9 +2159,6 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                                 signalNativeError(rt_, ctx, msg);
                                 throw NativeError(msg);   // not reached: Error is not resumable
                             }
-                            auto* capDict = recv->getOwnAttributeDirect(ctx, recvCapKey);
-                            if (!capDict || capDict == PROTO_NONE) capDict = nullptr;
-
                             // Track 1 slice 1: read the block's home method
                             // activation, stamped by PUSH_BLOCK. The block
                             // frame inherits it as its homeFrameId so an
@@ -2091,8 +2167,9 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                             // for blocks not built by PUSH_BLOCK — fall back
                             // to 0 ("own home", a plain local return).
                             proto::proto_ulong blkHome = 0;
-                            auto* homeObj =
-                                recv->getOwnAttributeDirect(ctx, recvHomeKey);
+                            // A body that cannot use it skips the lookup.
+                            const proto::ProtoObject* homeObj = sub->usesHome()
+                                ? recv->getOwnAttributeDirect(ctx, recvHomeKey) : nullptr;
                             if (homeObj && homeObj != PROTO_NONE)
                                 blkHome = static_cast<proto::proto_ulong>(
                                     homeObj->asLong(ctx));
@@ -2111,21 +2188,22 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                                 recv->getOwnAttributeDirect(ctx, recvBlkSelfKey);
                             if (!blkSelf || blkSelf == PROTO_NONE)
                                 blkSelf = PROTO_NONE;
-                            if (signalIfTooDeep(ctx, f, sub,
-                                    static_cast<unsigned int>(argcOp))) {
-                                DISPATCH_SCOPED();
+                            if (frameTooDeep(sub, static_cast<unsigned int>(argcOp))) [[unlikely]] {
+                                signalTooDeep(ctx, f);
+                                DISPATCH_DIRECT();
                             }
-                            pushFrame(sub, /*self=*/blkSelf, capDict,
+                            pushFrame(sub, /*self=*/blkSelf, /*captured=*/recv,
                                       sendArgs,
                                       static_cast<unsigned int>(argcOp),
                                       blkHome);
+                            frames_.back().capturedPending = true;
                             // Call entry is a safepoint (see gcSafepoint).
                             gcSafepoint(ctx);
                             // `f` is now invalidated when frames_ grows
                             // its backing storage. DISPATCH_DIRECT
                             // re-reads frames_.back() and dispatches the
                             // block from its pc=0.
-                            DISPATCH_SCOPED();
+                            DISPATCH_DIRECT();
                         }
                     }
                 }
@@ -2335,7 +2413,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     // line above either threw or this pushes nil; handling it
                     // keeps the send well-formed regardless.
                     push(f, r ? r : PROTO_NONE);
-                    DISPATCH_SCOPED();
+                    DISPATCH_DIRECT();
                     break;
                 }
                 // F4-U4: a user method is a Block-shaped wrapper carrying
@@ -2345,8 +2423,6 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // (bindPrimitive), called directly. Anything else is a value.
                 const proto::ProtoString* bcKey =
                     bs_.sym.bcPtr;
-                const proto::ProtoString* capKey =
-                    bs_.sym.captured;
                 // A user method is an object carrying __bc_ptr__; for a
                 // primitive (a method value) or any other non-object,
                 // getOwnAttributeDirect answers nullptr at once.
@@ -2369,27 +2445,47 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                             std::to_string(sub->argCount() - 1) +
                             " args, got " + std::to_string(argcOp));
                     }
-                    auto* capDict = attr->getOwnAttributeDirect(ctx, capKey);
-                    if (capDict == PROTO_NONE) capDict = nullptr;
+                    // A body that only answers a value runs without a frame
+                    // (BytecodeModule::quickBody); with a debugger attached
+                    // it gets one, to stop in.
+                    if (const auto quick = sub->quickBody();
+                        quick.kind != BytecodeModule::Quick::None && !dbg_.attached()) {
+                        const proto::ProtoObject* r = nullptr;
+                        switch (quick.kind) {
+                            case BytecodeModule::Quick::Self:  r = recv; break;
+                            case BytecodeModule::Quick::Local: r = callArgs[quick.arg]; break;
+                            case BytecodeModule::Quick::InstVar:   // PUSH_INSTVAR
+                                r = (recv && recv != PROTO_NONE)
+                                    ? recv->getAttribute(ctx, sub->ivSymbol(ctx, quick.arg))
+                                    : nullptr;
+                                break;
+                            case BytecodeModule::Quick::True:  r = PROTO_TRUE; break;
+                            case BytecodeModule::Quick::False: r = PROTO_FALSE; break;
+                            default: break;
+                        }
+                        push(f, r ? r : PROTO_NONE);
+                        DISPATCH_DIRECT();
+                    }
 
                     // F6 v3 E3: local 0 = recv (self), locals 1..argcOp =
                     // call args. pushFrame packs them into the callee's
                     // region inside the GC-traced automaticLocals.
                     // Receiver and arguments, contiguous (callArgs above).
                     const proto::ProtoObject* const* methodArgs = callArgs;
-                    if (signalIfTooDeep(ctx, f, sub,
-                            static_cast<unsigned int>(argcOp) + 1)) {
-                        DISPATCH_SCOPED();
+                    if (frameTooDeep(sub, static_cast<unsigned int>(argcOp) + 1)) [[unlikely]] {
+                        signalTooDeep(ctx, f);
+                        DISPATCH_DIRECT();
                     }
-                    pushFrame(sub, /*self=*/recv, capDict, methodArgs,
+                    pushFrame(sub, /*self=*/recv, /*captured=*/attr, methodArgs,
                               static_cast<unsigned int>(argcOp) + 1);
+                    frames_.back().capturedPending = true;
                     // Call entry is a safepoint (see gcSafepoint): a
                     // recursion that never loops reaches no back-edge.
                     gcSafepoint(ctx);
                     // `f` is now invalidated by the vector growth (when it
                     // reallocates). DISPATCH_DIRECT re-reads frames_.back()
                     // and dispatches the callee from its pc=0.
-                    DISPATCH_SCOPED();
+                    DISPATCH_DIRECT();
                 }
                 if (const proto::ProtoMethod native = attr->asMethod(ctx)) {
                     // A primitive (or another runtime's exported method):
@@ -2419,7 +2515,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                         rt_, ctx,
                         [&] { return callMethodCell(native, ctx, recv, &positional, nullptr); });
                     push(f, result ? result : PROTO_NONE);
-                    DISPATCH_SCOPED();
+                    DISPATCH_DIRECT();
                     break;
                 }
                 // F5-M3: member-access semantics. An attribute that is neither
@@ -2430,7 +2526,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // error.
                 if (argcOp == 0) {
                     push(f, attr);
-                    DISPATCH_SCOPED();
+                    DISPATCH_DIRECT();
                     break;
                 }
                 signalCatchable(rt_, ctx,
@@ -2635,7 +2731,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                             "internal: call-form module argCount mismatch for "
                             + std::string(desc.name->toStdString(ctx)));
                     }
-                    if (signalIfTooDeep(ctx, f, sub, totalArgs)) {
+                    if (frameTooDeep(sub, totalArgs)) [[unlikely]] {
+                        signalTooDeep(ctx, f);
                         DISPATCH_SCOPED();
                     }
                     pushFrame(sub, /*self=*/recv, capDict, methodArgs,
