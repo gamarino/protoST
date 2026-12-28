@@ -26,6 +26,9 @@ struct DebugFrame;
 // or nullptr: what Number answers for its selector until a program redefines it.
 proto::ProtoMethod numberOperatorPrimitive(Op op);
 
+// The primitive bound to `basicNew` (object_prims.cpp).
+proto::ProtoMethod basicNewPrimitive();
+
 // F6 v3 A: ExecutionEngine is now non-recursive. Each user-method SEND no
 // longer creates a sub-engine on the C++ stack — instead a Frame is pushed
 // onto the engine's `frames_` vector and the single dispatch loop
@@ -283,6 +286,16 @@ private:
                                                 int argc);
     // Whether a frame for `m` would pass the depth limit. signalTooDeep then
     // signals it as an Error and pushes the error's value on `f`.
+    // A send to the class `recv` resolved to the standard constructor `sub`
+    // (BytecodeModule::Quick::New). Answers the new instance when the class
+    // neither replaces basicNew nor has an initialize that does anything, so
+    // the send is complete. Otherwise answers nullptr, with `*initPending`
+    // set to the instance when it was created and only `initialize` and the
+    // return remain to be run, or to nullptr when nothing was done.
+    const proto::ProtoObject* quickNew(proto::ProtoContext* ctx, const BytecodeModule* sub,
+                                       const proto::ProtoObject* holder,
+                                       const proto::ProtoObject* recv,
+                                       const proto::ProtoObject** initPending);
     bool frameTooDeep(const BytecodeModule* m, unsigned int argc) const;
     void signalTooDeep(proto::ProtoContext* ctx, Frame& f);
     // The result of the BIN_INT_* operator `op` when an operand is a Float

@@ -3091,4 +3091,6 @@ long long numericHash(proto::ProtoContext* ctx, const proto::ProtoObject* r) {
     return numericHashImpl(ctx, r);
 }
 
+proto::ProtoMethod basicNewPrimitive() { return primitiveMethod<prim_Behavior_basicNew>; }
+
 } // namespace protoST

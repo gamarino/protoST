@@ -590,7 +590,15 @@ public:
     // `^ true`, `^ false`. The engine answers such a method without pushing a
     // frame -- the "quick methods" of the Smalltalk-80 virtual machine. The
     // method is still looked up on every send. Computed once, cached.
-    enum class Quick : std::uint8_t { Unknown, None, Self, Local, InstVar, Nil, True, False };
+    //
+    // New is the standard constructor, Object class >> new or a copy of it:
+    // `instance := self basicNew. instance initialize. ^ instance`. `arg` is
+    // the local that holds the instance; the code is the eight instructions
+    // of computeQuickBody. It may still need its frame (see the engine).
+    enum class Quick : std::uint8_t { Unknown, None, Self, Local, InstVar, Nil, True, False, New };
+    static constexpr std::size_t kNewBasicNewConst   = 1 * kInstrSize + 1;  // offsets in the code of a
+    static constexpr std::size_t kNewInitializeConst = 4 * kInstrSize + 1;  // New body: the selectors,
+    static constexpr std::size_t kNewInitializePc    = 4 * kInstrSize;      // and the send of initialize
     struct QuickBody { Quick kind; unsigned int arg; };
     QuickBody quickBody() const {
         const std::uint32_t c = quickCache_.load(std::memory_order_relaxed);

@@ -22,6 +22,7 @@
 #include "runtime/ValueFormat.h"
 #include "ExecutionEngine.h"
 #include "runtime/BlockCode.h"
+#include "runtime/InstanceTemplate.h"
 #include "runtime/IvarModifierKinds.h"
 
 namespace protoST {
@@ -922,6 +923,33 @@ ExecutionEngine::popFrame() {
     const Frame& top = frames_.back();
     g_slotCursor = top.baseSlot;   // == g_slotCursor - frameRegionSize(top)
     frames_.pop_back();
+}
+
+const proto::ProtoObject*
+ExecutionEngine::quickNew(proto::ProtoContext* ctx, const BytecodeModule* sub,
+                          const proto::ProtoObject* holder,
+                          const proto::ProtoObject* recv,
+                          const proto::ProtoObject** initPending) {
+    // Both messages are looked up, as the two sends would: a class that
+    // redefines either one is honoured on the next `new`.
+    const auto& code = sub->bytes();
+    const proto::ProtoObject* alloc = holder->getAttribute(
+        ctx, sub->constSym(ctx, code[BytecodeModule::kNewBasicNewConst]));
+    if (!alloc || alloc == PROTO_NONE || alloc->asMethod(ctx) != basicNewPrimitive())
+        return nullptr;
+    const proto::ProtoObject* instance = translateNativeException(
+        rt_, ctx, [&] { return newInstance(rt_, ctx, recv); });
+    if (!instance) instance = PROTO_NONE;   // as the send would push
+    const proto::ProtoObject* init = instance->getAttribute(
+        ctx, sub->constSym(ctx, code[BytecodeModule::kNewInitializeConst]));
+    if (init && init != PROTO_NONE)
+        if (const proto::ProtoObject* ref = init->getOwnAttributeDirect(ctx, bs_.sym.bcPtr))
+            if (const BytecodeModule* body = blockCodeOfCached(rt_, ctx, ref);
+                body && body->argCount() == 1
+                && body->quickBody().kind == BytecodeModule::Quick::Self)
+                return instance;
+    *initPending = instance;
+    return nullptr;
 }
 
 const proto::ProtoObject*
@@ -2448,8 +2476,20 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     // A body that only answers a value runs without a frame
                     // (BytecodeModule::quickBody); with a debugger attached
                     // it gets one, to stop in.
-                    if (const auto quick = sub->quickBody();
-                        quick.kind != BytecodeModule::Quick::None && !dbg_.attached()) {
+                    const auto quick = sub->quickBody();
+                    const proto::ProtoObject* initPending = nullptr;
+                    if (quick.kind == BytecodeModule::Quick::New) {
+                        if (!isSuperSend && !dbg_.attached()) {
+                            if (const proto::ProtoObject* made =
+                                    quickNew(ctx, sub, lookupFrom, recv, &initPending)) {
+                                push(f, made);
+                                DISPATCH_DIRECT();
+                            }
+                            // Rooted in the receiver's slot, which pushFrame
+                            // does not touch, until the frame holds it.
+                            if (initPending) { push(f, initPending); pop(f); }
+                        }
+                    } else if (quick.kind != BytecodeModule::Quick::None && !dbg_.attached()) {
                         const proto::ProtoObject* r = nullptr;
                         switch (quick.kind) {
                             case BytecodeModule::Quick::Self:  r = recv; break;
@@ -2479,6 +2519,13 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     pushFrame(sub, /*self=*/recv, /*captured=*/attr, methodArgs,
                               static_cast<unsigned int>(argcOp) + 1);
                     frames_.back().capturedPending = true;
+                    if (initPending) {
+                        // Continue the constructor at `instance initialize`.
+                        Frame& nf = frames_.back();
+                        setLocal(nf, quick.arg, initPending);
+                        push(nf, initPending);
+                        nf.pc = BytecodeModule::kNewInitializePc;
+                    }
                     // Call entry is a safepoint (see gcSafepoint): a
                     // recursion that never loops reaches no back-edge.
                     gcSafepoint(ctx);

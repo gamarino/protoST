@@ -397,6 +397,19 @@ BytecodeModule::QuickBody BytecodeModule::computeQuickBody() const {
             default: break;
         }
     }
+    if (q.kind == Quick::None && argCount_ == 1 && bytes_.size() == 8 * kInstrSize) {
+        const auto is = [&](std::size_t i, Op op) {
+            return static_cast<Op>(bytes_[i * kInstrSize]) == op;
+        };
+        const unsigned int local = bytes_[2 * kInstrSize + 1];
+        if (is(0, Op::PUSH_SELF) && is(1, Op::SEND_UNARY) && is(2, Op::STORE_LOCAL)
+            && is(3, Op::PUSH_LOCAL) && is(4, Op::SEND_UNARY) && is(5, Op::POP)
+            && is(6, Op::PUSH_LOCAL) && is(7, Op::RETURN)
+            && bytes_[3 * kInstrSize + 1] == local && bytes_[6 * kInstrSize + 1] == local
+            && constSymbol(bytes_[kNewBasicNewConst]) == "basicNew"
+            && constSymbol(bytes_[kNewInitializeConst]) == "initialize")
+            q = {Quick::New, local};
+    }
     quickCache_.store(static_cast<std::uint32_t>(q.kind) | (q.arg << 8),
                       std::memory_order_relaxed);
     return q;
