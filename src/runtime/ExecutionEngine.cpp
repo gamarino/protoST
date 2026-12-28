@@ -67,9 +67,8 @@ bool appendFutureWaiter(STRuntime& rt,
 // that MSVC does not provide. Clang provides it but refuses this loop: an
 // indirect goto may reach every label, and Clang rejects one that would cross
 // the initialisation of a local (GCC accepts it), so Clang (macOS) takes the
-// switch too. Without it DISPATCH_DIRECT() goes back to the top of the
-// dispatch loop, which decodes the next instruction through the switch: the
-// same steps, one shared indirect jump.
+// switch too. Without it DISPATCH_OP() goes back to the switch: the same
+// steps, one shared indirect jump.
 #if defined(__GNUC__) && !defined(__clang__)
 #define PROTOST_THREADED_DISPATCH 1
 #else
@@ -1417,7 +1416,9 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
 #endif
 #endif
 
-    unsigned int arg = 0;
+    // Word-sized: with a 32-bit `arg` GCC kept a second, widened copy of it
+    // up to date in every dispatch.
+    std::size_t arg = 0;
     Op op{};
 
     // --- the frame's registers -------------------------------------------
@@ -1438,7 +1439,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
     Frame*                       fp       = nullptr;
     const std::uint8_t*          code     = nullptr;
     const std::uint8_t*          ip       = nullptr;
-    const std::uint8_t*          codeLast = nullptr;   // the last byte: an instruction starts below it
+    const std::uint8_t*          codeLast = nullptr;   // DISPATCH_FAST runs the instructions below it
     const proto::ProtoObject**   locals   = nullptr;
     const proto::ProtoObject**   spBase   = nullptr;
     const proto::ProtoObject**   spLimit  = nullptr;
@@ -1452,7 +1453,10 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
         fp = &frames_.back();                                                   \
         const auto& bytes__ = fp->m->bytes();                                   \
         code     = bytes__.data();                                              \
-        codeLast = bytes__.empty() ? code : code + bytes__.size() - 1;          \
+        /* With a debugger attached no instruction is fast: each one goes   \
+           through the head of the loop, which calls its hook. */              \
+        codeLast = bytes__.empty() || dbg_.attached()                           \
+            ? code : code + bytes__.size() - 1;                                 \
         ip       = code + fp->pc;                                               \
         locals   = ctx_->getAutomaticLocals() + localsBase(*fp);                \
         spBase   = locals + fp->localCount;                                     \
@@ -1475,7 +1479,9 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
 
     // DISPATCH_FAST: the next instruction of the same frame, from the
     // registers. The end of the code and an attached debugger are left to the
-    // head of the loop. EXTEND is an instruction like any other here (its
+    // head of the loop: both show as `codeLast`, which LOAD_FRAME sets, so a
+    // debugger attached by another thread is seen at the next send, return or
+    // loop back-edge. EXTEND is an instruction like any other here (its
     // handler reads the prefixed one), so the block stays short enough for
     // GCC to give each handler its own copy of the indirect jump: with the
     // prefix loop inline, 47 handlers shared one (seen in 0.19.2).
@@ -1487,7 +1493,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
     #define DISPATCH_OP() goto L_SWITCH
 #endif
     #define DISPATCH_FAST() do {                                                \
-        if (ip >= codeLast || dbg_.attached()) [[unlikely]] {                   \
+        if (ip >= codeLast) [[unlikely]] {                                      \
             SPILL_FRAME();                                                      \
             goto L_DISPATCH_NEXT;                                               \
         }                                                                       \
@@ -2843,6 +2849,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // written back because an interrupt leaves it by exception.
                 SPILL_FRAME();
                 gcSafepoint(ctx);
+                if (dbg_.attached()) [[unlikely]] DISPATCH_SCOPED();
                 DISPATCH_FAST();
             }
             case Op::ASSERT_LOOP_BOOL: L_ASSERT_LOOP_BOOL: {
@@ -3286,7 +3293,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // lands on an instruction boundary and a restored frame
                 // resumes correctly.
                 do {
-                    if (ip >= codeLast) {
+                    if (ip + 1 >= code + fp->m->bytes().size()) {
                         SPILL_FRAME();
                         throw NativeError("ExecutionEngine: truncated EXTEND prefix");
                     }
