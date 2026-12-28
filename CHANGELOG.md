@@ -5,6 +5,40 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Unreleased
 
+## 0.19.2 — 2026-12-28
+
+Patch release: fast division of large Integers, with no API change.
+**Requires protoCore 3.6.1** and **protoIO 0.8.0** at build time, both
+unchanged. protoCore 3.7.2, released the same day, is recommended: it makes
+creating and updating objects faster, and protoST needs no rebuild to use it.
+
+### Changed
+
+- **Division of large Integers uses protoCore's.** protoCore up to 2.5.0
+  answered wrong quotients for divisors of 64 bits or more, and protoST
+  divided such operands itself, bit by bit, with several big-integer
+  operations per bit. protoCore has divided them with Knuth's Algorithm D
+  since 2.10.0, below protoST's floor of 3.6.1, so the workaround
+  (`IntegerDivision.h`) is removed. `//`, `\\`, `quo:`, `rem:`, `gcd:`,
+  `lcm:`, modular inverses and hashes of large Integers use it, and with
+  `gcd:` every `Fraction` operation on large terms: the exact sum of `1/n`
+  for n up to 400 takes 43 ms instead of 13.5 s. New conformance
+  tests: `largeint-division-crosscheck.st` (152 divisions against values
+  computed by Python) and `fraction-long-sum.st`.
+- **Test:** the allocation bound of the `IvarGroups` cells case no longer
+  assumes protoCore's old shard count. The case constructs an object and sets
+  its five variables with one publication each: 57.5 cells with protoCore
+  3.7.1, 24.9 with 3.7.2.
+
+### Acknowledgements
+
+- Thanks to **Hernán Wilkinson**, whose independent comparison of protoST with
+  Cuis Smalltalk
+  ([protoCore-Cuis-Comparison](https://github.com/hernanwilkinson/protoCore-Cuis-Comparison))
+  exposed the slow division through its `Fraction` workload, and the cost of
+  writes that protoCore 3.7.2 reduces. The code of every
+  benchmark is published, which made both reproducible.
+
 ## 0.19.1 — 2026-12-28
 
 Patch release: two fixes, in `JSON parse:` and in `ensure:` / `sort:`, with no

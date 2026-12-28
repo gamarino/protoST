@@ -16,7 +16,6 @@
 #include "runtime/TransientPin.h"
 #include "runtime/ValueFormat.h"
 #include "runtime/ExecutionEngine.h"
-#include "primitives/IntegerDivision.h"
 #include "protoCore.h"
 
 #include <atomic>
@@ -1712,7 +1711,7 @@ std::uint64_t hashResidue(proto::ProtoContext* ctx, const proto::ProtoObject* r,
     const proto::ProtoObject* magnitude = r->abs(ctx);
     TransientPin pinMagnitude(ctx, magnitude);
     const proto::ProtoObject* residue =
-        integerRemainder(ctx, magnitude, ctx->fromLong(static_cast<long long>(kHashModulus)));
+        magnitude->modulo(ctx, ctx->fromLong(static_cast<long long>(kHashModulus)));
     return static_cast<std::uint64_t>(residue->asLong(ctx));
 }
 

@@ -4,7 +4,6 @@
 #include "runtime/Bootstrap.h"
 #include "runtime/ValueFormat.h"
 #include "runtime/TransientPin.h"
-#include "primitives/IntegerDivision.h"
 #include "protoCore.h"
 
 #include <cmath>
@@ -35,8 +34,8 @@ namespace protoST {
 // Division note: `Integer >> /` is defined by the kernel (fraction.st) and
 // answers an exact Fraction (`1 / 3` is `(1/3)`); the native `/` below serves
 // Floats and adapts Fraction arguments. `//` and `\\` floor, `quo:` and `rem:`
-// truncate, as in Smalltalk-80; integer division by a divisor of 64 bits or
-// more goes through IntegerDivision.h (protoCore's divide is wrong there).
+// truncate, as in Smalltalk-80. Integers of any size are divided by protoCore
+// (Knuth's Algorithm D, one pass per quotient word).
 
 // Defined in object_prims.cpp: run a method by name, as a send does.
 const proto::ProtoObject* sendDynamic(STRuntime& rt, proto::ProtoContext* ctx,
@@ -121,7 +120,6 @@ const proto::ProtoObject* prim_NumDiv(STRuntime& rt, proto::ProtoContext* ctx,
         if (const proto::ProtoObject* adapted = adaptArgument(rt, ctx, r, a[0], "/"))
             return adapted;
     checkDivisor(ctx, a[0], "/");
-    if (r->isInteger(ctx) && a[0]->isInteger(ctx)) return integerQuotient(ctx, r, a[0]);
     return r->divide(ctx, a[0]);
 }
 
@@ -144,10 +142,10 @@ static void floorDivMod(proto::ProtoContext* ctx, const proto::ProtoObject* r,
                                                   : ctx->fromDouble(q);
         return;
     }
-    const proto::ProtoObject* q = nullptr;
-    const proto::ProtoObject* m = nullptr;
-    truncDivMod(ctx, r, d, &q, &m);
-    TransientPin pinQ(ctx, q), pinM(ctx, m);
+    const proto::ProtoObject* q = r->divide(ctx, d);
+    TransientPin pinQ(ctx, q);
+    const proto::ProtoObject* m = r->modulo(ctx, d);
+    TransientPin pinM(ctx, m);
     if (!isZeroNumber(ctx, m) && signOfNumber(ctx, m) != signOfNumber(ctx, d)) {
         q = q->subtract(ctx, ctx->fromInteger(1));
         pinQ.reset(q);
@@ -202,7 +200,7 @@ const proto::ProtoObject* prim_NumQuo(STRuntime& rt, proto::ProtoContext* ctx,
         std::snprintf(digits, sizeof(digits), "%.0f", q);
         return ctx->fromString(digits, 10);
     }
-    return integerQuotient(ctx, r, a[0]);
+    return r->divide(ctx, a[0]);
 }
 
 const proto::ProtoObject* prim_NumRem(STRuntime& rt, proto::ProtoContext* ctx,
@@ -215,7 +213,7 @@ const proto::ProtoObject* prim_NumRem(STRuntime& rt, proto::ProtoContext* ctx,
     checkDivisor(ctx, a[0], "rem:");
     if (r->isFloat(ctx) || a[0]->isFloat(ctx))
         return ctx->fromDouble(std::fmod(r->asDouble(ctx), a[0]->asDouble(ctx)));
-    return integerRemainder(ctx, r, a[0]);
+    return r->modulo(ctx, a[0]);
 }
 
 // Ordered comparison through protoCore's partialCompare: exact by value across

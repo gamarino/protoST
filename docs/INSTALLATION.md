@@ -1,24 +1,24 @@
 # Installing protoST
 
-protoST 0.19.1 is a Smalltalk-syntax, actor-native runtime on protoCore. It is
+protoST 0.19.2 is a Smalltalk-syntax, actor-native runtime on protoCore. It is
 a consumer of protoCore, never a bundler of it: `bin/protost` links
 `libprotoCore.so.5`, and every package protoST produces declares a runtime
 dependency on protoCore's own package instead of shipping a copy.
 
 On a Debian or Ubuntu machine where protoCore's package is installed, the
 library is `/usr/lib/x86_64-linux-gnu/libprotoCore.so.5`, a link to
-`libprotoCore.so.<version>`. protoST 0.19.1, like 0.13.0 to 0.19.0, needs protoCore 3.6.1 or later
+`libprotoCore.so.<version>`. protoST 0.19.2, like 0.13.0 to 0.19.1, needs protoCore 3.6.1 or later
 (*Prerequisites*); 0.8.0 to 0.12.0 needed 3.4.0 (0.7.0 needed 3.0.0). Its `.deb`
 is built and tested against protoCore 3.6.2 and depends on
 `protocore (>= 3.6.2), protocore (<< 4)`, so protoCore 3.7.0 (released
 2026-12-11: SOVERSION 5, no API change) also satisfies it. CI builds against protoCore 3.6.2 on
 Linux, macOS and Windows, and the floor job builds 3.6.1, the
-declared minimum. It pins protoIO 0.8.0 (tag `v0.8.0`), which 0.18.0 to 0.19.1 require; for
+declared minimum. It pins protoIO 0.8.0 (tag `v0.8.0`), which 0.18.0 to 0.19.2 require; for
 0.16.1 to 0.17.6 it pinned protoIO 0.7.1 (tag `v0.7.1`)
-(see *Prerequisites*). The suite was last run locally on 2026-12-28: 0.19.1
+(see *Prerequisites*). The suite was last run locally on 2026-12-28: 0.19.2
 built against protoCore 3.7.1 (with its example geometry module) and protoIO
-0.8.0, 1692 cases, all passing, and against the protoCore 3.6.2 and protoIO
-0.8.0 packages in ubuntu:24.04, 1689 cases, all passing.
+0.8.0, 1694 cases, all passing, and against the protoCore 3.6.2 and protoIO
+0.8.0 packages in ubuntu:24.04, 1691 cases, all passing.
 
 ---
 
@@ -30,7 +30,7 @@ built against protoCore 3.7.1 (with its example geometry module) and protoIO
   Fedora/RHEL, `brew install readline` on macOS). It is a hard requirement:
   `find_library(READLINE_LIBRARY NAMES readline REQUIRED)`, except on Windows,
   where the REPL uses the console's own line editing (*Windows (MSVC)*).
-- **protoIO 0.8.0 or a later 0.8.x** at build time only (0.18.0 to 0.19.1; 0.8.0
+- **protoIO 0.8.0 or a later 0.8.x** at build time only (0.18.0 to 0.19.2; 0.8.0
   adds the identity of an open file, behind `BinaryFile >> stat`, `realPath`,
   `isSameFileAs:` and `#nonBlocking`; 0.16.1 to 0.17.6 need 0.7.1, which makes a
   socket's timeout bound a whole write and reports the bytes a failed write
@@ -363,19 +363,19 @@ using the Linux packages:
 wsl --install -d Ubuntu-24.04
 
 # Then, in the Ubuntu shell: the two packages of the GitHub releases.
-wget https://github.com/numaes/protoCore/releases/download/v3.7.0/protoCore-3.7.0-Linux.deb
-wget https://github.com/gamarino/protoST/releases/download/v0.19.1/protost-0.19.1-Linux.deb
-sudo apt install ./protoCore-3.7.0-Linux.deb ./protost-0.19.1-Linux.deb
+wget https://github.com/numaes/protoCore/releases/download/v3.7.2/protoCore-3.7.2-Linux.deb
+wget https://github.com/gamarino/protoST/releases/download/v0.19.2/protost-0.19.2-Linux.deb
+sudo apt install ./protoCore-3.7.2-Linux.deb ./protost-0.19.2-Linux.deb
 protost --version
 ```
 
 The packages are attached to the GitHub releases
-[protoCore v3.7.0](https://github.com/numaes/protoCore/releases/tag/v3.7.0)
-and [protoST v0.19.1](https://github.com/gamarino/protoST/releases/tag/v0.19.1)
+[protoCore v3.7.2](https://github.com/numaes/protoCore/releases/tag/v3.7.2)
+and [protoST v0.19.2](https://github.com/gamarino/protoST/releases/tag/v0.19.2)
 (built on Ubuntu 24.04, x86_64). The same commands install them on Ubuntu
-24.04 itself. Built from source, protoST 0.19.1's floor is protoCore 3.6.1;
+24.04 itself. Built from source, protoST 0.19.2's floor is protoCore 3.6.1;
 the `.deb` depends on `protocore (>= 3.6.2), protocore (<< 4)`: 3.6.2 is the
-release CI builds against, and protoCore 3.7.0 satisfies the range too
+release CI builds against, and protoCore 3.7.2 satisfies the range too
 (*Prerequisites*). The package also installs the FAST talk's demos, ready to
 run: `cd /usr/share/protoST/talks/2026-10-15-fas/demos && ./check_all.sh`
 (demo 4 needs `python3`). A machine that still has an older protoCore package (the

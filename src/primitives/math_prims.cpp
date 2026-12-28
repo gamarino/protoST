@@ -1,7 +1,6 @@
 #include "protoST/STRuntime.h"
 #include "runtime/NativeError.h"
 #include "runtime/ClassedErrorSignal.h"
-#include "primitives/IntegerDivision.h"
 #include "runtime/TransientPin.h"
 #include "protoST/primitives.h"
 #include "runtime/Bootstrap.h"
@@ -351,7 +350,7 @@ std::uint64_t mulMod(std::uint64_t a, std::uint64_t b, std::uint64_t n) {
 // x mod n in [0, n), for n > 0 (protoCore's remainder takes x's sign).
 const proto::ProtoObject* modPositive(proto::ProtoContext* ctx, const proto::ProtoObject* x,
                                       const proto::ProtoObject* n) {
-    const proto::ProtoObject* r = integerRemainder(ctx, x, n);
+    const proto::ProtoObject* r = x->modulo(ctx, n);
     if (r->integerSign(ctx) < 0) r = r->add(ctx, n);
     return r;
 }
@@ -366,7 +365,7 @@ const proto::ProtoObject* modInverse(proto::ProtoContext* ctx, const proto::Prot
     const proto::ProtoObject* t1 = ctx->fromLong(1);
     TransientPin pinR0(ctx, r0), pinR1(ctx, r1), pinT0(ctx, t0), pinT1(ctx, t1);
     while (r1->integerSign(ctx) != 0) {
-        const proto::ProtoObject* q = integerQuotient(ctx, r0, r1);
+        const proto::ProtoObject* q = r0->divide(ctx, r1);
         TransientPin pinQ(ctx, q);
         const proto::ProtoObject* qr = q->multiply(ctx, r1);
         TransientPin pinQr(ctx, qr);
@@ -532,7 +531,7 @@ const proto::ProtoObject* prim_Gcd(STRuntime& rt, proto::ProtoContext* ctx,
         throw NativeError("gcd: of zero and zero is undefined");
     }
     while (y->integerSign(ctx) != 0) {
-        const proto::ProtoObject* t = integerRemainder(ctx, x, y);
+        const proto::ProtoObject* t = x->modulo(ctx, y);
         x = y;
         y = t;
     }
@@ -556,7 +555,7 @@ const proto::ProtoObject* prim_Lcm(STRuntime& rt, proto::ProtoContext* ctx,
     }
     const proto::ProtoObject* g = prim_Gcd(rt, ctx, r, a, 1);
     const proto::ProtoObject* prod = r->multiply(ctx, a[0])->abs(ctx);
-    return integerQuotient(ctx, prod, g);
+    return prod->divide(ctx, g);
 }
 
 // ----------------------- class-side Float constants ------------------------

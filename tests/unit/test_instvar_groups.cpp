@@ -393,8 +393,12 @@ TEST_CASE("IvarGroups: a grouped five-variable construction allocates fewer cell
     unsetenv("PROTOCORE_HEAP_LIMIT_CELLS");
     INFO("per write: " << perWrite << " cells, grouped: " << grouped << " cells");
     WARN("cells per construction: per write " << perWrite << ", grouped " << grouped);
-    // Four of the five publications are spared (about 9 cells each).
-    CHECK(grouped < perWrite - 20.0);
+    // Four of the five publications are spared.  Each builds at least a new
+    // version of the object and a new root of its shard, two cells; the rest
+    // is the path inside the shard, whose length depends on protoCore's shard
+    // count (about 9 cells in all with 256 shards, up to 3.7.1; about 3 with
+    // the 16,384 of 3.7.2).
+    CHECK(grouped < perWrite - 4 * 2.0);
 }
 
 // ---------------------------------------------------------------------------
