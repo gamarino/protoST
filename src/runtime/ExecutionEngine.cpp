@@ -1275,13 +1275,14 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 240-243
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 244-247
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 248-251
-        &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 252-255
+        &&L_BAD_OP, &&L_BAD_OP, &&L_EXTEND, &&L_BAD_OP,   // 252-255
     };
     void* const* const labels = kLabels;
 #ifndef NDEBUG
     {
     void* check[256];
     for (int i__ = 0; i__ < 256; ++i__) check[i__] = &&L_BAD_OP;
+    check[static_cast<unsigned int>(Op::EXTEND)]           = &&L_EXTEND;
     check[static_cast<unsigned int>(Op::PUSH_CONST)]       = &&L_PUSH_CONST;
     check[static_cast<unsigned int>(Op::PUSH_LOCAL)]       = &&L_PUSH_LOCAL;
     check[static_cast<unsigned int>(Op::STORE_LOCAL)]      = &&L_STORE_LOCAL;
@@ -1351,33 +1352,83 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
     unsigned int arg = 0;
     Op op{};
 
-#if PROTOST_THREADED_DISPATCH
-    #define DISPATCH_DIRECT() do {                                              \
-        if (frames_.empty()) goto L_RUN_DONE;                                   \
-        Frame& f__ = frames_.back();                                            \
-        const auto& bytes__ = f__.m->bytes();                                   \
-        if (f__.pc + 1 >= bytes__.size()) goto L_OFF_END;                       \
-        if (dbg_.attached())                                                    \
-            dbg_.onInstruction(rt_, ctx_, f__.m, f__.pc);                       \
-        op  = static_cast<Op>(bytes__[f__.pc]);                                 \
-        arg = bytes__[f__.pc + 1];                                              \
-        f__.pc += kInstrSize;                                                   \
-        while (op == Op::EXTEND) {                                              \
-            if (f__.pc + 1 >= bytes__.size())                                   \
-                throw NativeError(                                       \
-                    "ExecutionEngine: truncated EXTEND prefix");                \
-            op  = static_cast<Op>(bytes__[f__.pc]);                             \
-            arg = (arg << 8) | bytes__[f__.pc + 1];                             \
-            f__.pc += kInstrSize;                                               \
-        }                                                                       \
-        goto *labels[static_cast<unsigned int>(op)];                            \
+    // --- the frame's registers -------------------------------------------
+    //
+    // While simple instructions run (locals, constants, SmallInteger
+    // arithmetic, jumps), the frame's `pc` and `sp` live in the locals `ip`
+    // and `sp`, with the pointers they are checked against, instead of being
+    // loaded from and stored to the Frame by every instruction.
+    //
+    // SPILL_FRAME writes them back. Every instruction that can call out of
+    // this function starts with it, so whatever reads the Frame from outside
+    // (a stack trace, the debugger, a yield's snapshot, a nested engine, the
+    // catch clauses below) sees the state it always saw. LOAD_FRAME reads
+    // them again: after a call the frame on top may be another one, and
+    // `frames_` or the slot array may have been reallocated.
+    //
+    // The collector needs neither: it scans the whole slot array.
+    Frame*                       fp       = nullptr;
+    const std::uint8_t*          code     = nullptr;
+    const std::uint8_t*          ip       = nullptr;
+    const std::uint8_t*          codeLast = nullptr;   // the last byte: an instruction starts below it
+    const proto::ProtoObject**   locals   = nullptr;
+    const proto::ProtoObject**   spBase   = nullptr;
+    const proto::ProtoObject**   spLimit  = nullptr;
+    const proto::ProtoObject**   sp       = nullptr;   // the first free operand slot
+
+    #define SPILL_FRAME() do {                                                  \
+        fp->pc = static_cast<std::size_t>(ip - code);                           \
+        fp->sp = static_cast<unsigned int>(sp - spBase);                        \
     } while (0)
+    #define LOAD_FRAME() do {                                                   \
+        fp = &frames_.back();                                                   \
+        const auto& bytes__ = fp->m->bytes();                                   \
+        code     = bytes__.data();                                              \
+        codeLast = bytes__.empty() ? code : code + bytes__.size() - 1;          \
+        ip       = code + fp->pc;                                               \
+        locals   = ctx_->getAutomaticLocals() + localsBase(*fp);                \
+        spBase   = locals + fp->localCount;                                     \
+        spLimit  = spBase + fp->maxStack;                                       \
+        sp       = spBase + fp->sp;                                             \
+    } while (0)
+    // push and the underflow check of pop and peek, on the registers. The
+    // failures go through the Frame versions, which throw.
+    #define FAST_PUSH(v) do {                                                   \
+        const proto::ProtoObject* v__ = (v);                                    \
+        if (sp >= spLimit) [[unlikely]] { SPILL_FRAME(); operandStackOverflow(*fp); } \
+        *sp++ = v__;                                                            \
+    } while (0)
+    #define FAST_NEED(n) do {                                                   \
+        if (sp - spBase < (n)) [[unlikely]] {                                   \
+            SPILL_FRAME();                                                      \
+            operandStackUnderflow("engine operand stack underflow");            \
+        }                                                                       \
+    } while (0)
+
+    // DISPATCH_FAST: the next instruction of the same frame, from the
+    // registers. The end of the code and an attached debugger are left to the
+    // head of the loop. EXTEND is an instruction like any other here (its
+    // handler reads the prefixed one), so the block stays short enough for
+    // GCC to give each handler its own copy of the indirect jump: with the
+    // prefix loop inline, 47 handlers shared one (seen in 0.19.2).
+    // DISPATCH_DIRECT: the next instruction after one that may have changed
+    // the frame.
+#if PROTOST_THREADED_DISPATCH
+    #define DISPATCH_OP() goto *labels[static_cast<unsigned int>(op)]
 #else
-    // Without computed goto: back to the top of the dispatch loop, which checks
-    // for an empty frame stack, the end of the code and the debugger as above,
-    // then decodes the next instruction and enters it through the switch.
-    #define DISPATCH_DIRECT() goto L_DISPATCH_NEXT
+    #define DISPATCH_OP() goto L_SWITCH
 #endif
+    #define DISPATCH_FAST() do {                                                \
+        if (ip >= codeLast || dbg_.attached()) [[unlikely]] {                   \
+            SPILL_FRAME();                                                      \
+            goto L_DISPATCH_NEXT;                                               \
+        }                                                                       \
+        op  = static_cast<Op>(ip[0]);                                           \
+        arg = ip[1];                                                            \
+        ip += kInstrSize;                                                       \
+        DISPATCH_OP();                                                          \
+    } while (0)
+    #define DISPATCH_DIRECT() do { LOAD_FRAME(); DISPATCH_FAST(); } while (0)
     // The next instruction, for a dispatch point where a local with a
     // destructor is still alive (a TransientPin, in practice). A computed goto
     // runs no destructor: GCC leaves the object undestroyed and says so
@@ -1427,116 +1478,95 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
         if (dbg_.attached())
             dbg_.onInstruction(rt_, ctx_, f.m, f.pc);
 
-        // BL-2: wide-operand decode. An instruction is one or more EXTEND
-        // prefix words followed by the real opcode word. Each EXTEND carries
-        // the next-most-significant 8 bits of the operand; the engine shifts
-        // the accumulator left 8 and ORs in each prefix, then ORs the real
-        // word's low byte. A plain (non-wide) instruction skips the loop and
-        // `arg` is just bytes[pc+1], identical to the pre-BL-2 behaviour.
-        //
-        // `f.pc` is advanced past EVERY consumed word so it always lands on
-        // the next instruction boundary — snapshot/restore (which stores the
-        // raw pc) therefore still resumes correctly.
-        // `op` / `arg` are function-scope (declared above) so a goto'd-into
-        // case can read them. Here (the first-iteration prelude) we assign.
-        op = static_cast<Op>(bytes[f.pc]);
-        arg = bytes[f.pc + 1];
-        f.pc += kInstrSize;
-        while (op == Op::EXTEND) {
-            if (f.pc + 1 >= bytes.size())
-                throw NativeError(
-                    "ExecutionEngine: truncated EXTEND prefix");
-            op  = static_cast<Op>(bytes[f.pc]);
-            arg = (arg << 8) | bytes[f.pc + 1];
-            f.pc += kInstrSize;
-        }
+        LOAD_FRAME();
+        op  = static_cast<Op>(ip[0]);
+        arg = ip[1];
+        ip += kInstrSize;
 
+#if !PROTOST_THREADED_DISPATCH
+        L_SWITCH:
+#endif
         switch (op) {
             case Op::PUSH_NIL: L_PUSH_NIL: {
-                Frame& f = frames_.back();
-                push(f, PROTO_NONE);
-                DISPATCH_DIRECT();
-            } break;
+                FAST_PUSH(PROTO_NONE);
+                DISPATCH_FAST();
+            }
             case Op::PUSH_TRUE: L_PUSH_TRUE: {
-                Frame& f = frames_.back();
-                push(f, PROTO_TRUE);
-                DISPATCH_DIRECT();
-            } break;
+                FAST_PUSH(PROTO_TRUE);
+                DISPATCH_FAST();
+            }
             case Op::PUSH_FALSE: L_PUSH_FALSE: {
-                Frame& f = frames_.back();
-                push(f, PROTO_FALSE);
-                DISPATCH_DIRECT();
-            } break;
+                FAST_PUSH(PROTO_FALSE);
+                DISPATCH_FAST();
+            }
             case Op::PUSH_CONST: L_PUSH_CONST: {
-                Frame& f = frames_.back();
                 // D26: literals are allocated on THIS thread's context. A
                 // SmallInteger allocates nothing and a symbol is cached on
                 // the module: neither needs materialize (0.10.0).
-                const proto::ProtoObject* v = constImmediate(*f.m, arg);
-                if (!v) {
-                    v = f.m->constKind(arg) == BytecodeModule::ConstKind::Symbol
-                        ? reinterpret_cast<const proto::ProtoObject*>(f.m->constSym(ctx, arg))
-                        : rt_.materialize(ctx, *f.m, arg);
+                if (const proto::ProtoObject* v = constImmediate(*fp->m, arg)) {
+                    FAST_PUSH(v);
+                    DISPATCH_FAST();
                 }
-                push(f, v);
+                SPILL_FRAME();
+                Frame& f = *fp;
+                push(f, f.m->constKind(arg) == BytecodeModule::ConstKind::Symbol
+                    ? reinterpret_cast<const proto::ProtoObject*>(f.m->constSym(ctx, arg))
+                    : rt_.materialize(ctx, *f.m, arg));
                 DISPATCH_DIRECT();
-            } break;
+            }
             case Op::DUP: L_DUP: {
-                Frame& f = frames_.back();
-                push(f, peek(f));
-                DISPATCH_DIRECT();
-            } break;
+                FAST_NEED(1);
+                FAST_PUSH(sp[-1]);
+                DISPATCH_FAST();
+            }
             case Op::POP: L_POP: {
-                Frame& f = frames_.back();
-                pop(f);
-                DISPATCH_DIRECT();
-            } break;
+                FAST_NEED(1);
+                --sp;
+                DISPATCH_FAST();
+            }
             case Op::PUSH_LOCAL: L_PUSH_LOCAL: {
-                Frame& f = frames_.back();
-                checkLocal(f, arg);
-                push(f, getLocal(f, arg));
-                DISPATCH_DIRECT();
-            } break;
+                checkLocal(*fp, arg);
+                FAST_PUSH(locals[arg]);
+                DISPATCH_FAST();
+            }
             case Op::STORE_LOCAL: L_STORE_LOCAL: {
-                Frame& f = frames_.back();
-                checkLocal(f, arg);
-                setLocal(f, arg, pop(f));   // pop checks for an empty stack
-                DISPATCH_DIRECT();
-                break;
+                checkLocal(*fp, arg);
+                FAST_NEED(1);
+                locals[arg] = *--sp;
+                DISPATCH_FAST();
             }
             case Op::PUSH_SHARED_LOCAL: L_PUSH_SHARED_LOCAL: {
-                Frame& f = frames_.back();
-                checkLocal(f, arg);
-                if (f.deoptForwarded) {
-                    push(f, readForwardedLocal(ctx, f, arg));
+                checkLocal(*fp, arg);
+                if (fp->deoptForwarded) {
+                    SPILL_FRAME();
+                    push(*fp, readForwardedLocal(ctx, *fp, arg));
                     DISPATCH_SCOPED();
                 }
-                push(f, getLocal(f, arg));
-                DISPATCH_DIRECT();
-            } break;
+                FAST_PUSH(locals[arg]);
+                DISPATCH_FAST();
+            }
             case Op::STORE_SHARED_LOCAL: L_STORE_SHARED_LOCAL: {
-                Frame& f = frames_.back();
-                checkLocal(f, arg);
-                if (f.deoptForwarded) {
+                checkLocal(*fp, arg);
+                if (fp->deoptForwarded) {
                     // The value stays rooted in its stack slot until the
                     // store (pop only lowers sp).
-                    const proto::ProtoObject* v = pop(f);
-                    writeForwardedLocal(ctx, f, arg, v);
+                    SPILL_FRAME();
+                    const proto::ProtoObject* v = pop(*fp);
+                    writeForwardedLocal(ctx, *fp, arg, v);
                     DISPATCH_SCOPED();
                 }
-                setLocal(f, arg, pop(f));
-                DISPATCH_DIRECT();
-                break;
+                FAST_NEED(1);
+                locals[arg] = *--sp;
+                DISPATCH_FAST();
             }
             case Op::RESET_LOCAL: L_RESET_LOCAL: {
-                Frame& f = frames_.back();
-                checkLocal(f, arg);
-                setLocal(f, arg, PROTO_NONE);
-                DISPATCH_DIRECT();
-                break;
+                checkLocal(*fp, arg);
+                locals[arg] = PROTO_NONE;
+                DISPATCH_FAST();
             }
             case Op::RETURN_TOP: L_RETURN_TOP: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 // RETURN_TOP is the compiler's implicit trailer for a block
                 // body and for a top-level module. It is ALWAYS a local
                 // return: pop exactly this frame and hand its top-of-stack
@@ -1553,7 +1583,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 DISPATCH_DIRECT();
             }
             case Op::RETURN: L_RETURN: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 // Op::RETURN is emitted by an explicit `^expr` and by a
                 // method's implicit trailer. Track 1 slice 1 makes it
                 // home-aware.
@@ -1623,7 +1654,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 throw NonLocalReturn(ctx, f.homeFrameId, r);
             }
             case Op::PUSH_DEOPT_BLOCK: L_PUSH_DEOPT_BLOCK: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 // The box is a frame value (its slot) until DEOPT_EXIT.
                 const proto::ProtoObject* box = pop(f);
                 push(f, newClosure(ctx, f, arg, box));
@@ -1631,20 +1663,23 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::DEOPT_ENTER: L_DEOPT_ENTER: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 deoptEnter(ctx, f, arg);
                 DISPATCH_SCOPED();
                 break;
             }
             case Op::DEOPT_EXIT: L_DEOPT_EXIT: {
                 // The variables stay shared: only the box's slot is cleared.
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 setLocal(f, f.m->deoptEntry(arg).boxSlot, PROTO_NONE);
                 DISPATCH_DIRECT();
                 break;
             }
             case Op::PUSH_BLOCK: L_PUSH_BLOCK: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 // arg = block index inside f.m->blocks(). A BlockClosure is
                 // an IMMUTABLE child of the Block prototype with four own
                 // attributes, written as one version (setAttributes):
@@ -1682,22 +1717,20 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
             // identical to the SEND_BINARY encoding so the fall-through
             // needs no operand rewrite.
             case Op::BIN_INT_ADD: L_BIN_INT_ADD: {
-                Frame& f = frames_.back();
-                const proto::ProtoObject* rhs = pop(f);
-                const proto::ProtoObject* lhs = pop(f);
-                if (proto::isSmallInt(lhs)
-                        && proto::isSmallInt(rhs)) {
-                    long long a = proto::asSmallInt(lhs);
-                    long long b = proto::asSmallInt(rhs);
+                FAST_NEED(2);
+                const proto::ProtoObject* lhs = sp[-2];
+                const proto::ProtoObject* rhs = sp[-1];
+                if (proto::isSmallInt(lhs) && proto::isSmallInt(rhs)) {
                     long long r;
-                    if (!addOverflows(a, b, &r)
+                    if (!addOverflows(proto::asSmallInt(lhs), proto::asSmallInt(rhs), &r)
                             && proto::smallIntInRange(r)) {
-                        push(f, proto::makeSmallInt(r));
-                        DISPATCH_DIRECT();
+                        --sp;
+                        sp[-1] = proto::makeSmallInt(r);
+                        DISPATCH_FAST();
                     }
                 }
-                push(f, lhs); push(f, rhs);
-                if (f.ivGroupActive) flushInstVarGroup(ctx, f);  // the send may observe self
+                SPILL_FRAME();
+                if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
             case Op::BIN_INT_MUL: L_BIN_INT_MUL:
@@ -1706,7 +1739,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
             case Op::BIN_INT_AND: L_BIN_INT_AND:
             case Op::BIN_INT_OR:  L_BIN_INT_OR: {
                 // Opcodes.h: the SmallInteger result, or the send.
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 const proto::ProtoObject* rhs = pop(f);
                 const proto::ProtoObject* lhs = pop(f);
                 if (proto::isSmallInt(lhs) && proto::isSmallInt(rhs)) {
@@ -1746,104 +1780,93 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 op = Op::SEND_KEYWORD; goto L_SEND_KEYWORD;
             }
             case Op::BIN_INT_SUB: L_BIN_INT_SUB: {
-                Frame& f = frames_.back();
-                const proto::ProtoObject* rhs = pop(f);
-                const proto::ProtoObject* lhs = pop(f);
-                if (proto::isSmallInt(lhs)
-                        && proto::isSmallInt(rhs)) {
-                    long long a = proto::asSmallInt(lhs);
-                    long long b = proto::asSmallInt(rhs);
+                FAST_NEED(2);
+                const proto::ProtoObject* lhs = sp[-2];
+                const proto::ProtoObject* rhs = sp[-1];
+                if (proto::isSmallInt(lhs) && proto::isSmallInt(rhs)) {
                     long long r;
-                    if (!subOverflows(a, b, &r)
+                    if (!subOverflows(proto::asSmallInt(lhs), proto::asSmallInt(rhs), &r)
                             && proto::smallIntInRange(r)) {
-                        push(f, proto::makeSmallInt(r));
-                        DISPATCH_DIRECT();
+                        --sp;
+                        sp[-1] = proto::makeSmallInt(r);
+                        DISPATCH_FAST();
                     }
                 }
-                push(f, lhs); push(f, rhs);
-                if (f.ivGroupActive) flushInstVarGroup(ctx, f);  // the send may observe self
+                SPILL_FRAME();
+                if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
             case Op::BIN_INT_LE: L_BIN_INT_LE: {
-                Frame& f = frames_.back();
-                const proto::ProtoObject* rhs = pop(f);
-                const proto::ProtoObject* lhs = pop(f);
-                if (proto::isSmallInt(lhs)
-                        && proto::isSmallInt(rhs)) {
-                    long long a = proto::asSmallInt(lhs);
-                    long long b = proto::asSmallInt(rhs);
-                    push(f, (a <= b) ? PROTO_TRUE : PROTO_FALSE);
-                    DISPATCH_DIRECT();
+                FAST_NEED(2);
+                const proto::ProtoObject* lhs = sp[-2];
+                const proto::ProtoObject* rhs = sp[-1];
+                if (proto::isSmallInt(lhs) && proto::isSmallInt(rhs)) {
+                    --sp;
+                    sp[-1] = proto::asSmallInt(lhs) <= proto::asSmallInt(rhs) ? PROTO_TRUE : PROTO_FALSE;
+                    DISPATCH_FAST();
                 }
-                push(f, lhs); push(f, rhs);
-                if (f.ivGroupActive) flushInstVarGroup(ctx, f);  // the send may observe self
+                SPILL_FRAME();
+                if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
             case Op::BIN_INT_LT: L_BIN_INT_LT: {
-                Frame& f = frames_.back();
-                const proto::ProtoObject* rhs = pop(f);
-                const proto::ProtoObject* lhs = pop(f);
-                if (proto::isSmallInt(lhs)
-                        && proto::isSmallInt(rhs)) {
-                    long long a = proto::asSmallInt(lhs);
-                    long long b = proto::asSmallInt(rhs);
-                    push(f, (a < b) ? PROTO_TRUE : PROTO_FALSE);
-                    DISPATCH_DIRECT();
+                FAST_NEED(2);
+                const proto::ProtoObject* lhs = sp[-2];
+                const proto::ProtoObject* rhs = sp[-1];
+                if (proto::isSmallInt(lhs) && proto::isSmallInt(rhs)) {
+                    --sp;
+                    sp[-1] = proto::asSmallInt(lhs) < proto::asSmallInt(rhs) ? PROTO_TRUE : PROTO_FALSE;
+                    DISPATCH_FAST();
                 }
-                push(f, lhs); push(f, rhs);
-                if (f.ivGroupActive) flushInstVarGroup(ctx, f);  // the send may observe self
+                SPILL_FRAME();
+                if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
             case Op::BIN_INT_GE: L_BIN_INT_GE: {
-                Frame& f = frames_.back();
-                const proto::ProtoObject* rhs = pop(f);
-                const proto::ProtoObject* lhs = pop(f);
-                if (proto::isSmallInt(lhs)
-                        && proto::isSmallInt(rhs)) {
-                    long long a = proto::asSmallInt(lhs);
-                    long long b = proto::asSmallInt(rhs);
-                    push(f, (a >= b) ? PROTO_TRUE : PROTO_FALSE);
-                    DISPATCH_DIRECT();
+                FAST_NEED(2);
+                const proto::ProtoObject* lhs = sp[-2];
+                const proto::ProtoObject* rhs = sp[-1];
+                if (proto::isSmallInt(lhs) && proto::isSmallInt(rhs)) {
+                    --sp;
+                    sp[-1] = proto::asSmallInt(lhs) >= proto::asSmallInt(rhs) ? PROTO_TRUE : PROTO_FALSE;
+                    DISPATCH_FAST();
                 }
-                push(f, lhs); push(f, rhs);
-                if (f.ivGroupActive) flushInstVarGroup(ctx, f);  // the send may observe self
+                SPILL_FRAME();
+                if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
             case Op::BIN_INT_GT: L_BIN_INT_GT: {
-                Frame& f = frames_.back();
-                const proto::ProtoObject* rhs = pop(f);
-                const proto::ProtoObject* lhs = pop(f);
-                if (proto::isSmallInt(lhs)
-                        && proto::isSmallInt(rhs)) {
-                    long long a = proto::asSmallInt(lhs);
-                    long long b = proto::asSmallInt(rhs);
-                    push(f, (a > b) ? PROTO_TRUE : PROTO_FALSE);
-                    DISPATCH_DIRECT();
+                FAST_NEED(2);
+                const proto::ProtoObject* lhs = sp[-2];
+                const proto::ProtoObject* rhs = sp[-1];
+                if (proto::isSmallInt(lhs) && proto::isSmallInt(rhs)) {
+                    --sp;
+                    sp[-1] = proto::asSmallInt(lhs) > proto::asSmallInt(rhs) ? PROTO_TRUE : PROTO_FALSE;
+                    DISPATCH_FAST();
                 }
-                push(f, lhs); push(f, rhs);
-                if (f.ivGroupActive) flushInstVarGroup(ctx, f);  // the send may observe self
+                SPILL_FRAME();
+                if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
             case Op::BIN_INT_EQ: L_BIN_INT_EQ: {
-                Frame& f = frames_.back();
-                const proto::ProtoObject* rhs = pop(f);
-                const proto::ProtoObject* lhs = pop(f);
-                // SmallInt values are encoded in the tagged pointer bits,
-                // so pointer equality IS value equality for two SmallInts.
-                if (proto::isSmallInt(lhs)
-                        && proto::isSmallInt(rhs)) {
-                    push(f, (lhs == rhs) ? PROTO_TRUE : PROTO_FALSE);
-                    DISPATCH_DIRECT();
+                FAST_NEED(2);
+                const proto::ProtoObject* lhs = sp[-2];
+                const proto::ProtoObject* rhs = sp[-1];
+                if (proto::isSmallInt(lhs) && proto::isSmallInt(rhs)) {
+                    --sp;
+                    sp[-1] = proto::asSmallInt(lhs) == proto::asSmallInt(rhs) ? PROTO_TRUE : PROTO_FALSE;
+                    DISPATCH_FAST();
                 }
-                push(f, lhs); push(f, rhs);
-                if (f.ivGroupActive) flushInstVarGroup(ctx, f);  // the send may observe self
+                SPILL_FRAME();
+                if (fp->ivGroupActive) flushInstVarGroup(ctx, *fp);  // the send may observe self
                 op = Op::SEND_BINARY; goto L_SEND_BINARY;
             }
             case Op::SEND_UNARY: L_SEND_UNARY:
             case Op::SEND_BINARY: L_SEND_BINARY:
             case Op::SEND_KEYWORD: L_SEND_KEYWORD:
             case Op::SEND_SUPER: L_SEND_SUPER: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 // pop N args (0 for unary, 1 for binary, count from selector
                 // for keyword / super)
                 int argcOp = (op == Op::SEND_UNARY)  ? 0
@@ -2421,7 +2444,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // once per const-pool slot into a CallDescriptor and publish
                 // it on the module, so subsequent passes through the same
                 // send site skip the string split entirely.
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 const BytecodeModule::CallDescriptor* descPtr =
                     f.m->callDescriptor(arg);
                 if (!descPtr) {
@@ -2663,85 +2687,73 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::JUMP: L_JUMP: {
-                Frame& f = frames_.back();
-                f.pc += static_cast<std::size_t>(arg) * kInstrSize;
-                DISPATCH_DIRECT();
-            } break;
+                ip += static_cast<std::size_t>(arg) * kInstrSize;
+                DISPATCH_FAST();
+            }
             case Op::JUMP_BACK: L_JUMP_BACK: {
-                Frame& f = frames_.back();
-                f.pc -= static_cast<std::size_t>(arg) * kInstrSize;
+                ip -= static_cast<std::size_t>(arg) * kInstrSize;
                 // S15: the loop back-edge is protoST's garbage-collection
                 // safepoint. See the comment on `gcSafepoint` for why the
-                // back-edge is the right place and what it fixes.
+                // back-edge is the right place and what it fixes. It runs no
+                // Smalltalk code, so the registers stay valid; the frame is
+                // written back because an interrupt leaves it by exception.
+                SPILL_FRAME();
                 gcSafepoint(ctx);
-                DISPATCH_DIRECT();
-            } break;
+                DISPATCH_FAST();
+            }
             case Op::ASSERT_LOOP_BOOL: L_ASSERT_LOOP_BOOL: {
                 // The condition of an inlined whileTrue: / whileFalse:
                 // (Opcodes.h). A non-Boolean is replaced by the truth a
                 // resumed NonBooleanReceiver gives, as in the primitives.
-                Frame& f = frames_.back();
-                const proto::ProtoObject* v = peek(f);
-                if (v == PROTO_TRUE || v == PROTO_FALSE) {
-                    DISPATCH_DIRECT();
-                }
-                const bool truth = loopConditionIsTrue(rt_, ctx, v, f.m->constSymbol(arg));
-                pop(f);
-                push(f, truth ? PROTO_TRUE : PROTO_FALSE);
-                DISPATCH_DIRECT();
+                FAST_NEED(1);
+                if (sp[-1] == PROTO_TRUE || sp[-1] == PROTO_FALSE) DISPATCH_FAST();
+                SPILL_FRAME();
+                const bool truth = loopConditionIsTrue(rt_, ctx, sp[-1], fp->m->constSymbol(arg));
+                LOAD_FRAME();   // the handler of NonBooleanReceiver ran Smalltalk code
+                sp[-1] = truth ? PROTO_TRUE : PROTO_FALSE;
+                DISPATCH_FAST();
             }
             case Op::JUMP_IF_TRUE: L_JUMP_IF_TRUE: {
-                Frame& f = frames_.back();
-                auto* v = pop(f);
-                if (v == PROTO_TRUE) f.pc += static_cast<std::size_t>(arg) * kInstrSize;
-                DISPATCH_DIRECT();
-                break;
+                FAST_NEED(1);
+                if (*--sp == PROTO_TRUE) ip += static_cast<std::size_t>(arg) * kInstrSize;
+                DISPATCH_FAST();
             }
             case Op::JUMP_IF_FALSE: L_JUMP_IF_FALSE: {
-                Frame& f = frames_.back();
-                auto* v = pop(f);
-                if (v == PROTO_FALSE) f.pc += static_cast<std::size_t>(arg) * kInstrSize;
-                DISPATCH_DIRECT();
-                break;
+                FAST_NEED(1);
+                if (*--sp == PROTO_FALSE) ip += static_cast<std::size_t>(arg) * kInstrSize;
+                DISPATCH_FAST();
             }
             case Op::JUMP_IF_NIL: L_JUMP_IF_NIL: {
                 // An inlined nil test (Opcodes.h): peek, jump on nil.
-                Frame& f = frames_.back();
-                const proto::ProtoObject* v = peek(f);
-                if (!v || v == PROTO_NONE)
-                    f.pc += static_cast<std::size_t>(arg) * kInstrSize;
-                DISPATCH_DIRECT();
-                break;
+                FAST_NEED(1);
+                if (!sp[-1] || sp[-1] == PROTO_NONE)
+                    ip += static_cast<std::size_t>(arg) * kInstrSize;
+                DISPATCH_FAST();
             }
             case Op::JUMP_IF_NOT_NIL: L_JUMP_IF_NOT_NIL: {
-                Frame& f = frames_.back();
-                const proto::ProtoObject* v = peek(f);
-                if (v && v != PROTO_NONE)
-                    f.pc += static_cast<std::size_t>(arg) * kInstrSize;
-                DISPATCH_DIRECT();
-                break;
+                FAST_NEED(1);
+                if (sp[-1] && sp[-1] != PROTO_NONE)
+                    ip += static_cast<std::size_t>(arg) * kInstrSize;
+                DISPATCH_FAST();
             }
             case Op::IDENTICAL: L_IDENTICAL: {
                 // `==` (Opcodes.h): the identity test of Object>>==, no send.
-                Frame& f = frames_.back();
-                const proto::ProtoObject* b = pop(f);
-                const proto::ProtoObject* a = pop(f);
-                push(f, a == b ? PROTO_TRUE : PROTO_FALSE);
-                DISPATCH_DIRECT();
-                break;
+                FAST_NEED(2);
+                --sp;
+                sp[-1] = sp[-1] == sp[0] ? PROTO_TRUE : PROTO_FALSE;
+                DISPATCH_FAST();
             }
             case Op::JUMP_IF_NOT_BOOL: L_JUMP_IF_NOT_BOOL: {
                 // The guard of an inlined value conditional (Opcodes.h):
                 // a non-Boolean goes to the out-of-line doesNotUnderstand:.
-                Frame& f = frames_.back();
-                const proto::ProtoObject* v = peek(f);
-                if (v != PROTO_TRUE && v != PROTO_FALSE)
-                    f.pc += static_cast<std::size_t>(arg) * kInstrSize;
-                DISPATCH_DIRECT();
-                break;
+                FAST_NEED(1);
+                if (sp[-1] != PROTO_TRUE && sp[-1] != PROTO_FALSE)
+                    ip += static_cast<std::size_t>(arg) * kInstrSize;
+                DISPATCH_FAST();
             }
             case Op::PUSH_CAPTURED: L_PUSH_CAPTURED: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 // arg = constant pool index of the (interned) symbol name.
                 auto* sym = f.m->constSym(ctx, arg);
                 const proto::ProtoObject* capD = getCaptured(f);
@@ -2754,7 +2766,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::STORE_CAPTURED: L_STORE_CAPTURED: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 if (f.sp == 0)
                     throw NativeError("STORE_CAPTURED with empty stack");
                 const proto::ProtoObject* val = pop(f);
@@ -2780,7 +2793,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::DEFINE_CAPTURED: L_DEFINE_CAPTURED: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 if (f.sp == 0)
                     throw NativeError("DEFINE_CAPTURED with empty stack");
                 const proto::ProtoObject* val = pop(f);
@@ -2793,7 +2807,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::PUSH_GLOBAL: L_PUSH_GLOBAL: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 // arg = constant pool index of the (interned) global name.
                 const std::string& nameStr = f.m->constSymbol(arg);
                 auto* sym = f.m->constSym(ctx, arg);
@@ -2810,7 +2825,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::STORE_GLOBAL: L_STORE_GLOBAL: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 if (f.sp == 0)
                     throw NativeError("STORE_GLOBAL with empty stack");
                 const proto::ProtoObject* val = pop(f);
@@ -2832,7 +2848,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::PUSH_INSTVAR: L_PUSH_INSTVAR: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 // F4-U5: read an instance variable from `self`. `self` is
                 // populated by runWithArgs into slot 0 of locals (see the
                 // user-method dispatch path in SEND_*). arg is the constant-
@@ -2863,7 +2880,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::STORE_INSTVAR: L_STORE_INSTVAR: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 // F4-U5: write an instance variable on `self`: pop the value
                 // (it stays rooted in its slot) and set it under the module's
                 // cached "_iv_<name>" key on the frame's `self` (the header
@@ -2880,7 +2898,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // `:=` to a constant (explicit-state spec §6.2): pop the
                 // value and CAS it in from unset (storeConstInstVar). A
                 // refused store signals ModificationForbidden in place.
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 const proto::ProtoObject* val = pop(f);
                 storeConstInstVar(ctx, f, arg, val);
                 DISPATCH_DIRECT();
@@ -2895,8 +2914,9 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // installed value's `=`, a handler), so the frame is
                 // re-acquired after it; its pins live inside it.
                 const proto::ProtoObject* w;
+                SPILL_FRAME();
                 {
-                    Frame& f = frames_.back();
+                    Frame& f = *fp;
                     if (f.sp < 2)
                         throw NativeError("STORE_ONCE_INSTVAR stack underflow");
                     const proto::ProtoObject* val = pop(f);
@@ -2920,8 +2940,9 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // frame, so the frame is re-acquired after the helper, which
                 // keeps the slow path out of line.
                 const proto::ProtoObject* val;
+                SPILL_FRAME();
                 {
-                    Frame& f = frames_.back();
+                    Frame& f = *fp;
                     auto* sym = f.m->ivSymbol(ctx, arg);
                     const proto::ProtoObject* self = getSelf(f);
                     val = (self && self != PROTO_NONE) ? self->getOwnAttributeDirect(ctx, sym)
@@ -2938,7 +2959,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // A write of an instance-variable write group, not its last
                 // (see "Instance-variable write groups" above). The value
                 // stays on the operand stack either way.
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 if (f.sp == 0)
                     throw NativeError("IVAR_GROUP empty stack");
                 const auto& e = f.m->instVarGroupEntry(arg);
@@ -2964,7 +2986,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // The last write of a group: publish the run as one version
                 // of self, or write this one variable when the run is being
                 // written per write; then leave only the last value.
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 const auto& e = f.m->instVarGroupEntry(arg);
                 if (f.sp < e.count)
                     throw NativeError("IVAR_GROUP_END stack underflow");
@@ -3011,7 +3034,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::PUSH_OWN_INSTVAR: L_PUSH_OWN_INSTVAR: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 auto* sym = f.m->ivSymbol(ctx, arg);
                 const proto::ProtoObject* self = getSelf(f);
                 const proto::ProtoObject* val = nullptr;
@@ -3022,7 +3046,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::STORE_CLASSVAR: L_STORE_CLASSVAR: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 if (f.sp == 0)
                     throw NativeError("STORE_CLASSVAR empty stack");
                 const proto::ProtoObject* val = pop(f);
@@ -3044,7 +3069,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::MAKE_CAPTURED: L_MAKE_CAPTURED: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 // Install a fresh captured dict in frame slot 0, where
                 // getCaptured / PUSH_CAPTURED / STORE_CAPTURED read it.
                 //   arg 0: a method's root dict (its prologue, when inner
@@ -3067,7 +3093,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::MAKE_ARRAY: L_MAKE_ARRAY: {
-                Frame& f = frames_.back();
+                SPILL_FRAME();
+                Frame& f = *fp;
                 // COL-a: collection-literal builder. `arg` element values are
                 // on the operand stack, oldest-pushed deepest (so element 0 is
                 // at depth arg-1). Collect them bottom-up into a ProtoList,
@@ -3096,52 +3123,44 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 break;
             }
             case Op::PUSH_SELF: L_PUSH_SELF: {
-                Frame& f = frames_.back();
-                // CLO Part 1: push the current frame's `self` from the header
-                // self-slot (getSelf, baseSlot+1). pushFrame primes that slot
-                // for method frames (= the receiver) and block invocation
-                // primes it from the block's stamped `__block_self__`, so it
-                // is correct for both. Reading local 0 (the old behaviour)
+                // CLO Part 1: the current frame's `self`, from the header
+                // self-slot (baseSlot+1, just below the locals). pushFrame
+                // primes that slot for method frames (= the receiver) and
+                // block invocation primes it from the block's stamped
+                // `__block_self__`, so it is correct for both. Reading local 0
                 // would be wrong for a block whose local 0 is its first arg.
-                const proto::ProtoObject* self = getSelf(f);
-                if (!self) self = PROTO_NONE;
-                push(f, self);
-                DISPATCH_DIRECT();
-                break;
+                static_assert(kHeaderSlots == 2);
+                const proto::ProtoObject* self = locals[-1];
+                FAST_PUSH(self ? self : PROTO_NONE);
+                DISPATCH_FAST();
             }
-            case Op::EXTEND:
-                // BL-2: unreachable — the decode loop above consumes every
-                // EXTEND prefix before the switch. A bare EXTEND reaching
-                // here would mean a malformed instruction stream.
-                throw NativeError(
-                    "ExecutionEngine: stray EXTEND prefix at pc=" +
-                    std::to_string(f.pc - kInstrSize));
+            case Op::EXTEND: L_EXTEND: {
+                // BL-2: wide-operand decode. An instruction is one or more
+                // EXTEND prefix words followed by the real opcode word. Each
+                // EXTEND carries the next-most-significant 8 bits of the
+                // operand. `ip` moves past every consumed word, so it always
+                // lands on an instruction boundary and a restored frame
+                // resumes correctly.
+                do {
+                    if (ip >= codeLast) {
+                        SPILL_FRAME();
+                        throw NativeError("ExecutionEngine: truncated EXTEND prefix");
+                    }
+                    op  = static_cast<Op>(ip[0]);
+                    arg = (arg << 8) | ip[1];
+                    ip += kInstrSize;
+                } while (op == Op::EXTEND);
+                DISPATCH_OP();
+            }
             default:
+#if PROTOST_THREADED_DISPATCH
+            L_BAD_OP:
+#endif
+                SPILL_FRAME();
                 throw NativeError(
                     "ExecutionEngine: unimplemented opcode at pc=" +
-                    std::to_string(f.pc - kInstrSize));
+                    std::to_string(fp->pc - kInstrSize));
         }
-        // Threaded-goto labels — reachable only via DISPATCH_DIRECT goto
-        // from inside the case bodies. The switch's bottom is unreachable
-        // by natural flow (every case ends with DISPATCH_DIRECT or throw).
-        L_OFF_END: {
-            // Off-the-end fallthrough: synthetic RETURN_TOP with PROTO_NONE
-            // on an empty stack — matches the legacy engine's behaviour.
-            Frame& f = frames_.back();
-            const proto::ProtoObject* r =
-                f.sp == 0 ? PROTO_NONE : peek(f);
-            popFrame();
-            if (frames_.empty()) return r;
-            push(frames_.back(), r);
-            DISPATCH_DIRECT();
-        }
-        L_BAD_OP:
-            throw NativeError(
-                "ExecutionEngine: unimplemented opcode (threaded dispatch)");
-        L_RUN_DONE:
-            // DISPATCH_DIRECT detected frames_.empty() — the implicit-return
-            // path that the inner while's natural exit used to take.
-            return PROTO_NONE;
     }
     // frames_ drained without hitting a RETURN at the top frame — this
     // can happen if a top-level module's bytes simply run out (the
