@@ -5,6 +5,12 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Unreleased
 
+## 0.19.3 — 2026-12-28
+
+Patch release: a leaner interpreter, with no API change. **Requires protoCore
+3.6.1** and **protoIO 0.8.0** at build time, both unchanged; protoCore 3.7.2 is
+recommended.
+
 ### Changed
 
 - **The interpreter does less work around each operation.** The same
@@ -34,6 +40,13 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   - A closure's captured variables and home are looked up only when used.
 - **Debugger:** one attached while a program runs is noticed at the next send,
   return or loop back-edge instead of the next instruction.
+
+### Acknowledgements
+
+- Thanks again to **Hernán Wilkinson**: his comparison of protoST with Cuis
+  Smalltalk
+  ([protoCore-Cuis-Comparison](https://github.com/hernanwilkinson/protoCore-Cuis-Comparison))
+  is what started this review of the interpreter's cost.
 
 ## 0.19.2 — 2026-12-28
 

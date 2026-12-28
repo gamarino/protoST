@@ -265,9 +265,11 @@ protoST and protoCore of its date.
 
 ## Status
 
-protoST 0.19.2 (2026-12-28) is the current release: a patch release in which
-`//`, `\\`, `quo:`, `rem:` and `gcd:` on large Integers, and so exact
-`Fraction` arithmetic, are hundreds of times faster. Recent work: correctly
+protoST 0.19.3 (2026-12-28) is the current release: a patch release in which
+the interpreter executes about a third fewer instructions in loops, simple
+sends and `Float` arithmetic. Recent work: `//`, `\\`, `quo:`, `rem:` and
+`gcd:` on large Integers, and so exact `Fraction` arithmetic, hundreds of
+times faster (0.19.2), correctly
 rounded `Float`s from `JSON parse:` and an `ensure:` cleanup that runs exactly
 once (0.19.1), `ScopedValue`, a value bound for the dynamic extent
 of a block and read without signalling anything (0.19.0,
@@ -285,11 +287,11 @@ protoBaseST and CI (S41-S51). Release by release, see
   requires protoCore 3.6.2 or later below 4.0, so it also installs with
   3.7.0. CI builds against protoCore 3.6.2 (tag `v3.6.2`); a floor job
   builds 3.6.1.
-- **Tests.** `ctest` runs 1694 cases on Linux when protoCore's example module
-  is available (from a protoCore build tree), all passing with 0.19.2 on
-  protoCore 3.7.2 (2026-12-28), and 1691 against an installed protoCore package
-  alone, which lacks the module the three `umd/` tests import (0.19.2,
-  protoCore 3.6.2 and protoIO 0.8.0 packages, 1691/1691); 701 carry the `tsan`
+- **Tests.** `ctest` runs 1697 cases on Linux when protoCore's example module
+  is available (from a protoCore build tree), all passing with 0.19.3 on
+  protoCore 3.7.2 (2026-12-28), and 1694 against an installed protoCore package
+  alone, which lacks the module the three `umd/` tests import (0.19.3,
+  protoCore 3.6.2 and protoIO 0.8.0 packages, 1694/1694); 701 carry the `tsan`
   label, which CI also runs under ThreadSanitizer.
 - **Memory.** Since 0.6.2 protoCore's adaptive heap controller sizes the
   heap (budget: 75 % of physical memory or of the process memory limit).
@@ -298,7 +300,7 @@ protoBaseST and CI (S41-S51). Release by release, see
   (precedence in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) K5; measurements in
   `benchmarks/reports/2026-10-12-adaptive-heap-default.md`).
 - **Deprecated.** `setInstVar:from:to:`, deprecated since 0.17.0 and still
-  present in 0.19.2; removal is planned for a later release. Use
+  present in 0.19.3; removal is planned for a later release. Use
   `compareAndSet:from:to:`.
 - Known deviations from Smalltalk-80 and open bugs:
   [`docs/STATUS.md`](docs/STATUS.md); runtime hard edges:
@@ -358,7 +360,7 @@ commands, and what differs on Windows, are in
 
 ## Installation
 
-protoST can be packaged with CPack. The 0.19.2 release has a Linux `.deb`
+protoST can be packaged with CPack. The 0.19.3 release has a Linux `.deb`
 attached to its GitHub release (below, with protoCore 3.7.2); other packages
 are built from source as shown below. Every package depends on
 [protoCore](https://github.com/numaes/protoCore) — install protoCore's package
@@ -386,11 +388,11 @@ the GitHub releases (or built as below):
 wsl --install -d Ubuntu-24.04        # in PowerShell, once
 # then, in the Ubuntu shell:
 wget https://github.com/numaes/protoCore/releases/download/v3.7.2/protoCore-3.7.2-Linux.deb
-wget https://github.com/gamarino/protoST/releases/download/v0.19.2/protost-0.19.2-Linux.deb
-sudo apt install ./protoCore-3.7.2-Linux.deb ./protost-0.19.2-Linux.deb
+wget https://github.com/gamarino/protoST/releases/download/v0.19.3/protost-0.19.3-Linux.deb
+sudo apt install ./protoCore-3.7.2-Linux.deb ./protost-0.19.3-Linux.deb
 ```
 
-These are the 0.19.2 release packages. Built from source, protoST 0.19.2 needs
+These are the 0.19.3 release packages. Built from source, protoST 0.19.3 needs
 protoCore 3.6.1 or later below 4.0. The `.deb` was built against 3.6.2 and
 requires protoCore 3.6.2 or later below 4.0, so it also installs with 3.7.2,
 the current protoCore release (checked on 2026-12-12 in a clean Ubuntu 24.04
