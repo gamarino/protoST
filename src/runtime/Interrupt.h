@@ -1,4 +1,6 @@
 #pragma once
+
+#include <atomic>
 // Ctrl-C handling for the interactive REPL.
 //
 // SIGINT only sets a flag. The engine polls it at its safepoints (loop
@@ -53,6 +55,11 @@ int interruptWakeFd();
 
 // Throws InterruptSignal when Ctrl-C is pending and `ctx` runs on the armed
 // ProtoThread. A relaxed atomic load when nothing is pending.
-void pollInterrupt(proto::ProtoContext* ctx);
+void deliverInterrupt(proto::ProtoContext* ctx);
+namespace detail { extern std::atomic<bool> g_interruptPending; }
+inline void pollInterrupt(proto::ProtoContext* ctx) {
+    if (detail::g_interruptPending.load(std::memory_order_relaxed)) [[unlikely]]
+        deliverInterrupt(ctx);
+}
 
 } // namespace protoST

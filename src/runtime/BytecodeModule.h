@@ -39,6 +39,9 @@ public:
         long long ival = 0;
         double    fval = 0.0;
         std::string sval;
+        // Symbol: `value`, `value:`, `value:value:`, ... -- a selector that
+        // evaluates a block, decided once at intern time (read on every send).
+        bool        blockValue = false;
     };
 
     BytecodeModule() = default;
@@ -104,6 +107,7 @@ public:
     unsigned int        constSymbolColons(size_t i) const {
         return static_cast<unsigned int>(consts_[i].ival);
     }
+    bool                constIsBlockValue(size_t i) const { return consts_[i].blockValue; }
     double              constFloat(size_t i)   const { return consts_[i].fval; }
     const std::string&  constString(size_t i)  const { return consts_[i].sval; }
     const std::string&  constSymbol(size_t i)  const { return consts_[i].sval; }
@@ -574,7 +578,40 @@ public:
     // calls, each scanning a ~30-byte method. Lazy-cache it here on
     // first request; bytecode is immutable after compilation so the
     // cached value never invalidates.
-    unsigned int cachedLocalCount(unsigned int argc) const;
+    unsigned int cachedLocalCount(unsigned int argc) const {
+        const uint64_t cached = localCountCache_.load(std::memory_order_acquire);
+        if (cached != kNoLocalCount && static_cast<unsigned int>(cached >> 32) == argc)
+            return static_cast<unsigned int>(cached);
+        return computeLocalCount(argc);
+    }
+
+    // What a body does when it only answers a value that needs no frame:
+    // `^ self` (and an empty method), `^ argument`, `^ instVar`, `^ nil`,
+    // `^ true`, `^ false`. The engine answers such a method without pushing a
+    // frame -- the "quick methods" of the Smalltalk-80 virtual machine. The
+    // method is still looked up on every send. Computed once, cached.
+    //
+    // New is the standard constructor, Object class >> new or a copy of it:
+    // `instance := self basicNew. instance initialize. ^ instance`. `arg` is
+    // the local that holds the instance; the code is the eight instructions
+    // of computeQuickBody. It may still need its frame (see the engine).
+    enum class Quick : std::uint8_t { Unknown, None, Self, Local, InstVar, Nil, True, False, New };
+    static constexpr std::size_t kNewBasicNewConst   = 1 * kInstrSize + 1;  // offsets in the code of a
+    static constexpr std::size_t kNewInitializeConst = 4 * kInstrSize + 1;  // New body: the selectors,
+    static constexpr std::size_t kNewInitializePc    = 4 * kInstrSize;      // and the send of initialize
+    struct QuickBody { Quick kind; unsigned int arg; };
+    QuickBody quickBody() const {
+        const std::uint32_t c = quickCache_.load(std::memory_order_relaxed);
+        if (c != 0) return { static_cast<Quick>(c & 0xff), c >> 8 };
+        return computeQuickBody();
+    }
+
+    // Whether the body can return from, or create a block that inherits, its
+    // home activation. A block without it needs no `__home_frame__` lookup.
+    bool usesHome() const {
+        const std::uint8_t c = usesHomeCache_.load(std::memory_order_relaxed);
+        return c != 0 ? c == 2 : computeUsesHome();
+    }
 
     // The deepest the operand stack gets while the module's code runs, from
     // the stack effect of each instruction: a send pops its receiver and
@@ -605,6 +642,11 @@ public:
     static unsigned int sendArgCount(Op op, const std::string& selector);
 
 private:
+    unsigned int computeLocalCount(unsigned int argc) const;   // fills the cache
+    QuickBody    computeQuickBody() const;                     // fills the cache
+    bool         computeUsesHome() const;                      // fills the cache
+    mutable std::atomic<std::uint32_t> quickCache_{0};         // kind | arg << 8; 0: not computed
+    mutable std::atomic<std::uint8_t>  usesHomeCache_{0};      // 0: not computed, 1: no, 2: yes
     mutable std::atomic<int> maxOperandDepthCache_{-1};
     unsigned int computeMaxOperandDepth() const;   // fills the cache
     // `(argc << 32) | localCount`, or kNoLocalCount when not yet computed.

@@ -5,6 +5,58 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Unreleased
 
+## 0.19.3 — 2026-12-28
+
+Patch release: a leaner interpreter, with no API change. **Requires protoCore
+3.6.1** and **protoIO 0.8.0** at build time, both unchanged; protoCore 3.7.2 is
+recommended.
+
+### Changed
+
+- **The interpreter does less work around each operation.** The same
+  operations written in C++ on protoCore showed how much of their cost was
+  protoST's own. No language behaviour changes: every method is still looked
+  up on every send. Instructions executed per operation, before and after
+  (x86-64, GCC 15):
+
+  | Operation | 0.19.2 | Now |
+  |---|---|---|
+  | iteration of an empty counting loop | 498 | 325 |
+  | `j := i + 3` | 206 | 125 |
+  | `j := x + 2.5` (Float) | 1285 | 839 |
+  | `j := x < 2.5` (Float) | 1183 | 717 |
+  | send of a method that answers `self` | 1185 | 765 |
+  | send of a method with a body | 1468 | 1247 |
+  | `Object new` | 3831 | 2189 |
+
+  - The running frame's program counter and stack pointer stay in local
+    variables between simple instructions, and each instruction's handler has
+    its own indirect jump again (47 of them shared one).
+  - A method that only answers `self`, an argument, an instance variable, nil
+    or a Boolean runs without a frame, and so does the standard `new` of a
+    class whose `initialize` does nothing.
+  - `+ - *` and the comparisons compute on Floats directly while the class
+    still answers them with the built-in primitive.
+  - A closure's captured variables and home are looked up only when used.
+
+  In Hernán Wilkinson's benchmark suite (three alternated runs, minimum):
+  `fibonacci-30` 1.29 times faster, `float-series-2M` 1.28, `object-churn-2M`
+  1.22, `integer-arithmetic-3M` 1.18; collections and instance-variable
+  updates are unchanged within the noise.
+- **Known cost:** signalling and handling an exception executes about 8 %
+  more instructions (`exception-handling-100k`: 670 ms before, 733 ms now).
+  The C++ unwinder searches `runLoop`'s table of call sites in order, and the
+  new code layout puts the relevant one further along.
+- **Debugger:** one attached while a program runs is noticed at the next send,
+  return or loop back-edge instead of the next instruction.
+
+### Acknowledgements
+
+- Thanks again to **Hernán Wilkinson**: his comparison of protoST with Cuis
+  Smalltalk
+  ([protoCore-Cuis-Comparison](https://github.com/hernanwilkinson/protoCore-Cuis-Comparison))
+  is what started this review of the interpreter's cost.
+
 ## 0.19.2 — 2026-12-28
 
 Patch release: fast division of large Integers, with no API change.

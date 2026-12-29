@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(protoST VERSION 0.19.2 LANGUAGES CXX)
+project(protoST VERSION 0.19.3 LANGUAGES CXX)
 
 # The one place the version is written: every binary and library reads it
 # through PROTOST_VERSION (include/protoST/STRuntime.h).
@@ -283,8 +283,9 @@ add_library(protost_runtime STATIC
 # at most max-goto-duplication-insns long (8 by default); the dispatch block,
 # which loads the jump table's address and decodes the next instruction, is
 # longer, so without this the loop kept 2 to 3 indirect jumps instead of one
-# per handler (0.10.0, review R3-4). GCC only: Clang keeps them apart, and
-# MSVC has no computed goto.
+# per handler (0.10.0, review R3-4). The block must also stay below this limit:
+# up to 0.19.2 it held the EXTEND loop, and 47 handlers shared one jump. GCC
+# only: Clang keeps them apart, and MSVC has no computed goto.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     set_source_files_properties(src/runtime/ExecutionEngine.cpp
         PROPERTIES COMPILE_OPTIONS "--param=max-goto-duplication-insns=32")

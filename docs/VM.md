@@ -173,12 +173,17 @@ way: `arg = (arg << 8) | next byte` for each word.
 `ExecutionEngine` is non-recursive. A send to a method or a block pushes a
 `Frame` on the engine's `frames_` vector and the same `runLoop` continues
 with it; `RETURN` pops it and pushes the result on the caller's operand
-stack. A `Frame` holds only integers (module, `pc`, slot geometry, frame
-ids, flags). Every object a frame holds lives in a slot of the thread's
+stack. While simple instructions run (locals, constants, SmallInteger
+arithmetic, jumps), `pc` and the operand-stack pointer live in locals of
+`runLoop`; every instruction that can call out writes them back to the
+`Frame` first (`SPILL_FRAME`), and the next one after it reads them again
+(`LOAD_FRAME`). A `Frame` holds only integers (module, `pc`, slot geometry,
+frame ids, flags). Every object a frame holds lives in a slot of the thread's
 `ProtoContext::automaticLocals` array, which the garbage collector traces:
 
 ```
-baseSlot + 0                     captured-variables dict (or nil)
+baseSlot + 0                     captured-variables dict (or nil); until the
+                                 first read, the closure that holds it
 baseSlot + 1                     self
 baseSlot + 2 ..                  locals: for a method, slot 0 = self, then the
                                  arguments, then temporaries; for a block, its
@@ -383,6 +388,19 @@ case of `runLoop`) tries, in order:
    Until 0.10.0 a primitive was an integer attribute (its registry index
    with bit 62 set), so a value attribute holding such an integer was
    dispatched as a primitive.
+
+**Bodies that need no frame.** Once step 3 has found a user method, a body
+that only answers `self` (an empty method included), an argument, an instance
+variable, nil, `true` or `false` is answered in place
+(`BytecodeModule::quickBody`), like the quick methods of the Smalltalk-80
+virtual machine. The standard constructor -- `instance := self basicNew.
+instance initialize. ^ instance`, the code of `Object class >> new` -- looks
+up `basicNew` and `initialize` as its sends would: with the primitive
+`basicNew` the instance is created at once; if `initialize` only answers
+`self` the send is complete, and otherwise the constructor's frame starts at
+the send of `initialize`. Nothing is remembered between sends, so a method
+added later is seen by the next one. With a debugger attached every method
+gets its frame, to stop in.
 
 **Call-form sends** (`SEND_CALL`): `recv name(p1, k = v)`. The operand names
 a symbol `name#nPos#key1#key2...` (named keys sorted); the engine parses it
@@ -648,12 +666,12 @@ Pharo's special selectors, so a method a program adds for it must be reached
 (review R3-1); the others were removed because the compiler no longer
 emitted them (`PUSH_SUPER` since `super` sends became `SEND_SUPER`)
 and only hand-built unit tests ran them; a reserved value is an unimplemented
-opcode. The dispatch in `ExecutionEngine::runLoop` has a `case` for 61 of
-them and a threaded-dispatch label for the 60 that execute: `EXTEND` is a
-prefix, consumed while decoding (a stray one raises `stray EXTEND prefix`),
-and `PUSH_LATE_VAR` / `STORE_LATE_VAR` (61, 62) are never executed, because
-installing the method rewrites them (section 2.5). The compiler emits all of
-them; `EXTEND` only as a prefix, by `emitWide` and when it widens a jump.
+opcode. The dispatch in `ExecutionEngine::runLoop` has a `case` and a
+threaded-dispatch label for all but `PUSH_LATE_VAR` / `STORE_LATE_VAR` (61,
+62), which are never executed, because installing the method rewrites them
+(section 2.5). `EXTEND` is a prefix; its handler reads the instruction it
+widens and dispatches that one. The compiler emits all of them; `EXTEND`
+only as a prefix, by `emitWide` and when it widens a jump.
 
 Notation: the stack effect is `before -> after`, top of stack on the right;
 `v` is any value. Operands not listed are emitted as 0 and ignored. "Errors"
@@ -762,10 +780,14 @@ the attribute `_iv_v` of the class that declares it.
 | `BIN_INT_OR` | 58 | `#bitOr:` | `a b -> a bitOr: b` | both SmallIntegers (0.10.0) |
 
 Semantics, common to all twelve: on the fast path the result replaces the
-operands with no send, no lookup and no allocation. Otherwise (another
-operand type, an overflow, a zero divisor) the operands are pushed back and
-the instruction continues as `SEND_BINARY` (`SEND_KEYWORD` for
-`bitAnd:`, `bitOr:`) with the same operand, so a Float, a `LargeInteger`, a
+operands with no send, no lookup and no allocation. For `+ - *` with a Float
+and a Float or SmallInteger, and for the comparisons of two Floats, the
+engine looks the selector up and, while it still finds the built-in
+primitive, computes the result without calling it (`floatOperator`); a method
+a program adds to `Float` for one of them is therefore reached. Otherwise
+(another operand type, an overflow, a zero divisor) the instruction continues
+as `SEND_BINARY` (`SEND_KEYWORD` for
+`bitAnd:`, `bitOr:`) with the same operand, so a `LargeInteger`, a
 `Fraction`, a user class defining `+`, or a zero divisor (`ZeroDivide` from
 the primitive) behaves exactly as with a send; an active write group is
 flushed first. **Emitted by:** every binary send whose selector is one of
@@ -786,7 +808,7 @@ each against the send.
 
 | Op | # | Operand | Stack | Semantics | Emitted by |
 |---|---|---|---|---|---|
-| `EXTEND` | 254 | the next more significant operand byte | — | Prefix: `arg = (arg << 8) \| byte` for each prefix, then the real instruction. Never dispatched. | `emitWide` for an operand above 255 (above 65,535: two prefixes) |
+| `EXTEND` | 254 | the next more significant operand byte | — | Prefix: `arg = (arg << 8) \| byte` for each prefix, then the real instruction. Its handler consumes every prefix and dispatches the real instruction; a prefix with nothing after it raises `truncated EXTEND prefix`. | `emitWide` for an operand above 255 (above 65,535: two prefixes) |
 
 ### 2.10 Collections and exceptions
 
@@ -2905,8 +2927,11 @@ condition. Every place to touch, in order:
      `--param=max-goto-duplication-insns=32` for `ExecutionEngine.cpp`
      (CMakeLists.txt), without which GCC merges the handlers' indirect
      jumps;
-   - a `case Op::X: L_X: { Frame& f = frames_.back(); ... }` in the switch,
-     ending with `DISPATCH_DIRECT()`, or with `DISPATCH_SCOPED()` when a local
+   - a `case Op::X: L_X: { SPILL_FRAME(); Frame& f = *fp; ... }` in the
+     switch, ending with `DISPATCH_DIRECT()`. An instruction that never calls
+     out and never allocates may instead work on `ip`, `sp` and `locals`
+     (`FAST_NEED`, `FAST_PUSH`) and end with `DISPATCH_FAST()`; if it has a
+     slow case, that case starts with `SPILL_FRAME()`. End with `DISPATCH_SCOPED()` when a local
      with a destructor (a `TransientPin`) is alive in the case's scope (a
      computed goto runs no destructor; bug S25);
    - rooting: read operands with `peek` / `opAt` and pop them once the
@@ -2919,15 +2944,13 @@ condition. Every place to touch, in order:
      thrown as a `std::runtime_error`.
    ```cpp
    case Op::ASSERT_LOOP_BOOL: L_ASSERT_LOOP_BOOL: {
-       Frame& f = frames_.back();
-       const proto::ProtoObject* v = peek(f);
-       if (v == PROTO_TRUE || v == PROTO_FALSE) {
-           DISPATCH_DIRECT();
-       }
-       const bool truth = loopConditionIsTrue(rt_, ctx, v, f.m->constSymbol(arg));
-       pop(f);
-       push(f, truth ? PROTO_TRUE : PROTO_FALSE);
-       DISPATCH_DIRECT();
+       FAST_NEED(1);
+       if (sp[-1] == PROTO_TRUE || sp[-1] == PROTO_FALSE) DISPATCH_FAST();
+       SPILL_FRAME();
+       const bool truth = loopConditionIsTrue(rt_, ctx, sp[-1], fp->m->constSymbol(arg));
+       LOAD_FRAME();   // the handler of NonBooleanReceiver ran Smalltalk code
+       sp[-1] = truth ? PROTO_TRUE : PROTO_FALSE;
+       DISPATCH_FAST();
    }
    ```
 3. **The module's scans,** `src/runtime/BytecodeModule.cpp`: if the opcode
