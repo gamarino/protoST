@@ -597,8 +597,9 @@ add_test(NAME cli_oom_clean
 add_test(NAME cli_array_new_headroom
     COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_array_new_headroom.sh $<TARGET_FILE:protost>)
 
-add_test(NAME cli_setinstvar_deprecation
-    COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_setinstvar_deprecation.sh $<TARGET_FILE:protost>)
+# cli_setinstvar_deprecation (W1) is retired: setInstVar:from:to: is removed in
+# 0.20.0 (explicit-state spec §13.1, addendum A14). Its script is kept,
+# unregistered; conformance setinstvar-removed.st pins the removal.
 
 if(WIN32)
     # Ctrl-C is a console control event on Windows, which Git Bash cannot send

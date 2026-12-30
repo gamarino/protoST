@@ -341,9 +341,9 @@ once, or changed only by compare-and-swap (D60; [Chapter 5](05-classes-and-metho
   `instVarIsSet: #name` asks without reading (D62).
 - A `wait` inside an `update:with:` block signals an `Error`: the block must
   be pure (D61).
-- `setInstVar:from:to:`, the pre-0.17.0 name of `compareAndSet:from:to:`, is
-  deprecated since 0.17.0 and still present in 0.19.3, with a one-time warning;
-  removal is planned for a later release (D63).
+- `setInstVar:from:to:`, the pre-0.17.0 name of `compareAndSet:from:to:`,
+  deprecated since 0.17.0, is removed in 0.20.0: a send is
+  `MessageNotUnderstood` (D63, closed).
 - A kernel or library constructor other than `new` (`Point x:y:`,
   `WriteStream on:`, `Random seed:`, …) does not send `initialize`, as in
   Pharo; so a subclass with constants built through one of them fails the

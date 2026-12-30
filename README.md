@@ -299,9 +299,8 @@ protoBaseST and CI (S41-S51). Release by release, see
   `PROTOCORE_ADAPTIVE_HEAP=0` restores 0.6.1's fixed 640 MB limit
   (precedence in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) K5; measurements in
   `benchmarks/reports/2026-10-12-adaptive-heap-default.md`).
-- **Deprecated.** `setInstVar:from:to:`, deprecated since 0.17.0 and still
-  present in 0.19.3; removal is planned for a later release. Use
-  `compareAndSet:from:to:`.
+- **Removed.** `setInstVar:from:to:`, deprecated since 0.17.0, is removed in
+  0.20.0: a send is `MessageNotUnderstood`. Use `compareAndSet:from:to:`.
 - Known deviations from Smalltalk-80 and open bugs:
   [`docs/STATUS.md`](docs/STATUS.md); runtime hard edges:
   [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).

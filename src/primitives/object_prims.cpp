@@ -2394,9 +2394,13 @@ const proto::ProtoObject* prim_Object_instVarNamedPut(STRuntime& rt, proto::Prot
     const std::string name = a[0]->asString(ctx)->toStdString(ctx);
     const IvarModifier mod = receiverModifierOf(rt, ctx, r, name, nullptr);
     auto refuseImmutable = [&] {
-        return signalErrorNamed(rt, ctx, "ModificationForbidden",
-            immutableReceiverText("instVarNamed:put: cannot write", mod, name,
-                                  articleAndClassName(rt, ctx, r)));
+        // A value's field gets V13 (spec §11, §12); any other immutable
+        // receiver the immutable-receiver text.
+        std::string text = valueWriteRefusalText(rt, ctx, r, name);
+        if (text.empty())
+            text = immutableReceiverText("instVarNamed:put: cannot write", mod, name,
+                                         articleAndClassName(rt, ctx, r));
+        return signalErrorNamed(rt, ctx, "ModificationForbidden", text);
     };
     if (mod == IvarModifier::Plain) {
         // On an immutable receiver (a block closure, a method) protoCore's
@@ -2768,7 +2772,7 @@ const proto::ProtoObject* prim_Behavior_lookupSelector(STRuntime& rt, proto::Pro
                 // The hidden parents of the generated new and of a value
                 // class's protocol are not behaviors of their own: each
                 // answers as the metaclass or class it was built for.
-                return valueProtocolHolder(ctx, visibleHolder(ctx, p));
+                return valueProtocolHolder(ctx, visibleHolder(ctx, p), r);
         }
     }
     return PROTO_NONE;

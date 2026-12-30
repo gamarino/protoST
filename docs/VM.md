@@ -556,8 +556,9 @@ its error class).
 the generated constructor the chain records (M9); `__installMethod:as:` sent
 to a metaclass refuses the same selector for its sole instance, so neither
 install path bypasses it. A class-side `new` installs on both paths. Both resolve late variables by modifier (section 2.5). The public messages
-`compareAndSet:from:to:`, `update:with:`, `setInstVar:from:to:` and
-`instVarIsSet:` are primitives on `Object` (`src/primitives/state_prims.cpp`).
+`compareAndSet:from:to:`, `update:with:` and `instVarIsSet:` are primitives
+on `Object` (`src/primitives/state_prims.cpp`); their deprecated alias
+`setInstVar:from:to:` is removed in 0.20.0.
 
 **The generated constructor** of a class with constants is real bytecode,
 built in C++ when the declaration runs (`installConstantConstructor`,

@@ -1,8 +1,9 @@
 #pragma once
 // The state messages of explicit-state spec §6.4 and §6.5:
-// compareAndSet:from:to:, update:with: and the deprecated alias
-// setInstVar:from:to:, and the probe instVarIsSet: of §6.8
-// (state_prims.cpp).
+// compareAndSet:from:to: and update:with:, and the probe instVarIsSet: of
+// §6.8 (state_prims.cpp). setInstVar:from:to:, their deprecated alias since
+// 0.17.0, is removed in 0.20.0 (spec §13.1, addendum A14): a send is
+// MessageNotUnderstood.
 //
 // Also the two diagnostic counters of mutables (explicit state II), and their
 // private selectors __mutableBirthCount and __mutableHandleCount.
@@ -25,7 +26,9 @@ bool insideUpdateBlock();
 // true; an immutable one, or a non-object such as a SmallInteger, false.
 // Deterministic, with no visible write (Task 7 review 1, I2). The state
 // primitives call it only after a failed CAS, to tell a lost race from an
-// immutable receiver.
+// immutable receiver; on an immutable one they signal ModificationForbidden
+// (V13 for a value, spec §12) and never answer false. The value test sits
+// only in that failed-CAS branch (pre-flight ruling D2).
 bool receiverIsWritable(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r);
 
 // Mutable births in this space so far: ProtoSpace::nextMutableRef (a relaxed

@@ -1152,10 +1152,35 @@ const proto::ProtoObject* firstParentPastValueProtocol(proto::ProtoContext* ctx,
     return p;
 }
 
-const proto::ProtoObject* valueProtocolHolder(proto::ProtoContext* ctx, const proto::ProtoObject* holder) {
+const proto::ProtoObject* valueProtocolHolder(proto::ProtoContext* ctx, const proto::ProtoObject* holder,
+                                              const proto::ProtoObject* from) {
     if (!holder || holder == PROTO_NONE || !proto::ProtoObject::isCellPointer(holder)) return holder;
     const proto::ProtoObject* owner = holder->getOwnAttributeDirect(ctx, valueProtocolOwnerKey(ctx));
-    return owner && owner != PROTO_NONE ? owner : holder;
+    if (!owner || owner == PROTO_NONE) return holder;   // not a hidden protocol parent
+    const proto::ProtoString* key = valueProtocolKey(ctx);
+    if (isChained(ctx, from)) {
+        if (from->getOwnAttributeDirect(ctx, key) == holder) return from;
+        if (const proto::ProtoList* chain = from->getParents(ctx)) {
+            TransientPin pinChain(ctx, asObj(chain));
+            const proto::proto_ulong n = chain->getSize(ctx);
+            for (proto::proto_ulong i = 0; i < n; ++i) {
+                const proto::ProtoObject* p = chain->getAt(ctx, listIndex(i));
+                if (isChained(ctx, p) && p->getOwnAttributeDirect(ctx, key) == holder) return p;
+            }
+        }
+    }
+    return owner;
+}
+
+std::string valueWriteRefusalText(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                  const std::string& field) {
+    if (!isChained(ctx, r)) return {};
+    const proto::ProtoObject* cls = r->getFirstParent(ctx);
+    if (!isChained(ctx, cls) || !ownsValueMark(ctx, cls)) return {};
+    const std::vector<std::string> layout = valueLayoutOf(rt, ctx, cls);
+    if (std::find(layout.begin(), layout.end(), field) == layout.end()) return {};
+    return classNameOf(rt.bootstrap(), ctx, cls) + " is a value class: its field '" + field
+           + "' is fixed at birth; nothing was written";
 }
 
 } // namespace protoST

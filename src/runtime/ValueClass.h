@@ -177,10 +177,28 @@ const proto::ProtoObject* constructValue(STRuntime& rt, proto::ProtoContext* ctx
 const proto::ProtoObject* firstParentPastValueProtocol(proto::ProtoContext* ctx,
                                                        const proto::ProtoObject* cls);
 
-// The class a hidden protocol parent was built for, else `holder` itself
-// (lookupSelector: answers the class, never the hidden parent).
+// The behavior lookupSelector:, asked of `from`, answers for a method found on
+// `holder` (it never answers a hidden parent). For the hidden protocol parent
+// of a value class: the class of `from`'s chain, `from` itself first, that
+// records `holder` as its own protocol parent (`__value_protocol__`). So the
+// class object asked answers itself, also when it is a class an addBehavior:
+// rebuild superseded (its old instances keep it) or a copy of a class, though
+// the hidden parent names only the latest class it was installed for; a
+// value subclass answers the value superclass that declared the reader. When
+// no class of the chain records it, the class the hidden parent names. Any
+// other `holder` is answered as it is.
 const proto::ProtoObject* valueProtocolHolder(proto::ProtoContext* ctx,
-                                              const proto::ProtoObject* holder);
+                                              const proto::ProtoObject* holder,
+                                              const proto::ProtoObject* from);
+
+// V13 (spec §5.6, §12): the text of a refused run-time write of `field` to the
+// value `r` -- `Pt is a value class: its field 'x' is fixed at birth; nothing
+// was written` -- when `r` is a value (its class, its first parent, is a value
+// class) and `field` is one of its fields, derived included. "" otherwise,
+// and the caller keeps its immutable-receiver text. Called only after a write
+// was refused (a cold path): no write path pays for it.
+std::string valueWriteRefusalText(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                  const std::string& field);
 
 // V5 inside the allocating primitives (basicNew, newChild): throws a
 // ClassedErrorSignal (Error) with the V5 text when `cls` is a value class

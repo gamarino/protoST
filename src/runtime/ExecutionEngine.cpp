@@ -24,6 +24,7 @@
 #include "runtime/BlockCode.h"
 #include "runtime/InstanceTemplate.h"
 #include "runtime/IvarModifierKinds.h"
+#include "runtime/ValueClass.h"
 
 namespace protoST {
 const proto::ProtoObject* raiseRejection(STRuntime& rt, proto::ProtoContext* ctx,
@@ -439,10 +440,15 @@ ExecutionEngine::storeInstVar(proto::ProtoContext* ctx, const Frame& f, uint32_t
 void
 ExecutionEngine::refuseImmutableStore(proto::ProtoContext* ctx, const BytecodeModule& m,
                                       uint32_t nameConst, const proto::ProtoObject* self) {
+    // Cold: reached only after the write was refused. A value's field gets
+    // V13 (spec §5.6, §12); any other immutable receiver the
+    // immutable-receiver text.
     const std::string name = m.constSymbol(nameConst);
-    signalErrorNamed(rt_, ctx, "ModificationForbidden",
-                     immutableReceiverText("cannot assign to", IvarModifier::Plain, name,
-                                           ivarOwnerDescription(ctx, self)));
+    std::string text = valueWriteRefusalText(rt_, ctx, self, name);
+    if (text.empty())
+        text = immutableReceiverText("cannot assign to", IvarModifier::Plain, name,
+                                     ivarOwnerDescription(ctx, self));
+    signalErrorNamed(rt_, ctx, "ModificationForbidden", text);
 }
 
 void

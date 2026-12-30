@@ -52,6 +52,17 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   compiler could not identify is refused at install (V9), and assigning a
   field anywhere else is a compile or install error (V12). New opcode
   `RETURN_FIELDS` (66, `docs/VM.md` Example 21).
+- **Every run-time write to a value is refused** (`docs/LANGUAGE.md`
+  §4.14.7): a store opcode, `instVarNamed:put:`, `instVarAt:put:`,
+  `compareAndSet:from:to:` and `update:with:` on a value signal
+  `ModificationForbidden` with
+  `Pt is a value class: its field 'x' is fixed at birth; nothing was written`
+  (V13), and write nothing. The CAS messages never answer `false` on a value.
+  Reflection on value classes (§4.14.7): `isValueClass`,
+  `instVarModifierOf:` answering `#field`, `instVarIsSet:` on fields;
+  `selectors` and `includesSelector:` list the class's own methods, not the
+  readers, `=` and `hash` of its hidden parent, and `lookupSelector:`
+  answers the value class asked.
 
 ### Changed
 
@@ -59,6 +70,13 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   parse errors (`unknown keyword in class declaration`), and a top-level
   statement whose receiver is followed by `valueSubclass:` starts a class
   declaration, as `subclass:` does. A method body ends at such a line.
+
+### Removed
+
+- **`setInstVar:from:to:`** (D63, closed), deprecated since 0.17.0: a send is
+  now `MessageNotUnderstood`. Use `compareAndSet:from:to:`. Warning W1 and
+  its CLI test `cli_setinstvar_deprecation` are retired; conformance 85
+  (`setinstvar-alias`) is replaced by 86 (`setinstvar-removed`).
 
 ## 0.19.3 — 2026-12-28
 

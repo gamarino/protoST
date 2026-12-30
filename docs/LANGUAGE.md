@@ -1572,7 +1572,9 @@ till compareAndSet: #balance from: 75 to: 1.           "=> false"
   compare-and-swap means another writer succeeded. A compare-and-swap that
   can never succeed, on an immutable receiver, signals
   `ModificationForbidden` instead of answering `false` or looping.
-- A plain variable also accepts both messages, as `setInstVar:from:to:` did.
+- A plain variable also accepts both messages. (`setInstVar:from:to:`, the
+  name of `compareAndSet:from:to:` before 0.17.0, was removed in 0.20.0; a
+  send is `MessageNotUnderstood`.)
 
 An object with atomic variables can be shared between actors and threads
 without a proxy, as an `Atom` can (§10.6): atomic, constant and write-once
@@ -1581,12 +1583,12 @@ variables stay consistent whatever path reaches them. `self update: #x with:
 
 #### 4.13.5 Which messages may write which variable
 
-| Write path | plain | constant | writeOnce | atomic |
-|---|---|---|---|---|
-| `:=` (compiled) | yes | `initialize` only, at most once | CAS from nil; a write that finds it set is silent if `=`, else `ModificationForbidden` | compile error |
-| `update:with:` | yes | `ModificationForbidden` | `ModificationForbidden` | yes |
-| `compareAndSet:from:to:` (and the deprecated `setInstVar:from:to:`) | yes | `ModificationForbidden` | only `from: nil`, answering whether it won (no equality check); otherwise `ModificationForbidden` | yes |
-| `instVarNamed:put:` / `instVarAt:put:` | yes | only while unset, else `ModificationForbidden` | only while unset, else `ModificationForbidden` | `ModificationForbidden` |
+| Write path | plain | constant | writeOnce | atomic | value field (§4.14) |
+|---|---|---|---|---|---|
+| `:=` (compiled) | yes | `initialize` only, at most once | CAS from nil; a write that finds it set is silent if `=`, else `ModificationForbidden` | compile error | pre-birth `initialize` only; elsewhere a compile error |
+| `update:with:` | yes | `ModificationForbidden` | `ModificationForbidden` | yes | `ModificationForbidden`, never `false` |
+| `compareAndSet:from:to:` | yes | `ModificationForbidden` | only `from: nil`, answering whether it won (no equality check); otherwise `ModificationForbidden` | yes | `ModificationForbidden`, never `false` |
+| `instVarNamed:put:` / `instVarAt:put:` | yes | only while unset, else `ModificationForbidden` | only while unset, else `ModificationForbidden` | `ModificationForbidden` | `ModificationForbidden` |
 
 <!-- snippet-group: modifiers -->
 ```smalltalk
@@ -2115,6 +2117,83 @@ Object valueSubclass: #Pt
 (Pt x: 1 y: 2) hash = (Pt x: 1 y: 2) hash.                        "=> true"
 (Set new add: (Pt x: 1 y: 2); add: (Pt x: 1 y: 2); yourself) size. "=> 1"
 | p | p := Pt x: 1 y: 2. { p copy == p. p deepCopy = p. p deepCopy == p }.  "=> #(true true false)"
+```
+
+#### 4.14.7 Run-time semantics and reflection
+
+A value is an immutable protoCore object: no write after birth can change it,
+and protoST refuses every such write instead of losing it. Each path signals
+`ModificationForbidden` (V13), names the class and the field, and writes
+nothing:
+
+- a store opcode (`:=` to a field in a method that reached the value by a
+  route the compiler could not check, §4.10);
+- `instVarNamed:put:` and `instVarAt:put:`;
+- `compareAndSet:from:to:` and `update:with:`. These **never answer `false`**:
+  a retry loop would spin for ever on a write that can never succeed. The
+  refusal is found after the compare-and-swap fails, so a successful one on a
+  mutable object pays nothing for it; `update:with:` has then run its block
+  once, which is harmless because the block is pure (§4.13.4).
+
+The column "value field" of the table in §4.13.5 sums this up.
+
+<!-- snippet-group: value-runtime -->
+```smalltalk
+Object valueSubclass: #Pt
+  instanceVariableNames: 'x y'.
+| p |
+p := Pt x: 1 y: 2.
+[p instVarNamed: 'x' put: 9]
+  on: ModificationForbidden
+  do: [:e | e messageText].   "=> 'Pt is a value class: its field ''x'' is fixed at birth; nothing was written'"
+[p compareAndSet: #x from: 1 to: 2]
+  on: ModificationForbidden
+  do: [:e | e messageText].   "=> 'Pt is a value class: its field ''x'' is fixed at birth; nothing was written'"
+p x.                          "=> 1"
+```
+
+**Reflection** (explicit-state spec §11):
+
+| Message | On a value or a value class |
+|---|---|
+| `instVarNamed:`, `instVarAt:` | read the field |
+| `instVarIsSet:` (§4.13.7) | whether the field is non-nil: true for a field given a value or a derived field `initialize` computed, false for a field given `nil` |
+| `instVarNamed:put:`, `instVarAt:put:`, `compareAndSet:from:to:`, `update:with:` | `ModificationForbidden` (V13) |
+| `isValueClass` | `true` for a value class and its subclasses, `false` for every other class |
+| `instVarModifierOf:` | `#field`, for non-derived and derived fields alike |
+| `instVarNames` | the class's own fields, non-derived then derived |
+| `copy`, `shallowCopy`, `deepCopy` | §4.14.6 |
+
+**Where the generated methods live, and what reflection shows.** The
+constructor, `withX:` and `withAll:` are methods of the class (or its
+metaclass), so `selectors` lists them and `includesSelector:` answers `true`.
+The readers, `=`, `hash` and the copies live on the class's hidden parent
+(§4.14.2), the way an inherited method lives on a superclass, so that a user
+method on the class overrides them: `selectors` and `includesSelector:`,
+which describe the class's own methods, do not list them, while
+`canUnderstand:` and `respondsTo:` answer `true`. The hidden parent is not a
+class: `lookupSelector:` answers the value class whose declaration generated
+the method. A value subclass answers the value superclass for an inherited
+reader. The answer is the class object asked, also when that object is the
+class an `addBehavior:` rebuilt (§4.12; the values born before it keep it as
+their class) or a copy of a class; each shares the hidden parent of the class
+it came from, so the generated methods of a later redeclaration of the class
+reach them too. The generated `new` of a class with constants, held by a
+hidden parent of its metaclass (§4.13.2), shows the same way:
+`Account class includesSelector: #new` is false and
+`Account class lookupSelector: #new` answers `Account class`.
+
+<!-- snippet-group: value-reflection -->
+```smalltalk
+Object valueSubclass: #Pt
+  instanceVariableNames: 'x y'.
+Pt isValueClass.                          "=> true"
+(Pt instVarModifierOf: #x) == #field.     "=> true"
+Pt instVarNames.                          "=> #('x' 'y')"
+Pt includesSelector: #x.                  "=> false"
+Pt canUnderstand: #x.                     "=> true"
+Pt lookupSelector: #x.                    "=> Pt"
+(Pt x: 1 y: nil) instVarIsSet: #y.        "=> false"
 ```
 
 ---
@@ -3394,30 +3473,21 @@ unset variable reads as `nil`; pass `nil` as the expected value to match it.
 The name must be a declared instance variable of the receiver, own or
 inherited, never a method; the variable's modifier is honoured (§4.13.5).
 
-**`setInstVar:from:to:` is deprecated** (0.17.0). It is an alias of
-`compareAndSet:from:to:`, with the same name and modifier checks (until 0.17.0
-it silently created an attribute for an undeclared name). Its first use in a
-process prints one line on standard error, once:
+**`setInstVar:from:to:` is removed** (0.20.0). It was the name of
+`compareAndSet:from:to:` before 0.17.0, and a deprecated alias that printed a
+warning from 0.17.0 to 0.19.3. A send is now `MessageNotUnderstood`; write
+`compareAndSet:from:to:`:
 
 ```smalltalk
-"-- deprecated-cas.st: setInstVar:from:to: in 0.17.0"
 Object subclass: #Cell instanceVariableNames: 'v'.
 | c |
 c := Cell new.
-(c setInstVar: #v from: nil to: 1) printNl.
-(c setInstVar: #v from: 1 to: 2) printNl.
+c compareAndSet: #v from: nil to: 1.   "=> true"
+c compareAndSet: #v from: 1 to: 2.     "=> true"
+[c setInstVar: #v from: 2 to: 3]
+  on: MessageNotUnderstood
+  do: [:e | e messageText].            "=> 'doesNotUnderstand: setInstVar:from:to: (receiver class: Cell)'"
 ```
-
-```
-$ ./build/protost deprecated-cas.st
-protoST: warning: setInstVar:from:to: is deprecated since protoST 0.17.0; it will be removed in a later release; use compareAndSet:from:to:
-true
-true
-```
-
-It is still present in 0.19.3; removal is planned for a later release, after
-which a send will be `MessageNotUnderstood`. (The 0.18.0 binaries print an older
-warning text, which names 0.18.0 as the release that removes it.)
 
 ### 10.9 One pattern from the attribute to the commit
 
@@ -3586,7 +3656,6 @@ It is a reference snapshot of the current implementation.
 | `compareAndSet: #name from: expected to: new` | atomic compare-and-swap on a declared instance variable: install `new` only if the variable holds `expected` (identity; nil matches unset); answer whether it did (§4.13.4, §10.8) |
 | `update: #name with: aBlock` | compare-and-swap loop on a declared instance variable: install `aBlock value: current`, re-running the pure block on contention; answer the value installed (§4.13.4) |
 | `instVarIsSet: #name` | whether a declared instance variable is set (non-nil), without reading it as a value and without signalling (§4.13.7) |
-| `setInstVar:from:to:` | **deprecated** (since 0.17.0; still present in 0.19.3; removal planned for a later release): an alias of `compareAndSet:from:to:` that prints a warning once per process (§10.8) |
 | `sleep:` | sleep the current thread N ms (a test helper, not for production use) |
 
 **`Behavior`** (the class protocol, answered by every class; §4.7, STATUS D52):
@@ -4726,7 +4795,7 @@ commits. Summary as of 0.4.0, updated for changes merged since:
   checked at the end of construction and a write-once assignment silent for
   an equal value (D60); waits refused inside `update:with:` (D61); the checked
   constant read, `UnsetConstantError` and `instVarIsSet:` (D62);
-  `setInstVar:from:to:` deprecated (D63); kernel constructors other than `new`
+  `setInstVar:from:to:` deprecated (D63, removed in 0.20.0); kernel constructors other than `new`
   do not send `initialize`, so a subclass with constants writes its own
   constructor (D72). The other gaps found while building it are D64 and
   D67-D70; `deepCopy` does not send `shallowCopy`, as in Pharo (§4.13.5).

@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# RETIRED in protoST 0.20.0, kept for the record and no longer registered
+# (CMakeLists.txt): setInstVar:from:to: is removed (explicit-state spec §13.1,
+# addendum A14), so warning W1 no longer exists. Conformance
+# 16-explicit-state/setinstvar-removed.st pins the removal.
+#
 # Explicit-state spec §12 W1, §13.1: setInstVar:from:to: is a deprecated alias
 # of compareAndSet:from:to: since protoST 0.17.0. The first call of the process
 # prints warning W1 on stderr, once (plan decision D-i); later calls print
