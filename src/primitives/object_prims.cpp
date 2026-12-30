@@ -7,6 +7,7 @@
 #include "primitives/ArgSupport.h"
 #include "primitives/CollectionSupport.h"
 #include "primitives/StringSupport.h"
+#include "primitives/state_prims.h"
 #include "runtime/BlockCode.h"
 #include "runtime/Bootstrap.h"
 #include "runtime/BytecodeModule.h"
@@ -2655,6 +2656,27 @@ const proto::ProtoObject* prim_Object_versionString(STRuntime&, proto::ProtoCont
     return ctx->fromUTF8String(versionString());
 }
 
+// __mutableBirthCount → mutable objects made so far, and __mutableHandleCount
+// → entries in the mutable table, or -1 when the scan was truncated. Private
+// diagnostics of tests and benchmarks (docs/debugging.md, Counting mutables).
+const proto::ProtoObject* prim_Object_mutableBirthCount(STRuntime&, proto::ProtoContext* ctx,
+                                                        const proto::ProtoObject*,
+                                                        const proto::ProtoObject* const*, int) {
+    return ctx->fromLong(static_cast<long long>(mutableBirthCount(ctx)));
+}
+
+const proto::ProtoObject* prim_Object_mutableHandleCount(STRuntime&, proto::ProtoContext* ctx,
+                                                         const proto::ProtoObject*,
+                                                         const proto::ProtoObject* const*, int) {
+    long long count = -1;
+    try {
+        count = static_cast<long long>(mutableHandleCount(ctx));
+    } catch (const NativeError&) {
+        // A truncated scan: -1, never a partial count.
+    }
+    return ctx->fromLong(count);
+}
+
 // recv isClassObject → true when the receiver is a class (it owns the
 // `__class_name__` stamp) rather than an instance of one; `Object >> isClass`
 // answers it. Since D52 a class never runs its instances' methods, so the
@@ -2964,6 +2986,10 @@ void installObjectPrimitives(STRuntime& rt) {
     bindPrimitive(rt, b.objectProto, "__localTimeFields", primitiveMethod<prim_Object_localTimeFields>);
     bindPrimitive(rt, b.objectProto, "__entropySeed", primitiveMethod<prim_Object_entropySeed>);
     bindPrimitive(rt, b.objectProto, "__versionString", primitiveMethod<prim_Object_versionString>);
+    bindPrimitive(rt, b.objectProto, "__mutableBirthCount",
+                  primitiveMethod<prim_Object_mutableBirthCount>);
+    bindPrimitive(rt, b.objectProto, "__mutableHandleCount",
+                  primitiveMethod<prim_Object_mutableHandleCount>);
     bindPrimitive(rt, b.objectProto, "perform:withArguments:",
                   primitiveMethod<prim_Object_performWithArguments>);
     {

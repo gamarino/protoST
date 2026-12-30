@@ -5,6 +5,13 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Unreleased
 
+### Added
+
+- **Private diagnostics that count mutables**, for tests and benchmarks:
+  `Smalltalk __mutableBirthCount` (mutable births, written or not) and
+  `Smalltalk __mutableHandleCount` (entries in protoCore's mutable table; -1
+  when the scan was truncated). See `docs/debugging.md`, Counting mutables.
+
 ## 0.19.3 — 2026-12-28
 
 Patch release: a leaner interpreter, with no API change. **Requires protoCore

@@ -42,6 +42,13 @@ extern const proto::ProtoObject* invokeBlock(STRuntime& rt, proto::ProtoContext*
 
 namespace {
 
+// A mutable_ref holds its space's id above the low 40 bits and the space's
+// sequence in them: protoCore's kMutableRefSpaceShift
+// (core/space/SpaceInternal.h:24), an internal constant copied here. Reading
+// nextMutableRef is enough to count births, with no protoCore accessor
+// (explicit-state II addendum §11, answer 6).
+constexpr unsigned kMutableRefSequenceBits = 40;
+
 // D-f: how many update:with: blocks are running on this thread. A thread
 // runs a block to its end before it runs anything else: a wait inside the
 // block signals M7 instead of yielding, so the count never crosses an actor
@@ -303,6 +310,19 @@ bool receiverIsWritable(STRuntime& rt, proto::ProtoContext* ctx, const proto::Pr
     // mutability probe ..." pins this behaviour.
     return r && const_cast<proto::ProtoObject*>(r)->setAttributeIfEqual(
         ctx, rt.bootstrap().sym.mutabilityProbe, nullptr, nullptr);
+}
+
+unsigned long long mutableBirthCount(proto::ProtoContext* ctx) {
+    const unsigned long long next = ctx->space->nextMutableRef.load(std::memory_order_relaxed);
+    // The sequence starts at 1, so it is one more than the births so far.
+    return (next & ((1ULL << kMutableRefSequenceBits) - 1)) - 1;
+}
+
+unsigned long long mutableHandleCount(proto::ProtoContext* ctx, unsigned long long cellBudget) {
+    const proto::MutableGraphReport report = ctx->space->findMutableCycles(ctx, cellBudget);
+    if (report.truncated)
+        throw NativeError("mutable handle count: the scan of the mutable graph was truncated");
+    return report.handles;
 }
 
 void installStatePrimitives(STRuntime& rt) {

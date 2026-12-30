@@ -36,6 +36,8 @@ Tests are organised by language-reference section:
                       constructor, UnsetConstantError, instVarIsSet:
 17-scoped-values/     §8.8 ScopedValue: the extent of a binding, every exit
                       path, handler blocks, actors and Future callbacks
+18-value-collections/ explicit state II (0.20.0): the value collections and
+                      the counters their "no mutable" acceptance uses
 ```
 
 `16-explicit-state/` follows the numbering of the explicit-state spec's

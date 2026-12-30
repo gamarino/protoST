@@ -607,6 +607,9 @@ are noted where useful.
       the exact number of leading bytes that went out (nil for a connect or
       a read); a socket's `timeout:` bounds the whole write (protoIO 0.7.1,
       S49) *(0.16.1)*
+- [x] Private diagnostics that count mutables, `__mutableBirthCount` and
+      `__mutableHandleCount`, for the "no mutable" acceptance of explicit
+      state II (`docs/debugging.md`, Counting mutables) *(unreleased)*
 
 ---
 

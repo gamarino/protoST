@@ -25,6 +25,9 @@ target_sources(protost_unit_tests PRIVATE
     unit/test_instance_templates.cpp
 )
 target_sources(protost_unit_tests PRIVATE
+    unit/test_values_no_mutables.cpp
+)
+target_sources(protost_unit_tests PRIVATE
     unit/test_parser.cpp
 )
 target_sources(protost_unit_tests PRIVATE

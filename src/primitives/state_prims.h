@@ -3,6 +3,9 @@
 // compareAndSet:from:to:, update:with: and the deprecated alias
 // setInstVar:from:to:, and the probe instVarIsSet: of §6.8
 // (state_prims.cpp).
+//
+// Also the two diagnostic counters of mutables (explicit state II), and their
+// private selectors __mutableBirthCount and __mutableHandleCount.
 
 namespace proto { class ProtoContext; class ProtoObject; }
 
@@ -24,5 +27,20 @@ bool insideUpdateBlock();
 // primitives call it only after a failed CAS, to tell a lost race from an
 // immutable receiver.
 bool receiverIsWritable(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r);
+
+// Mutable births in this space so far: ProtoSpace::nextMutableRef (a relaxed
+// load, the sequence bits). Every newChild/newClone/clone/newObject with
+// isMutable=true adds one, written or not. Cheap; still a diagnostic, never a
+// language feature.
+unsigned long long mutableBirthCount(proto::ProtoContext* ctx);
+
+// Entries in protoCore's global mutable table (written live mutables):
+// ProtoSpace::findMutableCycles(ctx).handles. Walks the live mutable graph and
+// stalls the collector while it runs: tests and diagnostics only. When the
+// report is `truncated` the count is incomplete: the function throws
+// NativeError, and the Smalltalk primitive answers -1. `cellBudget` bounds the
+// walk (0: protoCore's default).
+unsigned long long mutableHandleCount(proto::ProtoContext* ctx,
+                                      unsigned long long cellBudget = 0);
 
 } // namespace protoST
