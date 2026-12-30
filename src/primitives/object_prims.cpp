@@ -938,6 +938,15 @@ const proto::ProtoObject* prim_Object_installMethod(STRuntime& rt,
     // class is its pre-birth initializer, run by the construction only;
     // V9 refuses one the compiler could not compile before birth.
     const std::string selector = selStr->toStdString(ctx);
+    // V8 (spec §5.2): a value class's generated withX: and withAll: cannot be
+    // redefined.
+    if (isValueUpdateSelector(rt, ctx, r, selector)) {
+        std::string text = valueUpdateRedefinitionText(selector, ownClassName(rt.bootstrap(), ctx, r));
+        const BytecodeModule* code =
+            blockCodeOf(ctx, a[0]->getOwnAttributeDirect(ctx, rt.bootstrap().sym.bcPtr));
+        if (code) text += " (line " + std::to_string(code->methodLine()) + ")";
+        throw ClassedErrorSignal("Error", text);
+    }
     const bool prebirth = isPrebirthInitializerInstall(rt, ctx, r, selector, a[0]);
     resolveLateVariables(rt, ctx, r, /*classSide=*/false, a[0], selector);
     stampDefiningClass(rt, ctx, r, a[0]);

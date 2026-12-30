@@ -1,5 +1,6 @@
 #include "runtime/ValueClass.h"
 
+#include "primitives/CollectionSupport.h"
 #include "primitives/StringSupport.h"
 #include "protoST/STRuntime.h"
 #include "protoST/primitives.h"
@@ -22,6 +23,13 @@
 #include <unordered_set>
 
 namespace protoST {
+
+// Defined in object_prims.cpp: run a method by name, as a send does.
+const proto::ProtoObject* sendDynamic(STRuntime& rt, proto::ProtoContext* ctx,
+                                      const proto::ProtoObject* recv,
+                                      const proto::ProtoString* selector,
+                                      const proto::ProtoObject* const* args, int argc,
+                                      bool* understood);
 
 namespace {
 
@@ -58,6 +66,15 @@ const proto::ProtoString* prebirthInitializerKey(proto::ProtoContext* ctx) {
 const proto::ProtoString* valueCacheKey(proto::ProtoContext* ctx) {
     return proto::ProtoString::createSymbol(ctx, "__value_cache__");
 }
+// Owned by a value class: a String of the own fields it holds a generated
+// withX: for.
+const proto::ProtoString* valueUpdatersKey(proto::ProtoContext* ctx) {
+    return proto::ProtoString::createSymbol(ctx, "__value_updaters__");
+}
+
+// The source name of a generated withX: method, which tells it apart from a
+// user's method under the same selector.
+constexpr const char* kUpdaterSource = "<generated update>";
 
 // An object that can hold attributes and has a chain: not nil, not a number,
 // not a String or a Symbol, and a cell.
@@ -469,6 +486,357 @@ std::string constructorTaking(STRuntime& rt, proto::ProtoContext* ctx, const pro
     return "a constructor of " + std::to_string(argc) + " arguments";
 }
 
+// ---------------------------------------------------------------------------
+// Updates, equality and copies (spec §5.4, §5.8; addendum A5; plan decision
+// D-c). Every primitive below reads the receiver's raw fields (own
+// attributes, never the overridable readers) and builds through
+// constructValue, so no path creates a mutable object.
+// ---------------------------------------------------------------------------
+
+// The value class of the value `r`: its first parent, which owns the value
+// mark (a value is born from the class's instance template, whose parent is
+// the class). Throws a NativeError for any other receiver.
+const proto::ProtoObject* valueClassOfInstance(proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                               const char* what) {
+    const proto::ProtoObject* cls = isChained(ctx, r) ? r->getFirstParent(ctx) : nullptr;
+    if (!cls || cls == PROTO_NONE || !isChained(ctx, cls) || !ownsValueMark(ctx, cls))
+        throw NativeError(std::string(what) + " of the value protocol was sent to an object that is not a value");
+    return cls;
+}
+
+// The raw field of `v` under the `_iv_` key `key`: nil when it is unset.
+const proto::ProtoObject* rawField(proto::ProtoContext* ctx, const proto::ProtoObject* v,
+                                   const proto::ProtoObject* key) {
+    const proto::ProtoObject* f = v->getOwnAttributeDirect(ctx, key->asString(ctx));
+    return f ? f : PROTO_NONE;
+}
+
+// The receiver's non-derived fields in constructor order (the arguments
+// constructValue takes), read raw from the layout of `cache`.
+std::vector<const proto::ProtoObject*> constructorArguments(proto::ProtoContext* ctx,
+                                                            const proto::ProtoList* cache,
+                                                            const proto::ProtoObject* r) {
+    const long long n = proto::asSmallInt(cache->getAt(ctx, listIndex(1)));
+    const proto::ProtoList* keys = cache->getAt(ctx, listIndex(3))->asList(ctx);
+    const proto::ProtoList* sources = cache->getAt(ctx, listIndex(4))->asList(ctx);
+    std::vector<const proto::ProtoObject*> args(static_cast<std::size_t>(n), PROTO_NONE);
+    const proto::proto_ulong layout = keys->getSize(ctx);
+    for (proto::proto_ulong i = 0; i < layout; ++i) {
+        const long long source = proto::asSmallInt(sources->getAt(ctx, listIndex(i)));
+        if (source >= 0 && source < n) args[static_cast<std::size_t>(source)] = rawField(ctx, r, keys->getAt(ctx, listIndex(i)));
+    }
+    return args;
+}
+
+// The layout slot of the field `name` in `cache`, or -1; `source` receives its
+// constructor argument index (-1 for a derived field).
+long long layoutSlotOf(proto::ProtoContext* ctx, const proto::ProtoList* cache, const std::string& name,
+                       long long& source) {
+    const proto::ProtoList* keys = cache->getAt(ctx, listIndex(3))->asList(ctx);
+    const proto::ProtoList* sources = cache->getAt(ctx, listIndex(4))->asList(ctx);
+    const proto::ProtoObject* key = proto::ProtoString::createSymbol(ctx, ("_iv_" + name).c_str())->asObject(ctx);
+    const proto::proto_ulong layout = keys->getSize(ctx);
+    for (proto::proto_ulong i = 0; i < layout; ++i) {
+        if (keys->getAt(ctx, listIndex(i)) != key) continue;
+        source = proto::asSmallInt(sources->getAt(ctx, listIndex(i)));
+        return static_cast<long long>(i);
+    }
+    source = -1;
+    return -1;
+}
+
+[[noreturn]] void refuseArgument(const std::string& text) { throw ClassedErrorSignal("InvalidArgument", text); }
+
+// `o printString`, as the program would print it.
+std::string printStringOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o) {
+    bool understood = false;
+    const proto::ProtoObject* s = sendDynamic(rt, ctx, o, proto::ProtoString::createSymbol(ctx, "printString"),
+                                              nullptr, 0, &understood);
+    const proto::ProtoString* str = understood && s && s != PROTO_NONE ? s->asString(ctx) : nullptr;
+    return str ? str->toStdString(ctx) : std::string("an object");
+}
+
+// `r __withField: #x value: v`, the body of every generated withX: (addendum
+// A5): the receiver when `v` is identical to the raw field (spec §5.4: the
+// receiver already passed initialize with these exact fields), else the
+// receiver's class's constructor over its raw non-derived fields with `x`
+// replaced, so every pre-birth initializer runs again.
+const proto::ProtoObject* prim_Value_withField(STRuntime& rt, proto::ProtoContext* ctx,
+                                               const proto::ProtoObject* r,
+                                               const proto::ProtoObject* const* a, int argc) {
+    if (argc != 2) throw NativeError("__withField:value: expects 2 args");
+    const proto::ProtoObject* cls = valueClassOfInstance(ctx, r, "__withField:value:");
+    const proto::ProtoString* name = a[0] && a[0] != PROTO_NONE ? a[0]->asString(ctx) : nullptr;
+    if (!name) throw NativeError("__withField:value: expects a field name");
+    const proto::ProtoList* cache = valueCache(rt, ctx, cls);
+    TransientPin pinCache(ctx, asObj(cache));
+    long long source = -1;
+    const std::string field = name->toStdString(ctx);
+    const long long slot = layoutSlotOf(ctx, cache, field, source);
+    if (slot < 0 || source < 0)
+        throw NativeError("__withField:value: '" + field + "' is not a non-derived field of "
+                          + classNameOf(rt.bootstrap(), ctx, cls));
+    std::vector<const proto::ProtoObject*> args = constructorArguments(ctx, cache, r);
+    if (args[static_cast<std::size_t>(source)] == a[1]) return r;
+    args[static_cast<std::size_t>(source)] = a[1];
+    return constructValue(rt, ctx, cls, args.data(), static_cast<int>(args.size()));
+}
+
+// `r withAll: pairs` (spec §5.4): several fields replaced in one birth. The
+// argument is a Dictionary, whose entries are read from its map (pre-flight
+// ruling C20: never through `associations`, which makes one mutable per
+// entry), or a collection of Associations. Every check is made before
+// anything runs: V17 (an element that is not an Association, an argument that
+// is not a collection), V14 (a key that names no field), V15 (a derived
+// field), V16 (a field named twice). The receiver answers itself when every
+// named value is identical to its field, or nothing is named.
+const proto::ProtoObject* prim_Value_withAll(STRuntime& rt, proto::ProtoContext* ctx,
+                                             const proto::ProtoObject* r,
+                                             const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("withAll: expects 1 arg");
+    const proto::ProtoObject* cls = valueClassOfInstance(ctx, r, "withAll:");
+    const Bootstrap& b = rt.bootstrap();
+    const proto::ProtoObject* arg = a[0];
+    auto malformed = [&](const proto::ProtoObject* o) {
+        refuseArgument("withAll: expects field -> value Associations, not " + printStringOf(rt, ctx, o));
+    };
+    // The pairs, in the argument's order. Everything they point into stays
+    // pinned (the map snapshot, the element list) or is reachable from the
+    // argument, which the caller roots.
+    std::vector<std::pair<const proto::ProtoObject*, const proto::ProtoObject*>> pairs;
+    TransientPin pinData(ctx, nullptr);
+    if (isChained(ctx, arg) && isDictionary(rt, ctx, arg)) {
+        pinData.reset(dictionaryEntries(rt, ctx, arg, pairs));
+    } else if (isChained(ctx, arg) && inheritsFromProto(ctx, arg, b.collectionProto, b.objectProto)) {
+        const proto::ProtoObject* seq = arg;
+        if (!isArrayOrOrdered(rt, ctx, seq)) {
+            // Any other collection gives its elements as an Array.
+            bool understood = false;
+            seq = sendDynamic(rt, ctx, arg, proto::ProtoString::createSymbol(ctx, "asArray"), nullptr, 0,
+                              &understood);
+            if (!understood || !isChained(ctx, seq) || !isArrayOrOrdered(rt, ctx, seq)) malformed(arg);
+        }
+        const proto::ProtoList* elements = arrayOrOrderedElements(rt, ctx, seq);
+        pinData.reset(asRootable(elements));
+        const proto::proto_ulong n = elements ? elements->getSize(ctx) : 0;
+        for (proto::proto_ulong i = 0; i < n; ++i) {
+            const proto::ProtoObject* e = elements->getAt(ctx, listIndex(i));
+            if (!e || !isChained(ctx, e) || !isAssociation(rt, ctx, e)) malformed(e ? e : PROTO_NONE);
+            pairs.emplace_back(associationKey(rt, ctx, e), associationValue(rt, ctx, e));
+        }
+    } else {
+        malformed(arg);
+    }
+    const std::string className = classNameOf(b, ctx, cls);
+    const proto::ProtoList* cache = valueCache(rt, ctx, cls);
+    TransientPin pinCache(ctx, asObj(cache));
+    std::vector<const proto::ProtoObject*> args = constructorArguments(ctx, cache, r);
+    std::vector<bool> named(args.size(), false);
+    bool changed = false;
+    for (const auto& [key, value] : pairs) {
+        const proto::ProtoString* keyStr = key && key != PROTO_NONE ? key->asString(ctx) : nullptr;
+        if (!keyStr) refuseArgument("withAll: " + className + " has no field " + printStringOf(rt, ctx, key));
+        const std::string field = keyStr->toStdString(ctx);
+        long long source = -1;
+        if (layoutSlotOf(ctx, cache, field, source) < 0)
+            refuseArgument("withAll: " + className + " has no field '" + field + "'");
+        if (source < 0)
+            refuseArgument("withAll: '" + field + "' is a derived field of " + className
+                           + "; initialize computes it");
+        const auto s = static_cast<std::size_t>(source);
+        if (named[s]) refuseArgument("withAll: names the field '" + field + "' of " + className + " twice");
+        named[s] = true;
+        if (args[s] != value) changed = true;
+        args[s] = value;
+    }
+    if (!changed) return r;
+    return constructValue(rt, ctx, cls, args.data(), static_cast<int>(args.size()));
+}
+
+// `r = o` (addendum A5): `o` is a value of the same class (`==`) and every
+// non-derived field is `=`; derived fields are functions of the others.
+const proto::ProtoObject* prim_Value_equal(STRuntime& rt, proto::ProtoContext* ctx,
+                                           const proto::ProtoObject* r,
+                                           const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("= expects 1 arg");
+    const proto::ProtoObject* cls = valueClassOfInstance(ctx, r, "=");
+    const proto::ProtoObject* o = a[0];
+    if (!isChained(ctx, o) || o->getFirstParent(ctx) != cls) return PROTO_FALSE;
+    const proto::ProtoList* cache = valueCache(rt, ctx, cls);
+    TransientPin pinCache(ctx, asObj(cache));
+    const std::vector<const proto::ProtoObject*> mine = constructorArguments(ctx, cache, r);
+    const std::vector<const proto::ProtoObject*> theirs = constructorArguments(ctx, cache, o);
+    const proto::ProtoString* eq = proto::ProtoString::createSymbol(ctx, "=");
+    for (std::size_t i = 0; i < mine.size(); ++i) {
+        bool understood = false;
+        const proto::ProtoObject* same = sendDynamic(rt, ctx, mine[i], eq, &theirs[i], 1, &understood);
+        if (!understood || same != PROTO_TRUE) return PROTO_FALSE;
+    }
+    return PROTO_TRUE;
+}
+
+// `r hash` (addendum A5): the class's identity hash folded with each
+// non-derived field's hash through `__hashMix:`; deterministic within a run
+// and equal for `=` values.
+const proto::ProtoObject* prim_Value_hash(STRuntime& rt, proto::ProtoContext* ctx,
+                                          const proto::ProtoObject* r,
+                                          const proto::ProtoObject* const*, int) {
+    const proto::ProtoObject* cls = valueClassOfInstance(ctx, r, "hash");
+    const proto::ProtoList* cache = valueCache(rt, ctx, cls);
+    TransientPin pinCache(ctx, asObj(cache));
+    const std::vector<const proto::ProtoObject*> fields = constructorArguments(ctx, cache, r);
+    bool understood = false;
+    const proto::ProtoObject* h =
+        sendDynamic(rt, ctx, cls, proto::ProtoString::createSymbol(ctx, "identityHash"), nullptr, 0, &understood);
+    const proto::ProtoString* mix = proto::ProtoString::createSymbol(ctx, "__hashMix:");
+    for (const proto::ProtoObject* f : fields) {
+        if (!understood || !h || !h->isInteger(ctx)) throw NativeError("the hash of a value is not an Integer");
+        h = sendDynamic(rt, ctx, h, mix, &f, 1, &understood);
+    }
+    if (!understood || !h || !h->isInteger(ctx)) throw NativeError("the hash of a value is not an Integer");
+    return h;
+}
+
+// `r copy`, `r shallowCopy` (spec §5.8): a value never changes, so a copy is
+// indistinguishable from it; the receiver answers itself.
+const proto::ProtoObject* prim_Value_copy(STRuntime&, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                          const proto::ProtoObject* const*, int) {
+    valueClassOfInstance(ctx, r, "copy");
+    return r;
+}
+
+// `r deepCopy` (spec §5.8): a value of the receiver's class built through the
+// constructor from the deepCopy of each non-derived field; its initializers
+// run.
+const proto::ProtoObject* prim_Value_deepCopy(STRuntime& rt, proto::ProtoContext* ctx,
+                                              const proto::ProtoObject* r,
+                                              const proto::ProtoObject* const*, int) {
+    const proto::ProtoObject* cls = valueClassOfInstance(ctx, r, "deepCopy");
+    const proto::ProtoList* cache = valueCache(rt, ctx, cls);
+    TransientPin pinCache(ctx, asObj(cache));
+    std::vector<const proto::ProtoObject*> args = constructorArguments(ctx, cache, r);
+    // Each copy is kept in an immutable list until birth.
+    TransientPin pinCopies(ctx, nullptr);
+    const proto::ProtoList* copies = ctx->newList();
+    pinCopies.reset(asObj(copies));
+    const proto::ProtoString* deep = proto::ProtoString::createSymbol(ctx, "deepCopy");
+    for (const proto::ProtoObject*& f : args) {
+        bool understood = false;
+        const proto::ProtoObject* c = sendDynamic(rt, ctx, f, deep, nullptr, 0, &understood);
+        if (!understood) throw NativeError("deepCopy: a field does not understand deepCopy");
+        f = c ? c : PROTO_NONE;
+        copies = copies->appendLast(ctx, f);
+        pinCopies.reset(asObj(copies));
+    }
+    return constructValue(rt, ctx, cls, args.data(), static_cast<int>(args.size()));
+}
+
+constexpr proto::ProtoMethod kWithFieldMethod = &primitiveMethod<prim_Value_withField>;
+constexpr proto::ProtoMethod kWithAllMethod = &primitiveMethod<prim_Value_withAll>;
+constexpr proto::ProtoMethod kEqualMethod = &primitiveMethod<prim_Value_equal>;
+constexpr proto::ProtoMethod kHashMethod = &primitiveMethod<prim_Value_hash>;
+constexpr proto::ProtoMethod kCopyMethod = &primitiveMethod<prim_Value_copy>;
+constexpr proto::ProtoMethod kDeepCopyMethod = &primitiveMethod<prim_Value_deepCopy>;
+
+// Binds the primitive `method` under `selector` on `holder` unless it is
+// already bound there.
+void bindGenerated(proto::ProtoContext* ctx, const proto::ProtoObject* holder, const char* selector,
+                   proto::ProtoMethod method) {
+    const proto::ProtoString* key = proto::ProtoString::createSymbol(ctx, selector);
+    if (isGenerated(ctx, holder->getOwnAttributeDirect(ctx, key), method)) return;
+    const proto::ProtoObject* cell = ctx->fromMethod(nullptr, method);
+    TransientPin pin(ctx, cell);
+    holder->setAttribute(ctx, key, cell);
+}
+
+// Removes the primitive `method` bound under `selector` on `holder`, if any.
+void unbindGenerated(proto::ProtoContext* ctx, const proto::ProtoObject* holder, const char* selector,
+                     proto::ProtoMethod method) {
+    const proto::ProtoString* key = proto::ProtoString::createSymbol(ctx, selector);
+    if (isGenerated(ctx, holder->getOwnAttributeDirect(ctx, key), method))
+        holder->removeAttribute(ctx, key);
+}
+
+// Whether `v` is a generated withX: method.
+bool isGeneratedUpdater(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* v) {
+    if (!v || v == PROTO_NONE || !isChained(ctx, v)) return false;
+    const BytecodeModule* code = blockCodeOf(ctx, v->getOwnAttributeDirect(ctx, rt.bootstrap().sym.bcPtr));
+    return code && code->sourceName() == kUpdaterSource;
+}
+
+// The withX: of `field` (addendum A5): `PUSH_SELF; PUSH_CONST #field;
+// PUSH_LOCAL 1; SEND_KEYWORD #__withField:value:; RETURN_TOP`, a method
+// object as buildReader makes one.
+const proto::ProtoObject* buildUpdater(STRuntime& rt, proto::ProtoContext* ctx,
+                                       const std::string& className, const std::string& field) {
+    const Bootstrap& b = rt.bootstrap();
+    auto module = std::make_unique<BytecodeModule>();
+    module->setArgCount(2);                                  // local 0 is self, local 1 the value
+    module->emit(Op::PUSH_SELF, 0);
+    module->emitWide(Op::PUSH_CONST, static_cast<unsigned int>(module->internSymbol(field)));
+    module->emitWide(Op::PUSH_LOCAL, 1);
+    module->emitWide(Op::SEND_KEYWORD, static_cast<unsigned int>(module->internSymbol("__withField:value:")));
+    module->emit(Op::RETURN_TOP, 0);
+    module->setLocalNames({"self", "value"});
+    module->setDefiningClass(className);
+    module->setDebugName(className + ">>" + withSelectorFor(field));
+    module->setSourceName(kUpdaterSource);
+    const BytecodeModule& code = rt.adoptModule(std::move(module));
+    const proto::ProtoObject* codeRef = blockCodeRefFor(rt, ctx, code);
+    TransientPin pinCode(ctx, codeRef);
+    const proto::ProtoString* names[4] = {b.sym.bcPtr, b.sym.captured, b.sym.homeFrame, b.sym.blockSelf};
+    const proto::ProtoObject* values[4] = {codeRef, PROTO_NONE, ctx->fromLong(0), PROTO_NONE};
+    return b.closureTemplate->setAttributes(ctx, 4, names, values);
+}
+
+// The generated updates of `cls` (spec §5.2, addendum A5), on the class
+// itself, where V8 keeps every user method off their selectors: one withX:
+// per own non-derived field (a subclass inherits its superclass's), and, on a
+// root value class, the shared withAll: and __withField:value:. A
+// redeclaration removes the withX: of a field it no longer has.
+void installUpdaters(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    const std::vector<std::string> fields = ownWords(ctx, cls, valueFieldsKey(ctx));
+    const std::string record = joinNames(fields);
+    const std::string previous = ownText(ctx, cls, valueUpdatersKey(ctx));
+    auto* mcls = const_cast<proto::ProtoObject*>(cls);
+    for (const std::string& f : splitNames(previous)) {
+        if (std::find(fields.begin(), fields.end(), f) != fields.end()) continue;
+        const proto::ProtoString* key = proto::ProtoString::createSymbol(ctx, withSelectorFor(f).c_str());
+        if (isGeneratedUpdater(rt, ctx, cls->getOwnAttributeDirect(ctx, key))) mcls->removeAttribute(ctx, key);
+    }
+    const std::string className = classNameOf(rt.bootstrap(), ctx, cls);
+    for (const std::string& f : fields) {
+        const proto::ProtoString* key = proto::ProtoString::createSymbol(ctx, withSelectorFor(f).c_str());
+        if (isGeneratedUpdater(rt, ctx, cls->getOwnAttributeDirect(ctx, key))) continue;
+        const proto::ProtoObject* updater = buildUpdater(rt, ctx, className, f);
+        TransientPin pinUpdater(ctx, updater);
+        stampDefiningClass(rt, ctx, cls, updater);
+        mcls->setAttribute(ctx, key, updater);
+    }
+    if (previous != record || cls->hasOwnAttribute(ctx, valueUpdatersKey(ctx)) != PROTO_TRUE)
+        mcls->setAttribute(ctx, valueUpdatersKey(ctx), ctx->fromUTF8String(record.c_str()));
+    if (valueSuperclass(rt.bootstrap(), ctx, cls)) return;   // inherited from the root
+    bindGenerated(ctx, cls, "withAll:", kWithAllMethod);
+    bindGenerated(ctx, cls, "__withField:value:", kWithFieldMethod);
+}
+
+// The overridable shared protocol (addendum A5, plan decision D-c): `=`,
+// `hash`, `copy`, `shallowCopy` and `deepCopy` on the hidden parent of a root
+// value class only. A value subclass reaches them through its superclass, so
+// a user's override on the superclass applies to the subclass too.
+void installSharedProtocol(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                           const proto::ProtoObject* h) {
+    struct Entry { const char* selector; proto::ProtoMethod method; };
+    static constexpr Entry kShared[] = {{"=", kEqualMethod},         {"hash", kHashMethod},
+                                        {"copy", kCopyMethod},       {"shallowCopy", kCopyMethod},
+                                        {"deepCopy", kDeepCopyMethod}};
+    const bool root = valueSuperclass(rt.bootstrap(), ctx, cls) == nullptr;
+    for (const Entry& e : kShared) {
+        if (root) bindGenerated(ctx, h, e.selector, e.method);
+        else unbindGenerated(ctx, h, e.selector, e.method);
+    }
+}
+
 } // namespace
 
 bool isValueClass(STRuntime&, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
@@ -574,6 +942,7 @@ void checkValueDeclaration(STRuntime& rt, proto::ProtoContext* ctx, const proto:
     std::vector<std::string> fields = inherited;
     fields.insert(fields.end(), ownFields.begin(), ownFields.end());
     checkValueConstructorFree(rt, ctx, cls, fields);
+    checkValueUpdatesFree(rt, ctx, cls, ownFields);
 }
 
 void checkValueClassMixin(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
@@ -603,7 +972,10 @@ void declareValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::Pro
 void installValueProtocol(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
     if (!isChained(ctx, cls) || !ownsValueMark(ctx, cls)) return;
     installClassSide(rt, ctx, cls, ownValueConstructorOf(rt, ctx, cls));
-    installReaders(rt, ctx, cls, ensureValueProtocol(ctx, cls, rt.bootstrap().objectProto));
+    installUpdaters(rt, ctx, cls);
+    const proto::ProtoObject* h = ensureValueProtocol(ctx, cls, rt.bootstrap().objectProto);
+    installReaders(rt, ctx, cls, h);
+    installSharedProtocol(rt, ctx, cls, h);
 }
 
 void checkValueConstructorFree(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
@@ -618,6 +990,26 @@ void checkValueConstructorFree(STRuntime& rt, proto::ProtoContext* ctx, const pr
         || isGenerated(ctx, own, kRefuseMethod))
         return;
     refuse(valueConstructorRedefinitionText(selector, classNameOf(b, ctx, cls)));
+}
+
+bool isValueUpdateSelector(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                           const std::string& selector) {
+    if (selector.size() < 5 || selector.compare(0, 4, "with") != 0 || !isValueClass(rt, ctx, cls)) return false;
+    if (selector == "withAll:") return true;
+    for (const std::string& f : valueFieldsOf(rt, ctx, cls))
+        if (withSelectorFor(f) == selector) return true;
+    return false;
+}
+
+void checkValueUpdatesFree(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                           const std::vector<std::string>& ownFields) {
+    for (const std::string& f : ownFields) {
+        const std::string selector = withSelectorFor(f);
+        const proto::ProtoObject* own =
+            cls->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, selector.c_str()));
+        if (!own || own == PROTO_NONE || isGeneratedUpdater(rt, ctx, own)) continue;
+        refuse(valueUpdateRedefinitionText(selector, classNameOf(rt.bootstrap(), ctx, cls)));
+    }
 }
 
 std::string ownValueConstructorOf(STRuntime&, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {

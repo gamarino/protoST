@@ -997,6 +997,7 @@ Parent §12 V1–V17 are unchanged. New ids:
 | VC4 | a mutator sent to a read-only literal `Array` (§5.3) | `ModificationForbidden` | `a literal Array is read-only: at:put: cannot change it; send copy for a writable Array` |
 | VC5 | `key:`, `value:` or `key:value:` sent to an immutable `Association` (§5.4) | `ModificationForbidden` | `an Association is a value: value: cannot change it; answer a new one with withValue:` (`withKey:` for `key:`; `key:value:` names `->`) |
 | V12, derived field (added in implementation, Task 5) | assigning a derived field outside `initialize`; a derived field has no `withX:` (parent §5.5) | compile/install error | `cannot assign to the field 'area' of the value class Rect: a value is complete at birth; initialize derives it (line N)` |
+| V8, updates (added in implementation, Task 6) | defining a generated `withX:` or `withAll:` on a value class (parent §5.2; parent §12 gives only the constructor's text) | compile/install error | `withX: is a generated update of the value class Pt and cannot be redefined; give your method another name (line N)` (`withAll:` alike) |
 | V21 (added in implementation, Task 5) | a value class constructed after it was redeclared with other fields while it kept an `initialize` compiled for the old ones (a later REPL input or module) | `Error` | `the initialize of the value class Pt was compiled for other fields than it has now; define it again` |
 
 Index and key errors are the existing ones: `SubscriptOutOfBounds` (as
@@ -1004,7 +1005,7 @@ Index and key errors are the existing ones: `SubscriptOutOfBounds` (as
 conformance): *is a value*, *cannot change it*, *answer a new one with*,
 *native representation*, *valueSubclass: only*, *keeps the kind*, *cannot be
 subclassed*, *is read-only*, *send copy*, *initialize derives it*, *was
-compiled for other fields than it has now*, plus the parent's pinned phrases.
+compiled for other fields than it has now*, *generated update*, plus the parent's pinned phrases.
 
 ## 8. Migration, compatibility and documentation
 

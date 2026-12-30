@@ -1728,7 +1728,8 @@ value, its **fields**, is fixed when the value is born. A value can be held,
 shared and sent between actors and threads without a lock or a proxy, and a
 change answers a new value. This section grows with the release; 0.20.0's
 declaration and its checks, the generated constructor and the readers, birth
-through `initialize` and the compile-time rules are described here.
+through `initialize`, the compile-time rules, updates, equality and copying
+are described here.
 
 #### 4.14.1 Declaration
 
@@ -1828,6 +1829,9 @@ binding), not when it is compiled (spec §5.2):
 |---|---|---|
 | class | the **constructor**: the non-derived fields as keywords, inherited fields first (root value class down), then the class's own in declaration order: `Point x:y:`, `Point3D x:y:z:`. With no non-derived field it is `new`. | Builds the value. |
 | instance | one **reader** per field, derived fields included: `x`, `y`, `area` | Answers the field. |
+| instance | **`withX:`** for every non-derived field, own and inherited | A new value with that field replaced (§4.14.5). |
+| instance | **`withAll:`** | A new value with several fields replaced in one birth (§4.14.5). |
+| instance | **`=`** and **`hash`**; **`copy`**, **`shallowCopy`**, **`deepCopy`** | Equality by fields; copying (§4.14.6). |
 
 <!-- snippet-group: value-protocol -->
 ```smalltalk
@@ -1886,6 +1890,7 @@ Pt origin x.                       "=> 0"
 | V5 | `new` (with non-derived fields), `new:`, `basicNew`, `basicNew:` or `newChild` on a value class | `Error` | `Pt is a value class: make one with x:y:` |
 | V6 | an inherited constructor sent to a value subclass | `Error` | `Pt3 is made with x:y:z:, not x:y:` |
 | V8 | a class-side method under the generated constructor's selector | compile/install error | `x:y: is the generated constructor of the value class Pt and cannot be redefined; give your constructor another name (line N)` |
+| V8 | a method under a generated `withX:` or `withAll:` (§4.14.5) | compile/install error | `withX: is a generated update of the value class Pt and cannot be redefined; give your method another name (line N)` |
 
 #### 4.14.3 Birth and `initialize`
 
@@ -1997,6 +2002,114 @@ analysis (§4.5) for a value class, since nothing is assigned.
 | V11 | `initialize` sent to a value | `Error` | `initialize of the value class Pt runs only before birth, from x:y:` |
 | V21 | a construction after a redeclaration with other fields left the class's `initialize` compiled for the old ones | `Error` | `the initialize of the value class Pt was compiled for other fields than it has now; define it again` |
 | V12 | assigning a field outside `initialize` | compile/install error | `cannot assign to the field 'x' of the value class Pt: a value is complete at birth; answer a new one with withX: (line N)`; for a derived field the text ends `a value is complete at birth; initialize derives it (line N)` |
+
+#### 4.14.5 Updates: `withX:` and `withAll:`
+
+A value never changes; an update answers a new value (spec §5.4).
+
+- **`withX:`** changes one field: `p withX: 3` answers a new value of the
+  *receiver's* class (a value subclass included) with `x` replaced and every
+  other non-derived field copied. It is exactly the class's constructor
+  called with those fields, so every pre-birth initializer runs again and the
+  invariants hold for the new value; derived fields are computed again.
+  There is one `withX:` per non-derived field, own and inherited
+  (`lowBound` gives `withLowBound:`, `_oid` gives `with_oid:`).
+- **`withAll:`** changes several fields in one birth. Its argument is a
+  collection of `field -> value` associations (`{ #low -> 5. #high -> 10 }`,
+  an `OrderedCollection`), or a `Dictionary`, whose entries are taken. A key
+  is a `Symbol` or a `String`. Every pre-birth initializer runs once, over
+  the final values.
+- **The fields are read raw.** Both read the receiver's fields themselves,
+  never its readers, so an overridden reader does not leak into the copy.
+- **Identity.** When the new value is identical (`==`) to the current one,
+  `withX:` answers the receiver and nothing is born; so does `withAll:` when
+  every named value is identical, or the collection is empty.
+- **Neither can be redefined** (V8): a method under one of their selectors
+  is a compile error for a class the compiler can see, and an install error
+  for any other.
+
+Several fields that must change together change with `withAll:`, not with
+chained `withX:`. Each `withX:` is a birth, and each birth is validated, so a
+chain passes through intermediate values that can break a cross-field
+invariant the final value satisfies:
+
+<!-- snippet-group: value-updates -->
+```smalltalk
+Object valueSubclass: #Bounds
+  instanceVariableNames: 'low high'.
+
+Bounds >> initialize
+  low <= high ifFalse: [
+    ^ InvalidArgument signal: 'Bounds: low ' , low printString , ' > high ' , high printString].
+
+Object valueSubclass: #Rect
+  instanceVariableNames: 'width height'
+  derivedNames: 'area'.
+
+Rect >> initialize
+  area := width * height.
+
+[((Bounds low: 0 high: 3) withLow: 5) withHigh: 10] on: InvalidArgument do: [:e | e messageText].  "=> 'Bounds: low 5 > high 3'"
+((Bounds low: 0 high: 3) withAll: { #low -> 5. #high -> 10 }) low.                                "=> 5"
+((Rect width: 3 height: 4) withWidth: 5) area.                                                     "=> 20"
+((Bounds low: 0 high: 3) withAll: (Dictionary new at: 'high' put: 7; yourself)) high.             "=> 7"
+```
+
+The checks of `withAll:` are all made before anything runs; each signals an
+`InvalidArgument` (spec §12):
+
+| Id | When | Text |
+|---|---|---|
+| V14 | a key that names no field of the receiver's class | `withAll: Bounds has no field 'width'` |
+| V15 | a key that names a derived field (`initialize` computes it, it is never given) | `withAll: 'area' is a derived field of Rect; initialize computes it` |
+| V16 | a field named twice, even with the same value (`#low` and `'low'` are one name) | `withAll: names the field 'low' of Bounds twice` |
+| V17 | an element that is not an `Association`, or an argument that is not a collection | `withAll: expects field -> value Associations, not 3` |
+
+A brace literal of associations creates a mutable `Array` and mutable
+`Association`s for the call; a `Dictionary` argument built once can be
+passed to many `withAll:` sends, which read its entries directly.
+
+#### 4.14.6 Equality, copying, no freeze
+
+- **`=`** answers true for a value of the same class (`==`) whose non-derived
+  fields are each `=`; derived fields are functions of the others and are not
+  compared. **`hash`** folds the class's identity hash with each non-derived
+  field's `hash`, so `=` values have equal hashes within a run. Values work
+  as `Dictionary` keys and `Set` elements. Two constructions with equal
+  fields are `=` but not `==`: values are not interned.
+- **`copy` and `shallowCopy` answer the receiver.** A value never changes, so
+  a copy is indistinguishable from it, as with a `String` or a number.
+- **`deepCopy`** answers a new value of the same class, built through the
+  constructor from the `deepCopy` of each non-derived field; its initializers
+  run. It is `=` to the receiver, not `==`.
+- `=`, `hash`, `copy`, `shallowCopy` and `deepCopy` live on the hidden
+  parent with the readers, so a method on the class overrides them, and a
+  value subclass inherits an override of its superclass.
+- **Immutability is shallow.** A field's binding never changes, but a field
+  may refer to a mutable object (an `OrderedCollection`, a mutable instance),
+  and that object may change. The generated `=` and `hash` read the fields'
+  own `=` and `hash`, so a value whose field holds a mutable object can change
+  its `=` and `hash`: such a value should not be a `Dictionary` key or a
+  `Set` element. A value whose fields hold only values, immutable kernel
+  objects (numbers, `String`, `ByteArray`, blocks) or actor references is
+  immutable all the way down; that is the recommended form, not a checked
+  one.
+- **No freeze.** protoST offers no way to turn a mutable instance into a
+  value: the copy would be a different object, so references to the mutable
+  original would stay mutable, and the mutable phase before the freeze is
+  where a half-built object escapes. Birth from the constructor has neither
+  problem.
+
+<!-- snippet-group: value-equality -->
+```smalltalk
+Object valueSubclass: #Pt
+  instanceVariableNames: 'x y'.
+
+(Pt x: 1 y: 2) = (Pt x: 1 y: 2).                                  "=> true"
+(Pt x: 1 y: 2) hash = (Pt x: 1 y: 2) hash.                        "=> true"
+(Set new add: (Pt x: 1 y: 2); add: (Pt x: 1 y: 2); yourself) size. "=> 1"
+| p | p := Pt x: 1 y: 2. { p copy == p. p deepCopy = p. p deepCopy == p }.  "=> #(true true false)"
+```
 
 ---
 
@@ -3334,8 +3447,11 @@ s record: 5; record: -2.
 ```
 
 `Range` is never changed after its constructor answers it, which is what
-makes a version safe to keep; declared value classes, which the runtime
-keeps immutable, are planned for a later release.
+makes a version safe to keep. A value class (§4.14) makes that a guarantee:
+declared with `Object valueSubclass: #Range instanceVariableNames: 'low
+high'`, its values are immutable, its `initialize` checks the invariant
+before every birth, and `r withAll: { #low -> … . #high -> … }` changes both
+fields in one validated birth.
 
 The same four steps appear at every level: a snapshot, a pure computation,
 a conditional publish, and a re-run on conflict.
@@ -3345,7 +3461,7 @@ a conditional publish, and a re-run on conflict.
 | attribute, raw | one variable | read it | any | `compareAndSet:from:to:` | answers `false`; the caller loops |
 | attribute, managed | one variable | `update:with:` reads it | pure block | CAS | re-reads, re-runs the block |
 | cell | an `Atom` | `value` | pure block | `swap:` / `value:ifCurrent:` | same |
-| invariant | a value in an atomic variable | `update:with:` | block over the value's constructor | CAS | same |
+| invariant | a value-class value in an atomic variable (§4.14) | `update:with:` | block over the value's constructor, `withX:` or `withAll:` | CAS | same |
 | database | a protoBaseST transaction | snapshot at the transaction's start | the block passed to `run:` | commit | `PBConflictError`; `run:` re-runs the block with a fresh transaction, with backoff |
 
 A run of assignments (§4.5) is not this tool: it makes several writes

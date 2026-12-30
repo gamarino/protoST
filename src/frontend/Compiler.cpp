@@ -630,6 +630,25 @@ static std::string valueConstructorInView(
     return fields.empty() ? std::string("new") : constructorSelectorFor(fields);
 }
 
+// Whether `selector` is a generated update (`withAll:`, or the withX: of a
+// non-derived field, own or inherited) of the value class `className`, when
+// the compiler sees its whole chain of value classes (V8, spec §5.2). A class
+// it cannot see whole is left to the install-time check.
+static bool isValueUpdateInView(const std::unordered_map<std::string, Compiler::ClassInfo>& classes,
+                                const std::string& className, const std::string& selector) {
+    if (selector.compare(0, 4, "with") != 0 || valueConstructorInView(classes, className).empty())
+        return false;
+    if (selector == "withAll:") return true;
+    std::unordered_set<std::string> seen;
+    for (std::string cur = className;;) {
+        auto it = classes.find(cur);
+        if (it == classes.end() || !it->second.isValue || !seen.insert(cur).second) return false;
+        for (const std::string& f : it->second.valueFields)
+            if (valueWithSelectorFor(f) == selector) return true;
+        cur = it->second.superclassName;
+    }
+}
+
 IvarModifier Compiler::modifierThroughChain(const std::string& cls, const std::string& name) const {
     IvarModifier out = IvarModifier::Plain;
     std::unordered_set<std::string> seen;
@@ -1126,6 +1145,11 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
         if (n.boolFlag && !currentMethodLate_ && !n.stringList.empty()
             && n.stringList[0] == valueConstructorInView(classes_, n.text))
             error(valueConstructorRedefinitionText(n.stringList[0], n.text)
+                  + " (line " + std::to_string(headerLine) + ")");
+        // V8: nor, instance side, a generated withX: or withAll:.
+        if (!n.boolFlag && !currentMethodLate_ && !n.stringList.empty()
+            && isValueUpdateInView(classes_, n.text, n.stringList[0]))
+            error(valueUpdateRedefinitionText(n.stringList[0], n.text)
                   + " (line " + std::to_string(headerLine) + ")");
         currentMethodDebugName_     = n.text + ">>" + (n.stringList.empty() ? std::string("<method>") : n.stringList[0]);
         reportDuplicateNames(n.stringList, 1,

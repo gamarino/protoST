@@ -31,8 +31,17 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   the constructor of a class without non-derived fields), `new:`,
   `basicNew`, `basicNew:` and `newChild` are refused (V5), an inherited
   constructor sent to a value subclass is refused (V6), and the constructor
-  cannot be redefined (V8). Updates (`withX:`, `withAll:`) and equality
-  come with the rest of 0.20.0.
+  cannot be redefined (V8).
+- **Value updates, equality and copies** (`docs/LANGUAGE.md` §4.14.5,
+  §4.14.6): `p withX: 3` answers a new value with one field replaced, and
+  `b withAll: { #low -> 5. #high -> 10 }` (or a `Dictionary`) several in one
+  birth, validated once; both run the class's initializers again, answer the
+  receiver when nothing changes and make no mutable object. A `withAll:` key
+  that names no field (V14), a derived field (V15) or a field twice (V16),
+  and a malformed argument (V17) signal `InvalidArgument` before anything
+  runs. `withX:` and `withAll:` cannot be redefined (V8). `=` and `hash`
+  compare the non-derived fields; `copy` and `shallowCopy` answer the
+  receiver, and `deepCopy` builds a new value through the constructor.
 - **Pre-birth `initialize` for value classes** (`docs/LANGUAGE.md` §4.14.3,
   §4.14.4): a value class's `initialize` validates and derives fields before
   the value is born. Its fields are temporaries it may read and assign; the

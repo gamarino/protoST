@@ -125,6 +125,17 @@ inline std::string valueConstructorRedefinitionText(const std::string& selector,
            + " and cannot be redefined; give your constructor another name";
 }
 
+// V8's text for a generated update of a value class (`withX:` or `withAll:`,
+// explicit-state spec §5.2, §12; the wording is this implementation's, the
+// spec pins only the constructor's), without the line: `withX: is a
+// generated update of the value class Pt and cannot be redefined; give your
+// method another name`. The compiler and the install-time check share it.
+inline std::string valueUpdateRedefinitionText(const std::string& selector,
+                                               const std::string& className) {
+    return selector + " is a generated update of the value class " + className
+           + " and cannot be redefined; give your method another name";
+}
+
 // The selector of the one-field update of the value field `field`: "withX:",
 // "withLowBound:", "with_oid:" (a leading underscore is kept, spec §5.2).
 inline std::string valueWithSelectorFor(const std::string& field) {

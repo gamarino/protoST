@@ -96,7 +96,15 @@ void declareValueClass(STRuntime&, proto::ProtoContext*, const proto::ProtoObjec
 //   method under one of these selectors is kept: only a generated method is
 //   ever replaced or removed;
 // - on its hidden protocol parent (D-c), one reader per own field, derived
-//   included: hand-built `PUSH_OWN_INSTVAR f; RETURN_TOP`.
+//   included: hand-built `PUSH_OWN_INSTVAR f; RETURN_TOP`;
+// - on the class, one withX: per own non-derived field (hand-built `PUSH_SELF;
+//   PUSH_CONST #x; PUSH_LOCAL 1; SEND_KEYWORD #__withField:value:;
+//   RETURN_TOP`), and on a root value class the shared primitives `withAll:`
+//   and `__withField:value:` (spec §5.4). V8 keeps user methods off them;
+// - on the hidden parent of a root value class, the shared primitives `=`,
+//   `hash`, `copy`, `shallowCopy` and `deepCopy` (addendum A5, spec §5.8),
+//   which a value subclass inherits, so an override on a class applies to its
+//   value subclasses too.
 //
 // The hidden parent is an unnamed mutable child of the class's superclass,
 // recorded on the class under `__value_protocol__` and owning
@@ -118,6 +126,20 @@ void installValueProtocol(STRuntime& rt, proto::ProtoContext* ctx, const proto::
 // ClassedErrorSignal (Error) with V8's text when it would.
 void checkValueConstructorFree(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
                                const std::vector<std::string>& fields);
+
+// V8 for the generated updates (spec §5.2): whether `selector` is `withAll:`
+// or the withX: of a non-derived field, own or inherited, of the value class
+// `cls`. False for any other class. __installMethod:as: refuses a user
+// method under such a selector.
+bool isValueUpdateSelector(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                           const std::string& selector);
+
+// V8 before a declaration changes anything: none of the withX: selectors the
+// own non-derived fields `ownFields` generate is held on `cls` by a user's
+// method (a method defined before a redeclaration added the field). Throws a
+// ClassedErrorSignal (Error) with V8's text when one is.
+void checkValueUpdatesFree(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                           const std::vector<std::string>& ownFields);
 
 // The selector of the generated constructor `cls` records itself (its own
 // `__value_constructor__`), or "" when `cls` is not a value class.

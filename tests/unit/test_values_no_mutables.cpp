@@ -120,3 +120,53 @@ TEST_CASE("Values: births through initialize add no mutable-table entry", "[valu
     CHECK(born <= kHandleSlack);
     CHECK(entries <= kHandleSlack);
 }
+
+// Explicit-state spec §5.4, addendum A5, pre-flight ruling C20: an update is
+// one birth through the construction path, so 10 000 chained withX: make no
+// mutable, and neither do 1 000 withAll: whose Dictionary argument (one
+// mutable, built once outside the loop) is read through its entries, never
+// through `associations`. Every 100th value is kept in one pre-sized Array.
+TEST_CASE("Values: withX: and withAll: add no mutable-table entry", "[values][handles]") {
+    const char* setup = "Object valueSubclass: #Pt instanceVariableNames: 'x y'.";
+    const char* body =
+        "| p kept d q |\n"
+        "kept := Array new: 100.\n"
+        "p := Pt x: 0 y: 0.\n"
+        "1 to: 10000 do: [:i | p := p withX: i. i \\\\ 100 = 0 ifTrue: [kept at: i // 100 put: p]].\n"
+        "(p x = 10000 and: [(kept at: 7) x = 700]) ifFalse: [Error signal: 'withX: answered the wrong value'].\n"
+        "d := Dictionary new. d at: #y put: 5.\n"
+        "q := p.\n"
+        "1 to: 1000 do: [:i | q := (q withX: i) withAll: d].\n"
+        "(q x = 1000 and: [q y = 5]) ifFalse: [Error signal: 'withAll: answered the wrong value'].\n"
+        "{ p. q. kept }.";
+    Host births;
+    const long long born = birthDelta(births, setup, body);
+    Host handles;
+    const long long entries = handleDelta(handles, setup, body);
+    WARN("withX: and withAll:: births " << born << ", table entries " << entries);
+    CHECK(born <= kHandleSlack);
+    CHECK(entries <= kHandleSlack);
+}
+
+// Explicit-state spec §5.8: copy and shallowCopy answer the receiver, and
+// deepCopy, =, and hash read the fields and birth through the constructor:
+// none of them makes a mutable.
+TEST_CASE("Values: copies, = and hash of values add no mutable-table entry", "[values][handles]") {
+    const char* setup = "Object valueSubclass: #Pt instanceVariableNames: 'x y'.";
+    const char* body =
+        "| p d n |\n"
+        "p := Pt x: 1 y: 2. n := 0.\n"
+        "1 to: 10000 do: [:i |\n"
+        "  (p copy == p and: [p shallowCopy == p]) ifFalse: [Error signal: 'a copy is not the receiver'].\n"
+        "  d := p deepCopy.\n"
+        "  (d = p and: [d hash = p hash]) ifTrue: [n := n + 1]].\n"
+        "n = 10000 ifFalse: [Error signal: 'deepCopy is not equal'].\n"
+        "d.";
+    Host births;
+    const long long born = birthDelta(births, setup, body);
+    Host handles;
+    const long long entries = handleDelta(handles, setup, body);
+    WARN("copies, = and hash: births " << born << ", table entries " << entries);
+    CHECK(born <= kHandleSlack);
+    CHECK(entries <= kHandleSlack);
+}
