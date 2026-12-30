@@ -47,7 +47,8 @@ const proto::ProtoObject* asRootable(const proto::ProtoList* list);
 // `size` and `at:`, kept in a list answered as `snapshot`).
 // `snapshot` receives the store the elements point into (nullptr when there
 // is none); the caller keeps it pinned while it uses `out`. Answers false,
-// leaving `out` empty, for any other object, including a user Collection
+// leaving `out` empty, for any other object, including the class object
+// Interval, an Interval whose `size` is not an Integer, and a user Collection
 // subclass without a native store, which can only be walked through its
 // do: (which gathers into a mutable collection).
 bool collectionElementsWithoutMutable(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,

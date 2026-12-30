@@ -99,6 +99,14 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   its CLI test `cli_setinstvar_deprecation` are retired; conformance 85
   (`setinstvar-alias`) is replaced by 86 (`setinstvar-removed`).
 
+### Fixed
+
+- The collection primitives no longer read a `NumericInterval` (Float or
+  Fraction bounds, or an empty interval) as empty: `#(1) , (0.5 to: 2)`
+  answers `#(1 0.5 1.5)`, and `withAll:` and `addAll:` take its elements
+  (STATUS S52). The class object `Interval` is refused as any other
+  non-collection argument.
+
 ## 0.19.3 — 2026-12-28
 
 Patch release: a leaner interpreter, with no API change. **Requires protoCore

@@ -555,6 +555,41 @@ bool isIntervalBacked(STRuntime& rt, proto::ProtoContext* ctx,
     return false;
 }
 
+// The native `start` bound of an Interval, or nullptr when it carries none:
+// the kernel's NumericInterval (an Interval subclass holding its bounds in
+// instance variables) has no native bounds, and reading the defaults would
+// answer no element. Such an Interval is read by computedIntervalElements.
+const proto::ProtoObject* nativeIntervalStart(STRuntime& rt, proto::ProtoContext* ctx,
+                                              const proto::ProtoObject* iv) {
+    const proto::ProtoObject* start = iv->getAttribute(ctx, intervalStartKey(rt));
+    return start == PROTO_NONE ? nullptr : start;
+}
+
+// The elements of an Interval without native bounds (Float or Fraction bounds,
+// or an empty interval), computed by its own `size` and `at:` into an
+// immutable list the caller pins. Answers false for the class object, which
+// is no collection, and for a receiver whose `size` is not an Integer.
+bool computedIntervalElements(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* iv,
+                              const proto::ProtoList*& computed) {
+    const proto::ProtoObject* own = iv->getOwnAttributeDirect(ctx, rt.bootstrap().sym.className);
+    if (own && own != PROTO_NONE) return false;
+    bool understood = false;
+    const proto::ProtoObject* sizeObj = sendDynamic(
+        rt, ctx, iv, proto::ProtoString::createSymbol(ctx, "size"), nullptr, 0, &understood);
+    if (!understood || !sizeObj || !sizeObj->isInteger(ctx)) return false;
+    const long long n = sizeObj->asLong(ctx);
+    const proto::ProtoString* atSel = proto::ProtoString::createSymbol(ctx, "at:");
+    computed = ctx->newList();
+    TransientPin pinComputed(ctx, reinterpret_cast<const proto::ProtoObject*>(computed));
+    for (long long i = 1; i <= n; ++i) {
+        const proto::ProtoObject* index = ctx->fromLong(i);
+        const proto::ProtoObject* e = sendDynamic(rt, ctx, iv, atSel, &index, 1, &understood);
+        computed = computed->appendLast(ctx, e ? e : PROTO_NONE);
+        pinComputed.reset(reinterpret_cast<const proto::ProtoObject*>(computed));
+    }
+    return true;
+}
+
 } // namespace
 
 // --- makeIntervalInstance — the canonical Interval constructor -------------
@@ -769,16 +804,30 @@ bool forEachElement(STRuntime& rt, proto::ProtoContext* ctx,
     // prototype identity and compute each element on demand: stride from
     // `start` by `step` while not past `stop`. After this arm the whole
     // derived protocol (`collect:`/`select:`/`inject:into:`/…) works on it.
+    // An Interval without native bounds (NumericInterval) computes its
+    // elements itself; one that cannot be read that way falls through.
     if (isIntervalBacked(rt, ctx, collection)) {
-        long long start = intervalAttr(rt, ctx, collection, intervalStartKey(rt), 1);
-        long long stop  = intervalAttr(rt, ctx, collection, intervalStopKey(rt), 0);
-        long long step  = intervalAttr(rt, ctx, collection, intervalStepKey(rt), 1);
-        long long n     = intervalSize(start, stop, step);
-        long long cur   = start;
-        for (long long i = 0; i < n; ++i, cur += step) {
-            if (!fn(ctx->fromLong(cur))) return false;
+        if (const proto::ProtoObject* startObj = nativeIntervalStart(rt, ctx, collection)) {
+            long long start = startObj->asLong(ctx);
+            long long stop  = intervalAttr(rt, ctx, collection, intervalStopKey(rt), 0);
+            long long step  = intervalAttr(rt, ctx, collection, intervalStepKey(rt), 1);
+            long long n     = intervalSize(start, stop, step);
+            long long cur   = start;
+            for (long long i = 0; i < n; ++i, cur += step) {
+                if (!fn(ctx->fromLong(cur))) return false;
+            }
+            return true;
         }
-        return true;
+        const proto::ProtoList* computed = nullptr;
+        if (computedIntervalElements(rt, ctx, collection, computed)) {
+            TransientPin pinComputed(ctx, reinterpret_cast<const proto::ProtoObject*>(computed));
+            const proto::proto_ulong n = computed->getSize(ctx);
+            for (proto::proto_ulong i = 0; i < n; ++i) {
+                const proto::ProtoObject* e = computed->getAt(ctx, listIndex(i));
+                if (!fn(e ? e : PROTO_NONE)) return false;
+            }
+            return true;
+        }
     }
     if (isListBacked(rt, ctx, collection)) {
         const proto::ProtoList* data = arrayData(rt, ctx, collection);
@@ -2961,43 +3010,25 @@ bool collectionElementsWithoutMutable(STRuntime& rt, proto::ProtoContext* ctx, c
     if (!coll || coll == PROTO_NONE) return false;
     // The same arms as forEachElement, without its last one (a user
     // collection iterated through its do:, which gathers into a mutable).
-    // An Interval is native only when it carries the native bounds: the
-    // kernel's NumericInterval (an Interval subclass holding its bounds in
-    // instance variables) has none, and reading the defaults would answer no
-    // element; it is read below, through its own size and at:.
-    const proto::ProtoObject* nativeStart = coll->getAttribute(ctx, intervalStartKey(rt));
-    if (isIntervalBacked(rt, ctx, coll) && nativeStart && nativeStart != PROTO_NONE) {
-        const long long start = intervalAttr(rt, ctx, coll, intervalStartKey(rt), 1);
-        const long long stop  = intervalAttr(rt, ctx, coll, intervalStopKey(rt), 0);
-        const long long step  = intervalAttr(rt, ctx, coll, intervalStepKey(rt), 1);
-        const long long n     = intervalSize(start, stop, step);
-        long long cur = start;
-        for (long long i = 0; i < n; ++i, cur += step) out.push_back(ctx->fromLong(cur));
-        return true;
-    }
-    // An Interval without the native bounds (the kernel's NumericInterval:
-    // Float or Fraction bounds, or an empty interval) stores no element: its
-    // own `size` and `at:` compute them. They are kept in an immutable list,
-    // answered as the snapshot the caller pins.
     if (isIntervalBacked(rt, ctx, coll)) {
-        bool understood = false;
-        const proto::ProtoObject* sizeObj = sendDynamic(
-            rt, ctx, coll, proto::ProtoString::createSymbol(ctx, "size"), nullptr, 0, &understood);
-        if (!understood || !sizeObj || !sizeObj->isInteger(ctx))
-            throw NativeError("an Interval answered no Integer size");
-        const long long n = sizeObj->asLong(ctx);
-        const proto::ProtoString* atSel = proto::ProtoString::createSymbol(ctx, "at:");
-        const proto::ProtoList* computed = ctx->newList();
-        TransientPin pinComputed(ctx, reinterpret_cast<const proto::ProtoObject*>(computed));
-        for (long long i = 1; i <= n; ++i) {
-            const proto::ProtoObject* index = ctx->fromLong(i);
-            const proto::ProtoObject* e = sendDynamic(rt, ctx, coll, atSel, &index, 1, &understood);
-            computed = computed->appendLast(ctx, e ? e : PROTO_NONE);
-            pinComputed.reset(reinterpret_cast<const proto::ProtoObject*>(computed));
+        if (const proto::ProtoObject* startObj = nativeIntervalStart(rt, ctx, coll)) {
+            const long long start = startObj->asLong(ctx);
+            const long long stop  = intervalAttr(rt, ctx, coll, intervalStopKey(rt), 0);
+            const long long step  = intervalAttr(rt, ctx, coll, intervalStepKey(rt), 1);
+            const long long n     = intervalSize(start, stop, step);
+            long long cur = start;
+            for (long long i = 0; i < n; ++i, cur += step) out.push_back(ctx->fromLong(cur));
+            return true;
         }
+        // Computed elements are kept in an immutable list, answered as the
+        // snapshot the caller pins.
+        const proto::ProtoList* computed = nullptr;
+        if (!computedIntervalElements(rt, ctx, coll, computed)) return false;
         snapshot = reinterpret_cast<const proto::ProtoObject*>(computed);
+        TransientPin pinComputed(ctx, snapshot);
+        const proto::proto_ulong n = computed->getSize(ctx);
         out.reserve(static_cast<size_t>(n));
-        for (long long i = 0; i < n; ++i) {
+        for (proto::proto_ulong i = 0; i < n; ++i) {
             const proto::ProtoObject* e = computed->getAt(ctx, listIndex(i));
             out.push_back(e ? e : PROTO_NONE);
         }
