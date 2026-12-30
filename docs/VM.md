@@ -495,6 +495,16 @@ the engine that holds it; if the home has already returned, the catchable
 `BlockCannotReturn` is signalled. `RETURN_TOP` (the end of a block body and
 of the top level) always returns locally. Example 18.
 
+One home is different: a frame running the **pre-birth `initialize`** of a
+value class (`BytecodeModule::isPrebirth`, section 1.9). A `^` there ends
+the initializer, not the construction, so at both landing sites (the
+`RETURN` handler, for a home in the same engine, and the `catch` of
+`NonLocalReturn`, for a home reached by unwinding a nested engine) the engine
+pops the frames above the home but not the home itself, empties its operand
+stack and continues it at its epilogue (`prebirthEpilogue()`), which
+answers the fields. The value of the `^` is dropped. Ordinary frames pay
+nothing for it: the test is in the landing branch only. Example 21.
+
 ### 1.8 Contexts
 
 protoST creates **no `ProtoContext` per method activation and none per
@@ -656,9 +666,39 @@ An exception handler for a signal raised inside the block runs on top of the
 block, so the counter is still raised there and a wait in the handler
 signals M7 too.
 
+**Value classes: birth through `initialize`** (0.20.0, LANGUAGE.md
+§4.14.3). The `initialize` of a value class is compiled in pre-birth mode
+(`Compiler::compilePrebirthInitialize`) when the compiler knows the class as
+a value class. The method's arguments are self (the class, which no code
+reads: `self`, `super` and `thisContext` are compile errors, V10) and the
+class's fields in layout order, root class first, each class's non-derived
+fields then its derived ones; its code reads and assigns them as
+temporaries (`PUSH_LOCAL` / `STORE_LOCAL`, or `PUSH_CAPTURED` /
+`STORE_CAPTURED` for a field a block captures). Every exit reaches one
+epilogue that pushes each field through its binding and ends with
+`RETURN_FIELDS n`: a `^` in the method's own code is `POP` and a three-word
+jump (`EXTEND EXTEND JUMP`) to the epilogue, patched once the epilogue
+exists; a `^` in a block lands there through the engine (section 1.7). The
+module records `isPrebirth()`, `prebirthFields()` and `prebirthEpilogue()`;
+`insertExtendPrefixes` moves the epilogue and the jumps with the code.
+
+Installing it (`__installMethod:as:`) checks that the method was compiled
+before birth for exactly the class's fields, or signals V9; it stores the
+method under the class's own `__prebirth_initializer__`, not under the
+selector, binds `initialize` to a primitive that signals V11 (so
+`includesSelector: #initialize` answers true and no send runs the pre-birth
+code on a value), and advances the instance-layout epoch. The construction
+cache (`__value_cache__`) then lists the initializers of the chain, root
+first, each with the number of fields its class has. Construction runs each
+one in a nested `ExecutionEngine` on that prefix of the pending fields and
+takes the list it answers as the new prefix; the last list stays pinned
+until the single birth (`setAttributes` on the template). An exception, or
+a non-local return to a home outside the initializer, propagates and
+nothing is born.
+
 ## 2. Opcode reference
 
-`Op` (`src/runtime/Opcodes.h`) has **63 values**: 1 to 65 except 7, 21 and
+`Op` (`src/runtime/Opcodes.h`) has **64 values**: 1 to 66 except 7, 21 and
 56, and `EXTEND` (254). The values 0, 7, 21, 56 and 255 are reserved: they
 were `NOP`, `PUSH_SUPER`, `DUP_RECEIVER`, `BIN_INT_REM` and `HALT`.
 `BIN_INT_REM` was dropped before 0.10.0 shipped because `rem:` is not one of
@@ -761,6 +801,7 @@ the attribute `_iv_v` of the class that declares it.
 | `IDENTICAL` | 52 | — | `a b -> bool` | Whether `a` and `b` are the same object, as `Object>>==` answers; never a send (0.10.0). | every `==` except `super == x`, which is a `SEND_SUPER` (example 19) |
 | `RETURN` | 18 | — | `v ->` | Returns the top of the stack (nil if empty) from the frame's home: a local return in a method or top-level frame, a non-local return in a block frame (1.7). | `^ expr`; the implicit `^ self` at the end of a method body |
 | `RETURN_TOP` | 19 | — | `v ->` | Returns the top of the stack (nil if empty) from this frame only. Falling off the end of the code does the same. | the end of every block body and of the top-level module |
+| `RETURN_FIELDS` | 66 | n, the number of fields (wide) | `v0 … vn-1 ->` | Pops the n field values (field 0 deepest) and returns from this frame only, as `RETURN_TOP` does, an immutable `ProtoList` of them: the end of a pre-birth `initialize` (section 1.9, Example 21). Only the construction of a value runs such a method, so the list is never a Smalltalk value. | the one epilogue of a value class's `initialize` |
 
 ### 2.7 SmallInteger fast paths
 
@@ -2906,12 +2947,156 @@ module main.1: Box>>k
   `UnsetConstantError` instead of answering nil; plain, write-once and
   atomic reads stay `PUSH_INSTVAR`.
 
+### Example 21: a value class and its pre-birth `initialize`
+
+A value class whose `initialize` returns early and lets a block update a
+field (0.20.0, LANGUAGE.md §4.14.3; sections 1.7 and 1.9).
+
+<!-- vm-example: 21-value-class -->
+```smalltalk
+Object valueSubclass: #Span
+  instanceVariableNames: 'low high'.
+
+Span >> initialize
+  low > high ifTrue: [^ nil].
+  #(1 2) do: [:e | high := high + e]
+
+(Span low: 1 high: 5) high printNl.
+```
+
+```text
+module main: <module>
+  args 0, locals 0, stack 48 (deepest 4)
+  constants:
+    #0   symbol    #Object
+    #1   string    'Span'
+    #2   symbol    #__valueSubclassNamed:
+    #3   string    'low high'
+    #4   string    ''
+    #5   symbol    #__declareValueClass:fields:derived:
+    #6   symbol    #Span
+    #7   symbol    #initialize
+    #8   symbol    #__installMethod:as:
+    #9   integer   1
+    #10  integer   5
+    #11  symbol    #low:high:
+    #12  symbol    #high
+    #13  symbol    #printNl
+  code:
+      0  PUSH_GLOBAL        0     ; Object
+      1  PUSH_CONST         1     ; 'Span'
+      2  SEND_KEYWORD       2     ; #__valueSubclassNamed:, 1 arg
+      3  PUSH_GLOBAL        0     ; Object
+      4  PUSH_CONST         3     ; 'low high'
+      5  PUSH_CONST         4     ; ''
+      6  SEND_KEYWORD       5     ; #__declareValueClass:fields:derived:, 3 args
+      7  DUP
+      8  STORE_GLOBAL       6     ; Span
+      9  POP
+     10  PUSH_GLOBAL        6     ; Span
+     11  PUSH_BLOCK         0     ; main.0 (Span>>initialize)
+     12  PUSH_CONST         7     ; #initialize
+     13  SEND_KEYWORD       8     ; #__installMethod:as:, 2 args
+     14  POP
+     15  PUSH_GLOBAL        6     ; Span
+     16  PUSH_CONST         9     ; 1
+     17  PUSH_CONST         10    ; 5
+     18  SEND_KEYWORD       11    ; #low:high:, 2 args
+     19  SEND_UNARY         12    ; #high
+     20  SEND_UNARY         13    ; #printNl
+     21  RETURN_TOP
+
+module main.0: Span>>initialize
+  args 3, locals 4 (0 self, 1 low, 2 high, 3 __deopt_box__), stack 48 (deepest 2)
+  defining class Span
+  pre-birth initialize of the fields 'low high', epilogue at word 28
+  constants:
+    #0   symbol    #high
+    #1   symbol    #>
+    #2   symbol    #ifTrue:
+    #3   integer   1
+    #4   integer   2
+    #5   symbol    #do:
+  code:
+      0  MAKE_CAPTURED      0     ; method root dict
+      1  PUSH_LOCAL         2     ; high
+      2  DEFINE_CAPTURED    0     ; high
+      3  PUSH_LOCAL         1     ; low
+      4  PUSH_CAPTURED      0     ; high
+      5  BIN_INT_GT         1     ; #>
+      6  JUMP_IF_NOT_BOOL   7     ; -> 14
+      7  JUMP_IF_FALSE      12    ; -> 20
+      8  PUSH_NIL
+      9  POP
+     10  JUMP               15    ; -> 28 (wide)
+     13  JUMP               7     ; -> 21
+     14  DEOPT_ENTER        0     ; box __deopt_box__: no locals
+     15  PUSH_LOCAL         3     ; __deopt_box__
+     16  PUSH_DEOPT_BLOCK   0     ; main.0.0 ([] in Span>>initialize (not inlined))
+     17  SEND_KEYWORD       2     ; #ifTrue:, 1 arg
+     18  DEOPT_EXIT         0     ; box __deopt_box__: no locals
+     19  JUMP               1     ; -> 21
+     20  PUSH_NIL
+     21  POP
+     22  PUSH_CONST         3     ; 1
+     23  PUSH_CONST         4     ; 2
+     24  MAKE_ARRAY         2     ; 2 elements
+     25  PUSH_BLOCK         1     ; main.0.1 ([] in Span>>initialize)
+     26  SEND_KEYWORD       5     ; #do:, 1 arg
+     27  POP
+     28  PUSH_LOCAL         1     ; low
+     29  PUSH_CAPTURED      0     ; high
+     30  RETURN_FIELDS      2     ; 2 fields
+
+module main.0.0: [] in Span>>initialize (not inlined)
+  args 0, locals 0, stack 48 (deepest 1)
+  defining class Span
+  code:
+      0  PUSH_NIL
+      1  RETURN
+      2  RETURN_TOP
+
+module main.0.1: [] in Span>>initialize
+  args 1, locals 1 (0 e), stack 48 (deepest 2)
+  defining class Span
+  constants:
+    #0   symbol    #high
+    #1   symbol    #+
+  code:
+      0  PUSH_CAPTURED      0     ; high
+      1  PUSH_LOCAL         0     ; e
+      2  BIN_INT_ADD        1     ; #+
+      3  DUP
+      4  STORE_CAPTURED     0     ; high
+      5  RETURN_TOP
+8
+```
+
+- `main`: the declaration is `__valueSubclassNamed:` then
+  `__declareValueClass:fields:derived:` (the fields `'low high'`, no derived
+  field). `Span>>initialize` is installed with `__installMethod:as:` as any
+  method; the primitive sees a pre-birth module and stores it off-selector
+  (section 1.9). `Span low: 1 high: 5` is the generated constructor.
+- `Span>>initialize`: `args 3` is self and the two fields, in layout order.
+  The block of `do:` captures `high`, so the prologue copies the received
+  `high` from slot 2 into the captured dictionary (`DEFINE_CAPTURED`) and
+  every later read is `PUSH_CAPTURED`; `low` stays in slot 1. The `^ nil` in
+  the inlined `ifTrue:` arm is `PUSH_NIL POP` and a wide `JUMP` to word 28,
+  the epilogue: `PUSH_LOCAL 1` (low), `PUSH_CAPTURED` (high, through its
+  binding, not the stale slot 2) and `RETURN_FIELDS 2`, which answers the
+  two fields to the construction.
+- `main.0.0`: the de-optimised copy of the `ifTrue:` arm, run when the
+  receiver is not a Boolean. Its `^ nil` is a `RETURN` from a block, a
+  non-local return whose home is the pre-birth frame: the engine continues
+  that frame at its epilogue instead of returning from it (section 1.7).
+- The program prints 8: `high` is 5, plus 1 and 2 from the block.
+
 ## 4. How to add an opcode
 
 The model is `ASSERT_LOOP_BOOL` (value 38), the guard of an inlined loop
 condition. Every place to touch, in order:
 
-1. **The enum,** `src/runtime/Opcodes.h`: the next free value (66 today),
+1. **The enum,** `src/runtime/Opcodes.h`: the next free value (67 today),
    with a comment giving its operand and stack effect. Never renumber an
    existing opcode: the value is the encoding.
    ```cpp

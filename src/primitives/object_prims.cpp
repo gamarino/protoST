@@ -300,6 +300,14 @@ Op lateInstVarStoreOp(STRuntime& rt, proto::ProtoContext* ctx, const proto::Prot
                       const std::string& name, const std::string& selector,
                       const LateSite& site, const std::string& where) {
     const int line = site.module->lineForPc(site.opPos);
+    // V12 (explicit-state spec §5.5): a field of a value class is never
+    // assigned after birth. The compiler refuses it when it sees the class
+    // as a value class; a method compiled without the class in view is
+    // refused here, with the compiler's text. (The pre-birth initialize
+    // reads and assigns its fields as temporaries, never late.)
+    if (isValueClass(rt, ctx, cls))
+        throw ClassedErrorSignal("Error", valueFieldAssignmentText(
+            name, where, isDerivedValueField(rt, ctx, cls, name), line));
     switch (modifierOf(rt, ctx, cls, name, nullptr)) {
         case IvarModifier::Constant:
             if (selector != "initialize")
@@ -926,8 +934,17 @@ const proto::ProtoObject* prim_Object_installMethod(STRuntime& rt,
         if (cls && cls != PROTO_NONE)
             refuseGeneratedSelector(rt, ctx, cls, selStr->toStdString(ctx), a[0]);
     }
-    resolveLateVariables(rt, ctx, r, /*classSide=*/false, a[0], selStr->toStdString(ctx));
+    // Explicit state II (spec §5.3, addendum A6): the initialize of a value
+    // class is its pre-birth initializer, run by the construction only;
+    // V9 refuses one the compiler could not compile before birth.
+    const std::string selector = selStr->toStdString(ctx);
+    const bool prebirth = isPrebirthInitializerInstall(rt, ctx, r, selector, a[0]);
+    resolveLateVariables(rt, ctx, r, /*classSide=*/false, a[0], selector);
     stampDefiningClass(rt, ctx, r, a[0]);
+    if (prebirth) {
+        installPrebirthInitializer(rt, ctx, r, a[0]);
+        return r;
+    }
     r->setAttribute(ctx, selStr, a[0]);
     return r;
 }

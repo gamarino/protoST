@@ -293,6 +293,30 @@ public:
     // real closure.
     void setDeoptCopy(bool deoptCopy) { isDeoptCopy_ = deoptCopy; }
     bool isDeoptCopy() const { return isDeoptCopy_; }
+
+    // Explicit state II (0.20.0, spec §5.3, addendum A6, plan decision D-e):
+    // the pre-birth `initialize` of a value class. Its arguments are self
+    // (the class) and the class's fields in layout order, `prebirthFields()`,
+    // which its code reads and assigns as temporaries. Every exit reaches one
+    // epilogue, at byte offset `prebirthEpilogue()`, which pushes each field
+    // and ends with RETURN_FIELDS. A `^` in the method's own code jumps
+    // there; a non-local return whose home is a frame running this module
+    // lands there too (ExecutionEngine): the frame continues at the epilogue
+    // instead of returning. Set by Compiler::compilePrebirthInitialize.
+    void setPrebirth(bool prebirth) { isPrebirth_ = prebirth; }
+    bool isPrebirth() const { return isPrebirth_; }
+    void setPrebirthFields(std::vector<std::string> fields) { prebirthFields_ = std::move(fields); }
+    const std::vector<std::string>& prebirthFields() const { return prebirthFields_; }
+    void setPrebirthEpilogue(size_t pc) { prebirthEpilogue_ = pc; }
+    size_t prebirthEpilogue() const { return prebirthEpilogue_; }
+    // The jumps of the method's `^`s to the epilogue, while the method is
+    // compiled: each is emitted three words wide (EXTEND EXTEND JUMP) with
+    // its operand left 0, and patched with the epilogue's offset once the
+    // epilogue exists. The byte offsets of their first word are shifted by
+    // insertExtendPrefixes, as the epilogue's is (pre-flight ruling C8).
+    void addPrebirthExit(size_t pos) { prebirthExits_.push_back(pos); }
+    const std::vector<size_t>& prebirthExits() const { return prebirthExits_; }
+
     bool lateReadsFallBackToGlobals() const { return lateReadsGlobal_; }
     const std::vector<std::string>& lateMethodNames() const { return lateMethodNames_; }
     // The resolution of the module's late-bound instructions, done once, by
@@ -542,6 +566,10 @@ private:
     std::vector<DeoptEntry>             deoptEntries_;  // DEOPT_ENTER/EXIT operands
     bool                                hasLateBinding_ = false;   // S37
     bool                                isDeoptCopy_ = false;
+    bool                                isPrebirth_ = false;          // explicit state II
+    std::vector<std::string>            prebirthFields_;
+    size_t                              prebirthEpilogue_ = 0;
+    std::vector<size_t>                 prebirthExits_;
     bool                                lateReadsGlobal_ = false;
     std::vector<std::string>            lateMethodNames_;
     mutable std::atomic<int>            lateState_{0};   // kLate*

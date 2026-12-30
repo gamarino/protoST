@@ -125,6 +125,37 @@ inline std::string valueConstructorRedefinitionText(const std::string& selector,
            + " and cannot be redefined; give your constructor another name";
 }
 
+// The selector of the one-field update of the value field `field`: "withX:",
+// "withLowBound:", "with_oid:" (a leading underscore is kept, spec §5.2).
+inline std::string valueWithSelectorFor(const std::string& field) {
+    std::string tail = field;
+    if (!tail.empty() && tail[0] >= 'a' && tail[0] <= 'z') tail[0] = static_cast<char>(tail[0] - 'a' + 'A');
+    return "with" + tail + ":";
+}
+
+// V12's text (explicit-state spec §5.5, §12), with the line: `cannot assign to
+// the field 'x' of the value class Pt: a value is complete at birth; answer a
+// new one with withX: (line N)`. A derived field has no withX:; its text ends
+// by naming who computes it. The compiler and the install-time check of a
+// late method share it.
+inline std::string valueFieldAssignmentText(const std::string& field, const std::string& className,
+                                            bool derived, int line) {
+    return "cannot assign to the field '" + field + "' of the value class " + className
+           + ": a value is complete at birth; "
+           + (derived ? std::string("initialize derives it")
+                      : "answer a new one with " + valueWithSelectorFor(field))
+           + " (line " + std::to_string(line) + ")";
+}
+
+// V10's text (spec §5.3, §12; addendum A6 for thisContext), with the line:
+// `self is not available in initialize of the value class Pt: the value does
+// not exist yet (line N)`; `word` is self, super or thisContext.
+inline std::string prebirthPseudoVariableText(const std::string& word, const std::string& className,
+                                              int line) {
+    return word + " is not available in initialize of the value class " + className
+           + ": the value does not exist yet (line " + std::to_string(line) + ")";
+}
+
 // Why `:=` to a modified instance variable is refused (explicit-state spec
 // §12): M1, M2 and M4.
 enum class AssignmentRefusal : uint8_t {

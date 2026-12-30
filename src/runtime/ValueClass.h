@@ -10,6 +10,9 @@
 //                          instanceVariableNames: order
 //   __value_derived__      a String of its own derived fields (derivedNames:)
 //   __value_constructor__  the Symbol of its generated constructor
+//   __prebirth_initializer__  its pre-birth `initialize` (a method object
+//                          compiled in pre-birth mode), when it defines one
+//                          (addendum A6; installPrebirthInitializer)
 // `__instvar_names__` holds every own field, non-derived then derived, as for
 // any class, so instVarNames, allInstVarNames and the instance template work
 // unchanged. A value class's superclass is a value class or a class without
@@ -130,14 +133,18 @@ std::string ownValueConstructorOf(STRuntime& rt, proto::ProtoContext* ctx,
 //      naming the class to redeclare (addendum A11);
 //   2. the pending fields, in layout order (addendum A2): per class, root
 //      first, its received values, then nil for each of its derived fields;
+//   3. the pre-birth initializers (spec §5.3, addendum A6): for each class of
+//      the chain that defines one, root first, its initializer runs in a
+//      nested engine on the prefix of the pending fields its class has, and
+//      the immutable list it answers (RETURN_FIELDS) replaces that prefix.
+//      An exception, or a non-local return to an outer home, propagates and
+//      nothing is born;
 //   4. birth: one setAttributes on the class's immutable instance template
 //      with the non-nil fields (a distinct immutable sibling of the template
 //      when there are none, A3);
 //   5. the answer.
-// Step 3, running the pre-birth initializers root first, goes between steps 2
-// and 4 once a value class can declare an initialize.
-// No mutable object is created. Throws a ClassedErrorSignal (Error) for V6
-// and the stale constructor.
+// No mutable object is created. Throws a ClassedErrorSignal (Error) for V6,
+// the stale constructor and an initializer compiled for other fields.
 const proto::ProtoObject* constructValue(STRuntime& rt, proto::ProtoContext* ctx,
                                          const proto::ProtoObject* cls,
                                          const proto::ProtoObject* const* args, int argc);
@@ -159,6 +166,33 @@ const proto::ProtoObject* valueProtocolHolder(proto::ProtoContext* ctx,
 // metaclass (`super basicNew` in a class-side method) makes no instance
 // either. One own-attribute read otherwise.
 void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// Whether installing `methodObj` under `selector` on the class `cls` (its
+// instance side) installs a pre-birth initialize (spec §5.3, addendum A6, A7):
+// true when `cls` is a value class, `selector` is `initialize` and the method
+// was compiled in pre-birth mode for exactly the fields `cls` has. False for
+// every other method. Throws a ClassedErrorSignal (Error), before anything is
+// installed: V9 for an `initialize` of a value class that was not compiled in
+// pre-birth mode (the compiler did not know the class as a value class) or
+// was compiled for other fields (it saw only part of the chain), with the
+// method's ` (line N)`; and an Error for a pre-birth method installed under
+// another selector or on a class that is not a value class.
+bool isPrebirthInitializerInstall(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                                  const std::string& selector, const proto::ProtoObject* methodObj);
+
+// Installs the pre-birth initialize `methodObj` of the value class `cls`
+// (addendum A6): stored off-selector as `__prebirth_initializer__`, with the
+// selector `initialize` bound on the class to a stub that signals V11, so the
+// class lists it (`includesSelector: #initialize`) and no send runs the
+// pre-birth code on a born value. Advances the instance-layout epoch, so the
+// construction caches rebuild their initializer chains.
+void installPrebirthInitializer(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                                const proto::ProtoObject* methodObj);
+
+// Whether `field` is a derived field of the value class `cls` or of one of
+// its value superclasses.
+bool isDerivedValueField(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                         const std::string& field);
 
 // The V5 text for `cls`: `Pt is a value class: make one with x:y:`.
 std::string valueInstantiationRefusalText(STRuntime& rt, proto::ProtoContext* ctx,

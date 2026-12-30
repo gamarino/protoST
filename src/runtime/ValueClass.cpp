@@ -7,6 +7,7 @@
 #include "runtime/Bootstrap.h"
 #include "runtime/BytecodeModule.h"
 #include "runtime/ClassedErrorSignal.h"
+#include "runtime/ExecutionEngine.h"
 #include "runtime/InstanceTemplate.h"
 #include "runtime/IvarModifiers.h"
 #include "runtime/ListIndex.h"
@@ -48,6 +49,10 @@ const proto::ProtoString* valueProtocolOwnerKey(proto::ProtoContext* ctx) {
 // for.
 const proto::ProtoString* valueReadersKey(proto::ProtoContext* ctx) {
     return proto::ProtoString::createSymbol(ctx, "__value_readers__");
+}
+// The class's own pre-birth initialize (addendum A6), a method object.
+const proto::ProtoString* prebirthInitializerKey(proto::ProtoContext* ctx) {
+    return proto::ProtoString::createSymbol(ctx, "__prebirth_initializer__");
 }
 // The per-class construction cache (constructValue).
 const proto::ProtoString* valueCacheKey(proto::ProtoContext* ctx) {
@@ -177,8 +182,22 @@ const proto::ProtoObject* prim_Value_refuseInstantiation(STRuntime& rt, proto::P
     refuse(valueInstantiationRefusalText(rt, ctx, r));
 }
 
+// V11 (spec §5.3): `initialize` sent to a born value. Bound under
+// `initialize` on a value class that defines a pre-birth initialize; the
+// text names the receiver's class and its constructor.
+const proto::ProtoObject* prim_Value_refuseInitialize(STRuntime& rt, proto::ProtoContext* ctx,
+                                                      const proto::ProtoObject* r,
+                                                      const proto::ProtoObject* const*, int) {
+    const proto::ProtoObject* cls = isChained(ctx, r) ? r->getFirstParent(ctx) : nullptr;
+    while (cls && cls != PROTO_NONE && !ownsValueMark(ctx, cls)) cls = cls->getFirstParent(ctx);
+    if (!cls || cls == PROTO_NONE) throw NativeError("the initialize of a value class was sent to a non-value");
+    refuse("initialize of the value class " + classNameOf(rt.bootstrap(), ctx, cls)
+           + " runs only before birth, from " + ownValueConstructorOf(rt, ctx, cls));
+}
+
 constexpr proto::ProtoMethod kConstructMethod = &primitiveMethod<prim_Value_construct>;
 constexpr proto::ProtoMethod kRefuseMethod = &primitiveMethod<prim_Value_refuseInstantiation>;
+constexpr proto::ProtoMethod kRefuseInitializeMethod = &primitiveMethod<prim_Value_refuseInitialize>;
 
 // The class-side selectors that make an instance without the constructor
 // (spec §5.2, addendum A8).
@@ -313,14 +332,22 @@ void installReaders(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoO
 // ---------------------------------------------------------------------------
 // The construction cache (plan decision D-d): one ProtoList under
 // `__value_cache__`,
-//   [epoch, nonDerivedCount, stale, layoutKeys, sources]
+//   [epoch, nonDerivedCount, stale, layoutKeys, sources, initializers,
+//    staleInitializer]
 // where layoutKeys are the `_iv_` keys of every field in layout order (A2:
 // per class, root first, its non-derived fields then its derived ones),
 // sources gives, for each of them, the index of the constructor argument it
 // receives, or -1 for a derived field, and `stale` is 1 when the class's
 // recorded constructor no longer matches its fields (a value superclass was
-// redeclared in place, addendum A11). Built once per class and
-// instance-layout epoch, as ConstantConstructor.cpp builds its cache.
+// redeclared in place, addendum A11). `initializers` is the chain of step 3,
+// root first, flat: for each class of the chain that owns a pre-birth
+// initializer, the method object, then the number of fields its class has
+// (the prefix of the layout it receives and answers). `staleInitializer` is
+// nil, or the name of the first class of the chain whose initializer was
+// compiled for other fields than its class has now (a redeclaration with
+// other fields after the initialize was installed). Built once per class and
+// instance-layout epoch, as ConstantConstructor.cpp builds its cache;
+// installing an initializer advances the epoch.
 // ---------------------------------------------------------------------------
 
 const proto::ProtoList* buildValueCache(STRuntime& rt, proto::ProtoContext* ctx,
@@ -328,10 +355,15 @@ const proto::ProtoList* buildValueCache(STRuntime& rt, proto::ProtoContext* ctx,
     const std::vector<std::string> fields = valueFieldsOf(rt, ctx, cls);
     const bool stale = ownValueConstructorOf(rt, ctx, cls) != valueConstructorSelector(fields);
     TransientPin pinKeys(ctx, nullptr), pinSources(ctx, nullptr), pinCache(ctx, nullptr);
+    TransientPin pinInits(ctx, nullptr), pinStale(ctx, nullptr);
     const proto::ProtoList* keys = ctx->newList();
     pinKeys.reset(asObj(keys));
     const proto::ProtoList* sources = ctx->newList();
     pinSources.reset(asObj(sources));
+    const proto::ProtoList* inits = ctx->newList();
+    pinInits.reset(asObj(inits));
+    const proto::ProtoObject* staleInit = PROTO_NONE;
+    std::vector<std::string> layout;
     // Class by class, root first: its own non-derived fields take the next
     // arguments, its derived fields none (-1).
     long long arg = 0;
@@ -340,20 +372,41 @@ const proto::ProtoList* buildValueCache(STRuntime& rt, proto::ProtoContext* ctx,
         pinKeys.reset(asObj(keys));
         sources = sources->appendLast(ctx, ctx->fromLong(source));
         pinSources.reset(asObj(sources));
+        layout.push_back(f);
     };
-    for (const proto::ProtoObject* k : valueChainOf(rt.bootstrap(), ctx, cls)) {
+    const Bootstrap& b = rt.bootstrap();
+    for (const proto::ProtoObject* k : valueChainOf(b, ctx, cls)) {
         for (const std::string& f : ownWords(ctx, k, valueFieldsKey(ctx))) add(f, arg++);
         for (const std::string& f : ownWords(ctx, k, valueDerivedKey(ctx))) add(f, -1);
+        // Step 3's chain: this class's initializer, on the layout so far.
+        const proto::ProtoObject* init = k->getOwnAttributeDirect(ctx, prebirthInitializerKey(ctx));
+        if (!init || init == PROTO_NONE) continue;
+        const BytecodeModule* code = isChained(ctx, init)
+            ? blockCodeOf(ctx, init->getOwnAttributeDirect(ctx, b.sym.bcPtr)) : nullptr;
+        if (!code || !code->isPrebirth() || code->prebirthFields() != layout) {
+            if (staleInit == PROTO_NONE) {
+                staleInit = ctx->fromUTF8String(classNameOf(b, ctx, k).c_str());
+                pinStale.reset(staleInit);
+            }
+            continue;
+        }
+        inits = inits->appendLast(ctx, init);
+        pinInits.reset(asObj(inits));
+        inits = inits->appendLast(ctx, ctx->fromLong(static_cast<long long>(layout.size())));
+        pinInits.reset(asObj(inits));
     }
     const proto::ProtoList* cache = ctx->newList();
     pinCache.reset(asObj(cache));
     for (const proto::ProtoObject* e : {ctx->fromLong(epoch), ctx->fromLong(static_cast<long long>(fields.size())),
-                                        ctx->fromLong(stale ? 1 : 0), asObj(keys), asObj(sources)}) {
+                                        ctx->fromLong(stale ? 1 : 0), asObj(keys), asObj(sources),
+                                        asObj(inits), staleInit}) {
         cache = cache->appendLast(ctx, e);
         pinCache.reset(asObj(cache));
     }
     return cache;
 }
+
+constexpr proto::proto_ulong kValueCacheSize = 7;
 
 const proto::ProtoList* valueCache(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
     // Read the epoch before the cache, as instanceTemplate does: a
@@ -361,7 +414,7 @@ const proto::ProtoList* valueCache(STRuntime& rt, proto::ProtoContext* ctx, cons
     const long long epoch = instanceLayoutEpoch();
     const proto::ProtoObject* v = cls->getOwnAttributeDirect(ctx, valueCacheKey(ctx));
     if (const proto::ProtoList* l = v && v != PROTO_NONE ? v->asList(ctx) : nullptr) {
-        const proto::ProtoObject* e = l->getSize(ctx) == 5 ? l->getAt(ctx, listIndex(0)) : nullptr;
+        const proto::ProtoObject* e = l->getSize(ctx) == kValueCacheSize ? l->getAt(ctx, listIndex(0)) : nullptr;
         if (e && proto::isSmallInt(e) && proto::asSmallInt(e) == epoch) return l;
     }
     const proto::ProtoList* l = buildValueCache(rt, ctx, cls, epoch);
@@ -369,6 +422,38 @@ const proto::ProtoList* valueCache(STRuntime& rt, proto::ProtoContext* ctx, cons
     // Two threads racing here each publish a valid cache; the later stays.
     cls->setAttribute(ctx, valueCacheKey(ctx), asObj(l));
     return l;
+}
+
+// Runs one pre-birth initializer (addendum A6) on the first `prefix` pending
+// fields, in a nested engine, as a method of `cls` without a receiver: its
+// frame's self slot holds the class (the compiler refuses self, so nothing
+// reads it but a class variable's lookup). Answers the immutable list of the
+// `prefix` fields RETURN_FIELDS made; the caller pins it.
+const proto::ProtoList* runPrebirthInitializer(STRuntime& rt, proto::ProtoContext* ctx,
+                                               const proto::ProtoObject* cls,
+                                               const proto::ProtoObject* init,
+                                               const std::vector<const proto::ProtoObject*>& pending,
+                                               std::size_t prefix) {
+    const Bootstrap& b = rt.bootstrap();
+    const BytecodeModule* code = blockCodeOf(ctx, init->getOwnAttributeDirect(ctx, b.sym.bcPtr));
+    if (!code || !code->isPrebirth() || code->argCount() != static_cast<int>(prefix) + 1)
+        throw NativeError("a pre-birth initializer does not match its class's fields");
+    // [self, field 0 .. field prefix-1]: rooted by the caller (the received
+    // arguments, the pinned list of the previous initializer) until the
+    // engine's frame holds them.
+    std::vector<const proto::ProtoObject*> args;
+    args.reserve(prefix + 1);
+    args.push_back(cls);
+    for (std::size_t i = 0; i < prefix; ++i) args.push_back(pending[i]);
+    const proto::ProtoObject* captured = init->getOwnAttributeDirect(ctx, b.sym.captured);
+    if (captured == PROTO_NONE) captured = nullptr;
+    ExecutionEngine eng(rt);
+    const proto::ProtoObject* r =
+        eng.runWithArgs(ctx, *code, cls, args.data(), static_cast<int>(args.size()), captured);
+    const proto::ProtoList* list = r && r != PROTO_NONE ? r->asList(ctx) : nullptr;
+    if (!list || list->getSize(ctx) != prefix)
+        throw NativeError("a pre-birth initializer did not answer its fields");
+    return list;
 }
 
 // V6: the constructor of the value ancestor of `cls` (or `cls`) that takes
@@ -416,10 +501,7 @@ std::string valueConstructorSelector(const std::vector<std::string>& fields) {
 }
 
 std::string withSelectorFor(const std::string& field) {
-    std::string tail = field;
-    if (!tail.empty() && std::islower(static_cast<unsigned char>(tail[0])))
-        tail[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(tail[0])));
-    return "with" + tail + ":";
+    return valueWithSelectorFor(field);   // shared with the compiler (IvarModifierKinds.h)
 }
 
 void checkValueDeclaration(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
@@ -576,16 +658,43 @@ const proto::ProtoObject* constructValue(STRuntime& rt, proto::ProtoContext* ctx
     const proto::ProtoList* keys = cache->getAt(ctx, listIndex(3))->asList(ctx);
     const proto::ProtoList* sources = cache->getAt(ctx, listIndex(4))->asList(ctx);
     const proto::proto_ulong layout = keys->getSize(ctx);
+    std::vector<const proto::ProtoObject*> pending(layout, PROTO_NONE);
+    for (proto::proto_ulong i = 0; i < layout; ++i) {
+        const long long source = proto::asSmallInt(sources->getAt(ctx, listIndex(i)));
+        const proto::ProtoObject* v = source >= 0 && source < n ? args[source] : nullptr;
+        if (v) pending[i] = v;
+    }
+    // 3. The pre-birth initializers, root first, each on the prefix of the
+    // pending fields its class has. Prefixes only grow along the chain, so
+    // the latest answered list holds every field an initializer has set; it
+    // stays pinned until birth, and the fields past it are the received
+    // arguments, which the caller roots.
+    const proto::ProtoObject* staleInit = cache->getAt(ctx, listIndex(6));
+    if (staleInit && staleInit != PROTO_NONE && staleInit->asString(ctx)) {
+        const std::string owner = staleInit->asString(ctx)->toStdString(ctx);
+        refuse("the initialize of the value class " + owner
+               + " was compiled for other fields than it has now; define it again");
+    }
+    const proto::ProtoList* inits = cache->getAt(ctx, listIndex(5))->asList(ctx);
+    TransientPin pinFields(ctx, nullptr);
+    for (proto::proto_ulong j = 0; inits && j + 1 < inits->getSize(ctx); j += 2) {
+        const auto prefix = static_cast<std::size_t>(proto::asSmallInt(inits->getAt(ctx, listIndex(j + 1))));
+        const proto::ProtoList* answered =
+            runPrebirthInitializer(rt, ctx, cls, inits->getAt(ctx, listIndex(j)), pending, prefix);
+        pinFields.reset(asObj(answered));
+        for (std::size_t i = 0; i < prefix; ++i) {
+            const proto::ProtoObject* v = answered->getAt(ctx, listIndex(i));
+            pending[i] = v ? v : PROTO_NONE;
+        }
+    }
     std::vector<const proto::ProtoString*> names;
     std::vector<const proto::ProtoObject*> values;
     names.reserve(layout);
     values.reserve(layout);
     for (proto::proto_ulong i = 0; i < layout; ++i) {
-        const long long source = proto::asSmallInt(sources->getAt(ctx, listIndex(i)));
-        const proto::ProtoObject* v = source >= 0 && source < n ? args[source] : nullptr;
-        if (!v || v == PROTO_NONE) continue;
+        if (pending[i] == PROTO_NONE) continue;
         names.push_back(keys->getAt(ctx, listIndex(i))->asString(ctx));
-        values.push_back(v);
+        values.push_back(pending[i]);
     }
     // 4. Birth: one write on the immutable template answers a new immutable
     // object sharing its parent link and shape (addendum A3). With nothing
@@ -595,6 +704,53 @@ const proto::ProtoObject* constructValue(STRuntime& rt, proto::ProtoContext* ctx
     TransientPin pinTmpl(ctx, tmpl);
     if (names.empty()) return tmpl->newClone(ctx, /*isMutable=*/false);
     return tmpl->setAttributes(ctx, static_cast<unsigned>(names.size()), names.data(), values.data());
+}
+
+bool isPrebirthInitializerInstall(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                                  const std::string& selector, const proto::ProtoObject* methodObj) {
+    const Bootstrap& b = rt.bootstrap();
+    const BytecodeModule* code = isChained(ctx, methodObj)
+        ? blockCodeOf(ctx, methodObj->getOwnAttributeDirect(ctx, b.sym.bcPtr)) : nullptr;
+    const bool prebirth = code && code->isPrebirth();
+    const bool valueClass = isValueClass(rt, ctx, cls);
+    const std::string name = isChained(ctx, cls) ? classNameOf(b, ctx, cls) : std::string();
+    if (prebirth && (!valueClass || selector != "initialize"))
+        refuse("the pre-birth initialize compiled for " + code->definingClass() + " cannot be installed as "
+               + name + ">>" + selector + ": " + name + " is not that value class");
+    if (!valueClass || selector != "initialize") return false;
+    // V9: the compiler did not know the class as a value class, or saw only
+    // part of its chain, so it could not give the initializer the class's
+    // fields.
+    if (!prebirth || code->prebirthFields() != valueLayoutOf(rt, ctx, cls)) {
+        std::string text = "initialize of the value class " + name
+                           + " must be compiled with its class declaration in view";
+        if (code) text += " (line " + std::to_string(code->methodLine()) + ")";
+        refuse(text);
+    }
+    return true;
+}
+
+void installPrebirthInitializer(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                                const proto::ProtoObject* methodObj) {
+    // The construction caches of the class and of its value subclasses hold
+    // the old chain; the epoch advances when the record is written (and when
+    // a write throws).
+    struct AdvanceLayoutEpoch { ~AdvanceLayoutEpoch() { noteInstanceLayoutChanged(); } } advance;
+    auto* mcls = const_cast<proto::ProtoObject*>(cls);
+    mcls->setAttribute(ctx, prebirthInitializerKey(ctx), methodObj);
+    const proto::ProtoString* initKey = proto::ProtoString::createSymbol(ctx, "initialize");
+    if (isGenerated(ctx, cls->getOwnAttributeDirect(ctx, initKey), kRefuseInitializeMethod)) return;
+    const proto::ProtoObject* stub = ctx->fromMethod(nullptr, kRefuseInitializeMethod);
+    TransientPin pinStub(ctx, stub);
+    mcls->setAttribute(ctx, initKey, stub);
+}
+
+bool isDerivedValueField(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                         const std::string& field) {
+    for (const proto::ProtoObject* k : valueChainOf(rt.bootstrap(), ctx, cls))
+        for (const std::string& d : ownWords(ctx, k, valueDerivedKey(ctx)))
+            if (d == field) return true;
+    return false;
 }
 
 const proto::ProtoObject* firstParentPastValueProtocol(proto::ProtoContext* ctx,

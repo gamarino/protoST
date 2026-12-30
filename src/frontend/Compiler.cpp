@@ -92,6 +92,46 @@ static std::vector<std::string> instVarsThroughChain(
     return chain;
 }
 
+// The fields the pre-birth initialize of `className` receives (spec §5.3,
+// addendum A2): per value class of its chain, root first, its non-derived
+// fields then its derived ones. Empty when `className` is not a value class
+// in view. The walk stops at a class it does not know, at a superclass that is
+// not a value class, and after a class whose superclass is an expression
+// (mixinsUnknown): the fields of the part it cannot see are missing, and the
+// install-time check (V9) refuses an initializer whose fields are not its
+// class's.
+static std::vector<std::string> prebirthLayoutOf(
+        const std::unordered_map<std::string, Compiler::ClassInfo>& classes,
+        const std::string& className) {
+    std::vector<const Compiler::ClassInfo*> chain;
+    std::unordered_set<std::string> seen;
+    for (std::string cur = className; !cur.empty() && seen.insert(cur).second;) {
+        auto it = classes.find(cur);
+        if (it == classes.end() || !it->second.isValue) break;
+        chain.push_back(&it->second);
+        if (it->second.mixinsUnknown) break;
+        cur = it->second.superclassName;
+    }
+    std::vector<std::string> layout;
+    for (auto k = chain.rbegin(); k != chain.rend(); ++k) {
+        layout.insert(layout.end(), (*k)->valueFields.begin(), (*k)->valueFields.end());
+        layout.insert(layout.end(), (*k)->valueDerived.begin(), (*k)->valueDerived.end());
+    }
+    return layout;
+}
+
+// Whether the MethodDecl `n` is the pre-birth initialize of a value class in
+// view: instance side, unary `initialize`, its class declared with
+// valueSubclass:.
+static bool isPrebirthInitializeDecl(
+        const std::unordered_map<std::string, Compiler::ClassInfo>& classes, const Node& n) {
+    if (n.kind != NodeKind::MethodDecl || n.boolFlag || n.stringList.empty()
+        || n.stringList[0] != "initialize" || n.intValue != 0)
+        return false;
+    auto it = classes.find(n.text);
+    return it != classes.end() && it->second.isValue;
+}
+
 // One walker per scope (module, method, or block). Accumulates:
 //   - declared: names introduced in THIS scope (module-level assignments,
 //               method args/locals, block args/locals)
@@ -375,6 +415,16 @@ void walkNode(const Node& n, ScopeWalker& cur,
             }
             for (size_t i = 1; i < n.stringList.size(); ++i) {
                 ivarSet.erase(n.stringList[i]);  // a method-local shadows it
+            }
+            // Explicit state II: the pre-birth initialize of a value class
+            // binds its fields as temporaries of the method
+            // (compilePrebirthInitialize), so a block that uses one captures
+            // it like any temporary.
+            if (classes && isPrebirthInitializeDecl(*classes, n)) {
+                for (const auto& f : prebirthLayoutOf(*classes, n.text)) {
+                    methodScope.declared.insert(f);
+                    ivarSet.erase(f);
+                }
             }
             methodScope.instVars = &ivarSet;
             methodScope.lateNames = classes && !chainFullyKnown(*classes, n.text);
@@ -871,6 +921,19 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
     if (n.kind == NodeKind::Return) {
         if (!n.children.empty()) emitExpr(m, *n.children[0]);
         else                     m.emit(Op::PUSH_NIL, 0, currentLine_);
+        if (&m == prebirthModule_) {
+            // A `^` in the pre-birth initialize's own code (inlined blocks
+            // included) ends the initializer: its value is dropped and the
+            // code jumps to the one epilogue. The jump is three words wide
+            // (EXTEND EXTEND JUMP) so no later widening changes its size; its
+            // operand is written once the epilogue exists.
+            m.emit(Op::POP, 0, currentLine_);
+            m.addPrebirthExit(m.pos());
+            m.emit(Op::EXTEND, 0, currentLine_);
+            m.emit(Op::EXTEND, 0, currentLine_);
+            m.emit(Op::JUMP, 0, currentLine_);
+            return;
+        }
         m.emit(Op::RETURN, 0, currentLine_);
         return;
     }
@@ -1074,6 +1137,26 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
                 if (iv == n.stringList[i])
                     error("'" + iv + "' is already defined as an instance variable of "
                           + n.text + " (in " + n.text + ">>" + n.stringList[0] + ")");
+
+        // Explicit state II (spec §5.3, addendum A6): the initialize of a
+        // value class is compiled before birth.
+        if (isPrebirthInitializeDecl(classes_, n)) {
+            auto sub = compilePrebirthInitialize(n, prebirthLayoutOf(classes_, n.text));
+            sub->setHeaderLine(headerLine);
+            currentMethodDebugName_ = sub->debugName();
+            size_t blkIdx = m.addBlockModule(std::move(sub));
+            auto classIdx    = m.internSymbol(n.text);
+            auto selectorIdx = m.internSymbol(n.stringList[0]);
+            auto installIdx  = m.internSymbol("__installMethod:as:");
+            currentLine_ = headerLine;
+            m.emitWide(Op::PUSH_GLOBAL,  static_cast<unsigned int>(classIdx), currentLine_);
+            m.emitWide(Op::PUSH_BLOCK,   static_cast<unsigned int>(blkIdx), currentLine_);
+            m.emitWide(Op::PUSH_CONST,   static_cast<unsigned int>(selectorIdx), currentLine_);
+            m.emitWide(Op::SEND_KEYWORD, static_cast<unsigned int>(installIdx), currentLine_);
+            currentMethodDebugName_.clear();
+            leaveMethodClass();
+            return;
+        }
 
         // Build sub-BytecodeModule for the method body.
         auto sub = std::make_unique<BytecodeModule>();
@@ -1505,10 +1588,19 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
         case NodeKind::TrueLit:  m.emit(Op::PUSH_TRUE, 0, currentLine_); return;
         case NodeKind::FalseLit: m.emit(Op::PUSH_FALSE, 0, currentLine_); return;
         case NodeKind::NilLit:   m.emit(Op::PUSH_NIL, 0, currentLine_); return;
-        case NodeKind::Self:     m.emit(Op::PUSH_SELF, 0, currentLine_); return;
+        case NodeKind::Self:
+            // V10: before birth there is no value to be self.
+            if (prebirthModule_)
+                error(prebirthPseudoVariableText("self", currentMethodClass_, currentLine_));
+            m.emit(Op::PUSH_SELF, 0, currentLine_);
+            return;
         // `super` as a value is self; as the receiver of a send it makes
         // that one send a SEND_SUPER (the send cases below).
-        case NodeKind::Super:    m.emit(Op::PUSH_SELF, 0, currentLine_); return;
+        case NodeKind::Super:
+            if (prebirthModule_)
+                error(prebirthPseudoVariableText("super", currentMethodClass_, currentLine_));
+            m.emit(Op::PUSH_SELF, 0, currentLine_);
+            return;
         case NodeKind::Identifier: {
             // Captured-dict path: any ancestor scope marked this name as
             // captured by an inner block.
@@ -1775,6 +1867,11 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             // that order. See docs/archive/design-specs/2026-06-13-protocore-call-syntax.md.
             const int nPos   = static_cast<int>(n.intValue);
             const int nNamed = static_cast<int>(n.intValue2);
+            if (isSuperReceiver(n) && prebirthModule_) {
+                error(prebirthPseudoVariableText("super", currentMethodClass_, currentLine_));
+                m.emit(Op::PUSH_NIL, 0, currentLine_);
+                return;
+            }
             if (isSuperReceiver(n)) {
                 // SEND_CALL has no super form; sending to self instead would
                 // run the override the programmer meant to skip.
@@ -1878,7 +1975,12 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             return;
         }
         case NodeKind::ThisContext:
-            error("thisContext is not supported in protoST (it is reserved; see STATUS D17)");
+            // V10 first (pre-flight ruling C23): in a pre-birth initialize
+            // the reason is the missing value, not D17.
+            if (prebirthModule_)
+                error(prebirthPseudoVariableText("thisContext", currentMethodClass_, currentLine_));
+            else
+                error("thisContext is not supported in protoST (it is reserved; see STATUS D17)");
             m.emit(Op::PUSH_NIL, 0, currentLine_);
             return;
         default:
@@ -1980,6 +2082,79 @@ void Compiler::compileDeoptBlock(BytecodeModule& m, const Node& blk, size_t bloc
 // variable unchanged. Top-level scripts keep implicit globals.
 // Record a class declaration's instance-variable names on the class object on
 // top of the stack (reflection: instVarNames, instVarAt:, deepCopy).
+std::unique_ptr<BytecodeModule>
+Compiler::compilePrebirthInitialize(const Node& n, const std::vector<std::string>& layout) {
+    auto sub = std::make_unique<BytecodeModule>();
+    scopes_.emplace_back();
+    {
+        auto& s = scopes_.back();
+        s.astNode = &n;
+        auto it = analysis_.capturedByScope.find(&n);
+        if (it != analysis_.capturedByScope.end()) s.capturedNames = it->second;
+    }
+    // Slot 0 = self (the class: no code reads it, V10, but a class
+    // variable's lookup starts there); slots 1..n = the fields, received as
+    // arguments but assignable; then the method's temporaries.
+    declareLocal("self");
+    std::vector<std::string> names{n.stringList[0]};
+    for (const auto& f : layout) {
+        if (resolveLocal(f) >= 0) continue;   // a duplicate name, reported at declaration
+        declareLocal(f);
+        names.push_back(f);
+    }
+    for (size_t i = 1; i < n.stringList.size(); ++i) {
+        for (const auto& f : layout)
+            if (f == n.stringList[i])
+                error("'" + f + "' is already defined as an instance variable of "
+                      + n.text + " (in " + n.text + ">>initialize)");
+        declareLocal(n.stringList[i]);
+        names.push_back(n.stringList[i]);
+    }
+    const int nFields = static_cast<int>(layout.size());
+    sub->setArgCount(nFields + 1);
+    // A field a block captures is copied into the captured dictionary.
+    emitCaptureProlog(*sub, /*isMethod=*/true, names, /*nArgs=*/nFields, /*argNameOffset=*/1);
+
+    BytecodeModule* const enclosing = prebirthModule_;
+    prebirthModule_ = sub.get();
+    const bool endsWithReturn = !n.children.empty() && n.children.back()->kind == NodeKind::Return;
+    const bool lastLeftValue =
+        emitStatements(*sub, n.children, 0, n.children.size(), !endsWithReturn);
+    if (!endsWithReturn && !n.children.empty() && lastLeftValue)
+        sub->emit(Op::POP, 0, currentLine_);
+    // The epilogue: each field through its binding, then RETURN_FIELDS.
+    const std::size_t epilogue = sub->pos();
+    for (const auto& f : layout) {
+        if (isCaptured(f)) {
+            auto sym = sub->internSymbol(f);
+            sub->emitWide(Op::PUSH_CAPTURED, static_cast<unsigned int>(sym), currentLine_);
+        } else {
+            sub->emitWide(Op::PUSH_LOCAL, static_cast<unsigned int>(resolveLocal(f)), currentLine_);
+        }
+    }
+    sub->emitWide(Op::RETURN_FIELDS, static_cast<unsigned int>(nFields), currentLine_);
+    prebirthModule_ = enclosing;
+    // Every `^` jumps to it: the operand counts words from the one after the
+    // JUMP word, which follows two EXTEND words.
+    for (const std::size_t exit : sub->prebirthExits())
+        sub->patchWideArg(exit, 2, static_cast<unsigned int>(
+            (epilogue - (exit + 3 * kInstrSize)) / kInstrSize));
+    sub->setPrebirth(true);
+    sub->setPrebirthFields(layout);
+    sub->setPrebirthEpilogue(epilogue);
+
+    recordLocalNames(*sub);
+    sub->routeSharedLocals();
+    sub->setDebugName(n.text + ">>initialize");
+    sub->setDefiningClass(n.text);
+    // The method's own temporaries (the fields are the class's variables).
+    if (currentMethodLate_)
+        sub->setLateBinding(replMode_, std::vector<std::string>(n.stringList.begin() + 1,
+                                                                n.stringList.end()));
+    scopes_.pop_back();
+    return sub;
+}
+
 void Compiler::enterMethodClass(const Node& n) {
     currentMethodClass_       = n.text;
     currentMethodIsClassSide_ = n.boolFlag;
@@ -1992,6 +2167,8 @@ void Compiler::enterMethodClass(const Node& n) {
         currentClassVars_.clear();
     }
     currentMethodLate_ = !chainFullyKnown(classes_, n.text);
+    auto cls = classes_.find(n.text);
+    currentMethodIsValue_ = !n.boolFlag && cls != classes_.end() && cls->second.isValue;
 }
 
 void Compiler::leaveMethodClass() {
@@ -2000,6 +2177,7 @@ void Compiler::leaveMethodClass() {
     currentClassVars_.clear();
     currentMethodIsClassSide_ = false;
     currentMethodLate_        = false;
+    currentMethodIsValue_     = false;
     currentMethodSelector_.clear();
 }
 
@@ -2022,6 +2200,22 @@ Op Compiler::instVarStoreOp(const std::string& name) {
     // A class-side method's instance variables are the class object's own
     // (class-instance variables), which take no modifiers (plan ruling G1).
     if (currentMethodIsClassSide_) return Op::STORE_INSTVAR;
+    // V12 (spec §5.5): a field of a value is complete at birth. (The
+    // pre-birth initialize binds its fields as temporaries, so its
+    // assignments never reach here.)
+    if (currentMethodIsValue_) {
+        bool derived = false;
+        std::unordered_set<std::string> seen;
+        for (std::string cur = currentMethodClass_; !cur.empty() && seen.insert(cur).second;) {
+            auto it = classes_.find(cur);
+            if (it == classes_.end() || !it->second.isValue) break;
+            const auto& d = it->second.valueDerived;
+            if (std::find(d.begin(), d.end(), name) != d.end()) { derived = true; break; }
+            cur = it->second.superclassName;
+        }
+        error(valueFieldAssignmentText(name, currentMethodClass_, derived, currentLine_));
+        return Op::STORE_INSTVAR;
+    }
     switch (modifierThroughChain(currentMethodClass_, name)) {
         case IvarModifier::Constant:
             // A de-optimised copy inlines nothing, so a block the enclosing
@@ -2982,6 +3176,9 @@ bool Compiler::isInstVarAssignment(const Node& n) const {
     if (std::find(currentInstVars_.begin(), currentInstVars_.end(), n.text)
         == currentInstVars_.end())
         return false;
+    // A value's field is never assigned (V12, reported by instVarStoreOp
+    // through the plain path).
+    if (currentMethodIsValue_) return false;
     // Only a plain variable joins a run: a constant or write-once store is a
     // CAS, its own publication, and an atomic one is refused (plan D-g,
     // spec §6.6). Class-instance variables are always plain (G1).

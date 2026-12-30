@@ -94,3 +94,29 @@ TEST_CASE("Values: value-class births add no mutable-table entry", "[values][han
     CHECK(born <= kHandleSlack);
     CHECK(entries <= kHandleSlack);
 }
+
+// Explicit-state spec §5.3, addendum A6, §6.2: a birth through a validating,
+// normalising initialize (inlined conditionals only, no capturing block) runs
+// the pre-birth initializer in a frame of its own and makes no mutable: the
+// fields are frame temporaries and RETURN_FIELDS answers an immutable list.
+TEST_CASE("Values: births through initialize add no mutable-table entry", "[values][handles]") {
+    const char* setup =
+        "Object valueSubclass: #Span instanceVariableNames: 'low high'.\n"
+        "Span >> initialize\n"
+        "  (low isNumber and: [high isNumber]) ifFalse: [\n"
+        "    ^ InvalidArgument signal: 'Span: low and high are numbers'].\n"
+        "  low > high ifTrue: [ | t | t := low. low := high. high := t ].\n"
+        "\n";
+    const char* body =
+        "| acc | acc := Array new: 10000.\n"
+        "1 to: 10000 do: [:i | acc at: i put: (Span low: i + 1 high: i)].\n"
+        "((acc at: 7) low = 7 and: [(acc at: 7) high = 8]) ifFalse: [Error signal: 'not normalised'].\n"
+        "acc.";
+    Host births;
+    const long long born = birthDelta(births, setup, body);
+    Host handles;
+    const long long entries = handleDelta(handles, setup, body);
+    WARN("births through initialize: births " << born << ", table entries " << entries);
+    CHECK(born <= kHandleSlack);
+    CHECK(entries <= kHandleSlack);
+}

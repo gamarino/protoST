@@ -237,6 +237,25 @@ private:
     // A constant instance variable is assigned only in the instance-side
     // `initialize` (explicit-state spec §6.2).
     std::string currentMethodSelector_;
+    // Explicit state II (spec §5.3, §5.5): the method being emitted is an
+    // instance-side method of a value class (its fields are never assigned
+    // after birth: V12)...
+    bool currentMethodIsValue_ = false;
+    // ...and, while its initialize is compiled before birth
+    // (compilePrebirthInitialize), that method's own module: a `^` emitted
+    // into it jumps to the epilogue, and self, super and thisContext are
+    // refused (V10) anywhere in the method, its blocks included.
+    BytecodeModule* prebirthModule_ = nullptr;
+    // The pre-birth `initialize` of the value class `method.text`: a method
+    // whose arguments are self (the class) and the class's fields, `layout`
+    // (root first; each class's non-derived fields, then its derived ones),
+    // read and assigned as temporaries. Every exit reaches one epilogue that
+    // pushes each field through its binding (PUSH_CAPTURED for a field a
+    // block captures, PUSH_LOCAL otherwise; pre-flight ruling C6) and ends
+    // with RETURN_FIELDS. Called by the MethodDecl emission, with the
+    // method's class entered (enterMethodClass).
+    std::unique_ptr<BytecodeModule> compilePrebirthInitialize(const ast::Node& method,
+                                                              const std::vector<std::string>& layout);
     // The store opcode of `:=` to the instance variable `name` of the
     // current method's class, by its modifier (spec §6.2, §6.4, §6.5): a
     // constant in the instance-side `initialize` is STORE_CONST_INSTVAR, and

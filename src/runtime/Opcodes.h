@@ -217,6 +217,14 @@ enum class Op : uint8_t {
     // instead of answering nil. Plain, write-once and atomic reads
     // keep PUSH_INSTVAR, so they pay nothing for the check.
     PUSH_CONST_INSTVAR  = 65, // arg = constant pool symbol index (variable name)
+    // Explicit state II (0.20.0): the end of the pre-birth `initialize` of a
+    // value class (spec §5.3, addendum A6), its one epilogue, which every
+    // exit of the method reaches. Pops the n field values (the first pushed
+    // is field 0, in layout order) and returns from this frame, as
+    // RETURN_TOP does, an immutable ProtoList of them. Never a
+    // Smalltalk-visible value: only the construction path runs a pre-birth
+    // method. Emitted only in pre-birth mode (BytecodeModule::isPrebirth).
+    RETURN_FIELDS       = 66, // arg = n, the number of fields (wide)
     // Prefix carrying the next-higher byte of the following instruction's
     // operand, for operands above 255 (constant indices, slots, jumps).
     EXTEND          = 254,

@@ -1295,7 +1295,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
         &&L_IDENTICAL, &&L_BIN_INT_MUL, &&L_BIN_INT_MOD, &&L_BIN_INT_QUO,   // 52-55
         &&L_BAD_OP, &&L_BIN_INT_AND, &&L_BIN_INT_OR, &&L_PUSH_SHARED_LOCAL,   // 56-59
         &&L_STORE_SHARED_LOCAL, &&L_BAD_OP, &&L_BAD_OP, &&L_STORE_CONST_INSTVAR,   // 60-63
-        &&L_STORE_ONCE_INSTVAR, &&L_PUSH_CONST_INSTVAR, &&L_BAD_OP, &&L_BAD_OP,   // 64-67
+        &&L_STORE_ONCE_INSTVAR, &&L_PUSH_CONST_INSTVAR, &&L_RETURN_FIELDS, &&L_BAD_OP,   // 64-67
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 68-71
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 72-75
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 76-79
@@ -1384,6 +1384,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
     check[static_cast<unsigned int>(Op::STORE_SHARED_LOCAL)] = &&L_STORE_SHARED_LOCAL;
     check[static_cast<unsigned int>(Op::RETURN)]           = &&L_RETURN;
     check[static_cast<unsigned int>(Op::RETURN_TOP)]       = &&L_RETURN_TOP;
+    check[static_cast<unsigned int>(Op::RETURN_FIELDS)]    = &&L_RETURN_FIELDS;
     check[static_cast<unsigned int>(Op::JUMP_BACK)]        = &&L_JUMP_BACK;
     check[static_cast<unsigned int>(Op::BIN_INT_ADD)]      = &&L_BIN_INT_ADD;
     check[static_cast<unsigned int>(Op::BIN_INT_SUB)]      = &&L_BIN_INT_SUB;
@@ -1660,6 +1661,32 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // here after popFrame but the macro rebinds.
                 DISPATCH_DIRECT();
             }
+            case Op::RETURN_FIELDS: L_RETURN_FIELDS: {
+                SPILL_FRAME();
+                Frame& f = *fp;
+                // Explicit state II (plan decision D-b): the epilogue of a
+                // pre-birth initialize. The `arg` field values are on the
+                // operand stack, field 0 deepest; they stay rooted in their
+                // slots (pop only lowers sp) while the immutable list is
+                // made, and the list then takes their place, so it is rooted
+                // until the frame returns it, as RETURN_TOP returns its top.
+                if (f.sp < arg)
+                    throw NativeError("RETURN_FIELDS with insufficient stack");
+                std::vector<const proto::ProtoObject*> fields(arg);
+                for (std::size_t i = 0; i < arg; ++i) {
+                    const proto::ProtoObject* v = opAt(f, static_cast<unsigned int>(arg - 1 - i));
+                    fields[i] = v ? v : PROTO_NONE;
+                }
+                const proto::ProtoList* list =
+                    ctx->newList(static_cast<unsigned>(arg), fields.data());
+                for (std::size_t i = 0; i < arg; ++i) pop(f);
+                push(f, reinterpret_cast<const proto::ProtoObject*>(list));
+                const proto::ProtoObject* r = peek(f);
+                popFrame();
+                if (frames_.empty()) return r;
+                push(frames_.back(), r);
+                DISPATCH_SCOPED();
+            }
             case Op::RETURN: L_RETURN: {
                 SPILL_FRAME();
                 Frame& f = *fp;
@@ -1689,6 +1716,20 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     }
                 }
                 if (homeIdx != frames_.size()) {
+                    // Explicit state II (plan decision D-e, pre-flight
+                    // ruling C7): the home runs a pre-birth initialize. The
+                    // `^` ends the initializer, not the construction: unwind
+                    // to the home frame, not including it, and continue it at
+                    // its epilogue with an empty operand stack (the value of
+                    // the `^` is ignored, spec §5.3).
+                    if (frames_[homeIdx].m->isPrebirth()) {
+                        while (frames_.size() > homeIdx + 1)
+                            popFrame();
+                        Frame& home = frames_.back();
+                        home.pc = home.m->prebirthEpilogue();
+                        home.sp = 0;
+                        DISPATCH_DIRECT();
+                    }
                     // Home found locally: unwind every frame from the top
                     // down to AND INCLUDING the home frame. popFrame()
                     // rewinds g_slotCursor per pop, so the cursor stays
@@ -3342,6 +3383,17 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
             // repeats this check.
             propagate = std::current_exception();
             break;
+        }
+        // Explicit state II (plan decision D-e, pre-flight ruling C7): a
+        // home running a pre-birth initialize continues at its epilogue, as
+        // in the RETURN handler: unwind to it, not including it.
+        if (frames_[homeIdx].m->isPrebirth()) {
+            while (frames_.size() > homeIdx + 1)
+                popFrame();
+            Frame& home = frames_.back();
+            home.pc = home.m->prebirthEpilogue();
+            home.sp = 0;
+            continue;
         }
         // The home is ours: unwind every frame from the top down to and
         // including the home frame, then resume normally with the value

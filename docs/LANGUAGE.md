@@ -1727,8 +1727,8 @@ complete at birth and never change afterwards: every instance variable of a
 value, its **fields**, is fixed when the value is born. A value can be held,
 shared and sent between actors and threads without a lock or a proxy, and a
 change answers a new value. This section grows with the release; 0.20.0's
-declaration and its checks, the generated constructor and the readers are
-described here.
+declaration and its checks, the generated constructor and the readers, birth
+through `initialize` and the compile-time rules are described here.
 
 #### 4.14.1 Declaration
 
@@ -1886,6 +1886,108 @@ Pt origin x.                       "=> 0"
 | V5 | `new` (with non-derived fields), `new:`, `basicNew`, `basicNew:` or `newChild` on a value class | `Error` | `Pt is a value class: make one with x:y:` |
 | V6 | an inherited constructor sent to a value subclass | `Error` | `Pt3 is made with x:y:z:, not x:y:` |
 | V8 | a class-side method under the generated constructor's selector | compile/install error | `x:y: is the generated constructor of the value class Pt and cannot be redefined; give your constructor another name (line N)` |
+
+#### 4.14.3 Birth and `initialize`
+
+A value is born complete, from the generated constructor. `initialize`
+validates and derives fields **before birth**, from the received values
+(spec §5.3). There is no mutable-then-freeze phase, because a half-built
+`self` could escape, and there are no builder blocks. The constructor:
+
+1. receives one value per non-derived field;
+2. binds the **pending fields**, one per field of the class, inherited ones
+   included: each received field holds its argument, each derived field
+   holds `nil`;
+3. runs the class's **pre-birth initializers**, from the root value class
+   down to the receiver's class; each runs only if its class defines
+   `initialize`. The chaining is automatic, so a subclass can never skip its
+   superclass's invariants;
+4. **gives birth**: one immutable object whose parent is the class, with every
+   non-nil field set, made in one step. Nothing exists before this step;
+5. answers that object.
+
+If an initializer signals an exception, or exits through a non-local return
+to a method outside it, nothing is born and the exception (or the return)
+propagates. A `^ expr` in `initialize`, or in a block whose home is
+`initialize`, only ends that initializer: the value of `expr` is ignored and
+the constructor goes on with the fields as they are.
+
+`initialize` in a value class is compiled in **pre-birth mode**:
+
+- **Each field is a temporary of the method,** preloaded with its pending
+  value. It may be read and **assigned** (to normalise a received value or to
+  compute a derived one). This is the only place a field of a value class is
+  ever assigned.
+- A block in `initialize` captures fields exactly as it captures temporaries.
+  If such a block outlives birth, it holds its own captured variables, and
+  writing them changes nothing in the value.
+- **`self` is a compile error** (V10): the value does not exist yet. So are
+  `super`, because the chaining is automatic (the superclass's initializer
+  has already run when the subclass's starts), and `thisContext`. Helpers are
+  class-side methods reached by the class name (`Rect checkCorner: corner`);
+  class variables are read and assigned as in any method.
+- **Validation** signals an exception: the idiom is
+  `^ InvalidArgument signal: '…'`, or an `Error` subclass of the program's
+  own. `self error:` is not available, as there is no `self`.
+- **A wait** (`aFuture wait`) blocks its worker, which helps (§10.4), as a
+  wait in a block a primitive evaluates does. Nothing is born yet, so no
+  other thread can observe anything; still, avoid waiting in `initialize`.
+
+<!-- snippet-group: value-initialize -->
+```smalltalk
+Object valueSubclass: #Span
+  instanceVariableNames: 'low high'.
+
+Span >> initialize
+  (low isNumber and: [high isNumber]) ifFalse: [
+    ^ InvalidArgument signal: 'Span: low and high are numbers'].
+  low > high ifTrue: [ | t | t := low. low := high. high := t ].   "normalise"
+
+Object valueSubclass: #Rect
+  instanceVariableNames: 'width height'
+  derivedNames: 'area'.
+
+Rect >> initialize
+  area := width * height.
+
+(Span low: 5 high: 2) low.                                              "=> 2"
+[Span low: 1 high: 'x'] on: InvalidArgument do: [:e | e messageText].  "=> 'Span: low and high are numbers'"
+(Rect width: 3 height: 4) area.                                         "=> 12"
+```
+
+**`initialize` sent to a born value** signals V11. Reflection lists the
+method (`Span includesSelector: #initialize` is true), but it never runs on
+a value:
+
+<!-- snippet-group: value-initialize -->
+```smalltalk
+[(Span low: 1 high: 2) initialize] on: Error do: [:e | e messageText].  "=> 'initialize of the value class Span runs only before birth, from low:high:'"
+Span includesSelector: #initialize.                                       "=> true"
+```
+
+The compiler must know the class as a value class to compile its
+`initialize` before birth: the class is declared in the same module, in a
+module compiled earlier, or in an earlier REPL input, with the textual form
+or a top-level message form with a literal class name (§4.14.1). An
+`initialize` for a value class bound any other way (`Smalltalk at: #K put:
+(Object valueSubclass: #K …)`) is refused when it is installed (V9).
+
+#### 4.14.4 Compile-time rules
+
+In any method of a value class, and in any block in it, assigning a field is
+an error (V12), except in its `initialize` (spec §5.5). The compiler reports
+it for a class it can see; a method compiled without the class in view (a
+late method, §4.10, or a method a module adds to a value class it imports)
+is refused when it is installed, with the same text. A change answers a new
+value instead. Reads compile as for any class, and there is no write-group
+analysis (§4.5) for a value class, since nothing is assigned.
+
+| Id | When | Kind | Text |
+|---|---|---|---|
+| V9 | `initialize` for a value class the compiler could not identify | install error | `initialize of the value class K must be compiled with its class declaration in view (line N)` |
+| V10 | `self`, `super` or `thisContext` in a value class's `initialize` | compile error | `self is not available in initialize of the value class Pt: the value does not exist yet (line N)` |
+| V11 | `initialize` sent to a value | `Error` | `initialize of the value class Pt runs only before birth, from x:y:` |
+| V12 | assigning a field outside `initialize` | compile/install error | `cannot assign to the field 'x' of the value class Pt: a value is complete at birth; answer a new one with withX: (line N)`; for a derived field the text ends `a value is complete at birth; initialize derives it (line N)` |
 
 ---
 

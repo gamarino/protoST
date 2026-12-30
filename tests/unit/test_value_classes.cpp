@@ -11,6 +11,7 @@
 #include "ValuesTestSupport.h"
 #include "frontend/Compiler.h"
 #include "frontend/Parser.h"
+#include "runtime/Disassembler.h"
 #include "runtime/InstanceTemplate.h"
 #include "runtime/ValueClass.h"
 
@@ -199,4 +200,124 @@ TEST_CASE("ValueClasses: a value is an immutable object sharing the template sha
     CHECK(v2->getOwnAttributeDirect(ctx, h.sym("_iv_y")) == ctx->fromLong(4));
     WARN("cells per birth: 2 fields " << birthCells(h, pt, 2) << ", 6 fields "
                                       << birthCells(h, h.global("P6"), 6));
+}
+
+namespace {
+// The method module `debugName` of the module compiled from `src`, among the
+// sub-modules of its top level.
+const protoST::BytecodeModule& methodModule(const protoST::BytecodeModule& top,
+                                            const std::string& debugName) {
+    for (std::size_t i = 0; i < top.numBlocks(); ++i)
+        if (top.block(i).debugName() == debugName) return top.block(i);
+    FAIL("no method module " << debugName);
+    return top;
+}
+
+std::unique_ptr<protoST::BytecodeModule> compileClean(const char* src) {
+    protoST::Parser P(src);
+    auto mod = P.parseModule();
+    REQUIRE(P.errors().empty());
+    protoST::Compiler C;
+    auto bc = C.compileModule(*mod);
+    if (C.hasErrors()) FAIL(C.errors().front());
+    return bc;
+}
+
+// The code lines of one module's listing (the lines after "  code:" up to
+// the first blank line).
+std::vector<std::string> codeLines(const std::string& listing) {
+    std::vector<std::string> out;
+    std::size_t at = listing.find("  code:\n");
+    REQUIRE(at != std::string::npos);
+    at += 8;
+    while (at < listing.size()) {
+        const std::size_t end = listing.find('\n', at);
+        const std::string line = listing.substr(at, end == std::string::npos ? std::string::npos : end - at);
+        if (line.empty()) break;
+        out.push_back(line);
+        if (end == std::string::npos) break;
+        at = end + 1;
+    }
+    return out;
+}
+
+bool hasOp(const std::vector<std::string>& lines, const std::string& op) {
+    for (const std::string& l : lines)
+        if (l.find(" " + op + " ") != std::string::npos
+            || (l.size() >= op.size() && l.compare(l.size() - op.size(), op.size(), op) == 0))
+            return true;
+    return false;
+}
+} // namespace
+
+// Explicit-state spec §5.3, addendum A6, plan decision D-b: the initialize of
+// a value class is compiled before birth. Its fields are temporaries (the
+// arguments after self, in layout order), so reads and assignments are
+// PUSH_LOCAL / STORE_LOCAL; nothing reads self, and the one epilogue answers
+// the fields with RETURN_FIELDS.
+TEST_CASE("ValueClasses: pre-birth initialize compiles fields as temporaries and ends with RETURN_FIELDS",
+          "[value_classes]") {
+    auto bc = compileClean("Object valueSubclass: #Rect instanceVariableNames: 'width height' "
+                           "derivedNames: 'area'.\n"
+                           "Rect >> initialize\n"
+                           "  area := width * height\n");
+    const protoST::BytecodeModule& init = methodModule(*bc, "Rect>>initialize");
+    CHECK(init.isPrebirth());
+    CHECK(init.argCount() == 4);   // self, width, height, area
+    const std::string listing = protoST::disassemble(init);
+    CAPTURE(listing);
+    const std::vector<std::string> code = codeLines(listing);
+    REQUIRE_FALSE(code.empty());
+    CHECK(hasOp(code, "PUSH_LOCAL"));
+    CHECK(hasOp(code, "STORE_LOCAL"));
+    for (const char* op : {"PUSH_INSTVAR", "STORE_INSTVAR", "PUSH_OWN_INSTVAR", "PUSH_SELF",
+                           "MAKE_ARRAY", "RETURN", "RETURN_TOP"})
+        CHECK_FALSE(hasOp(code, op));
+    // Each of the three fields is read from its slot by the epilogue, in
+    // layout order, then answered.
+    REQUIRE(code.size() >= 4);
+    const std::size_t n = code.size();
+    CHECK(code[n - 4].find("PUSH_LOCAL         1") != std::string::npos);
+    CHECK(code[n - 3].find("PUSH_LOCAL         2") != std::string::npos);
+    CHECK(code[n - 2].find("PUSH_LOCAL         3") != std::string::npos);
+    CHECK(code[n - 1].find("RETURN_FIELDS      3") != std::string::npos);
+    // The epilogue's pc is the first of those reads (the listing numbers
+    // words).
+    CHECK(init.prebirthEpilogue() == std::stoul(code[n - 4]) * protoST::kInstrSize);
+}
+
+// Pre-flight ruling C6: a field that a real block captures lives in the
+// captured dictionary, and the epilogue reads it there (PUSH_CAPTURED), never
+// from its stale argument slot; a field no block captures is read from its
+// slot.
+TEST_CASE("ValueClasses: the pre-birth epilogue reads a captured field through its binding",
+          "[value_classes]") {
+    auto bc = compileClean("Object valueSubclass: #Span instanceVariableNames: 'low high'.\n"
+                           "Span >> initialize\n"
+                           "  #(1 2) do: [:e | low := e]\n");
+    const protoST::BytecodeModule& init = methodModule(*bc, "Span>>initialize");
+    CHECK(init.isPrebirth());
+    const std::string listing = protoST::disassemble(init);
+    CAPTURE(listing);
+    const std::vector<std::string> code = codeLines(listing);
+    REQUIRE(code.size() >= 3);
+    const std::size_t n = code.size();
+    CHECK(code[n - 3].find("PUSH_CAPTURED") != std::string::npos);
+    CHECK(code[n - 3].find("; low") != std::string::npos);
+    CHECK(code[n - 2].find("PUSH_LOCAL         2") != std::string::npos);
+    CHECK(code[n - 1].find("RETURN_FIELDS      2") != std::string::npos);
+}
+
+// Every other method of a value class, and the initialize of a mutable class,
+// compiles as before.
+TEST_CASE("ValueClasses: only the instance-side initialize of a value class is pre-birth",
+          "[value_classes]") {
+    auto bc = compileClean("Object valueSubclass: #Pt instanceVariableNames: 'x y'.\n"
+                           "Object subclass: #Acc instanceVariableNames: 'n'.\n"
+                           "Pt >> sum\n  ^ x + y\n\n"
+                           "Pt class >> initialize\n  ^ 1\n\n"
+                           "Acc >> initialize\n  n := 0\n");
+    CHECK_FALSE(methodModule(*bc, "Pt>>sum").isPrebirth());
+    CHECK_FALSE(methodModule(*bc, "Pt>>initialize").isPrebirth());   // the class-side one
+    CHECK_FALSE(methodModule(*bc, "Acc>>initialize").isPrebirth());
 }

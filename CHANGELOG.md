@@ -31,8 +31,18 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   the constructor of a class without non-derived fields), `new:`,
   `basicNew`, `basicNew:` and `newChild` are refused (V5), an inherited
   constructor sent to a value subclass is refused (V6), and the constructor
-  cannot be redefined (V8). Updates (`withX:`, `withAll:`), equality and
-  pre-birth `initialize` come with the rest of 0.20.0.
+  cannot be redefined (V8). Updates (`withX:`, `withAll:`) and equality
+  come with the rest of 0.20.0.
+- **Pre-birth `initialize` for value classes** (`docs/LANGUAGE.md` §4.14.3,
+  §4.14.4): a value class's `initialize` validates and derives fields before
+  the value is born. Its fields are temporaries it may read and assign; the
+  initializers of the chain run automatically, root class first; a `^` ends
+  only that initializer; an exception means nothing is born. `self`, `super`
+  and `thisContext` in it are compile errors (V10), sending `initialize` to a
+  value signals an `Error` (V11), an `initialize` for a value class the
+  compiler could not identify is refused at install (V9), and assigning a
+  field anywhere else is a compile or install error (V12). New opcode
+  `RETURN_FIELDS` (66, `docs/VM.md` Example 21).
 
 ### Changed
 
