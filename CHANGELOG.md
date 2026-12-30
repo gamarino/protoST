@@ -98,6 +98,12 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `MessagePack encode:` writes a `ValueSequence` as an array and a
   `ValueMap` as a map, the same bytes as the `Array` and the `Dictionary`
   with the same contents. Decoding is unchanged (`Array`, `Dictionary`).
+- **Values and value collections cross actors without a proxy**
+  (`docs/LANGUAGE.md` §4.14.8, §9.11.6): five new `tsan`-labelled
+  conformance programs share values and value collections between actors,
+  update a `ValueMap` held in an atomic variable from 8 actors without
+  losing an entry, and build and read values under a small heap limit; all
+  pass under ThreadSanitizer with no report.
 
 ### Changed
 

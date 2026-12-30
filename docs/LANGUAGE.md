@@ -2199,6 +2199,27 @@ Pt lookupSelector: #x.                    "=> Pt"
 (Pt x: 1 y: nil) instVarIsSet: #y.        "=> false"
 ```
 
+#### 4.14.8 Values cross actors without a proxy
+
+A value can be passed to an actor, kept by one, and read by many at once, as
+it is: no proxy, no copy and no lock. Nothing can write it after birth, so
+two threads reading it can never see a difference, and the consequences of
+§10.6 that guard a mutable object (one actor per object, no direct
+reference) do not apply to it. A mutable object that several actors change
+holds the value in one atomic variable instead, and every change is an
+`update:with:` over the constructor or `withX:` (§10.9): readers see one
+whole version, which passed `initialize`, and a writer that loses the
+compare-and-swap re-runs its pure block on the newer version, so no update
+is lost.
+
+The conformance programs `16-explicit-state/value-shared-between-actors.st`
+(one value read by 16 actors), `value-sensor-race.st` (§10.9's sensor with a
+`Gauge` value, 4 writer and 4 reader actors, no snapshot ever breaking
+`low <= last <= high`) and `value-births-under-gc-pressure.st` (values born
+on one actor and read on another under a small heap limit) check this, and
+run under ThreadSanitizer with no report (§9.11 has the value-collection
+counterparts).
+
 ---
 
 ## 5. Messages and dispatch
@@ -3499,6 +3520,40 @@ v asValueMap == v                                "=> true"
 map and its count. An update costs the map's path copy (O(log n) cells) and
 one object, and makes no mutable; an update that changes nothing costs
 nothing.
+
+#### 9.11.6 Value collections cross actors without a proxy
+
+Like a value (§4.14.8), a value collection can be given to any number of
+actors and read by all of them at once, as it is: no proxy, no copy, no
+lock. A mutable object that several actors change holds the collection in
+one atomic variable, and each change is an `update:with:` whose block
+answers the updated collection. A writer that loses the compare-and-swap
+re-runs its block on the newer collection, so no entry is lost:
+
+<!-- snippet-group: vcoll-atomic -->
+```smalltalk
+Object subclass: #Registry atomicNames: 'index'.
+Registry >> initialize
+  self compareAndSet: #index from: nil to: ValueMap new.
+Registry >> register: key
+  ^ self update: #index with: [:m | m withAt: key put: key].
+Registry >> index
+  ^ index.
+| reg |
+reg := Registry new.
+1 to: 3 do: [:k | reg register: k].
+reg index size                                   "=> 3"
+(reg register: 2) == reg index                   "=> true"
+```
+
+The second `register: 2` changes nothing, so `withAt:put:` answers the map
+itself (the identity rule) and the update installs the same map. Run by 8
+actors with 1,000 distinct keys each, the same `Registry` ends with exactly
+8,000 entries (`18-value-collections/vmap-in-atomic-race.st`);
+`vcoll-shared-actors-gc.st` has 8 actors fold one 1,000-entry `ValueMap` and
+one 1,000-element `ValueSequence` while a ninth churns new collections
+under a small heap limit, and every actor answers the same checksum. Both
+run under ThreadSanitizer with no report.
 
 ---
 
