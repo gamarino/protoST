@@ -1183,6 +1183,18 @@ What 0.20.0 makes possible, without deciding protoBaseST's design:
 6. **A protoCore accessor for mutable births** (§10, gap 1): reading
    `nextMutableRef` directly is public but undocumented as a contract.
 
+**Answers (maintainer, 2026-12-30).**
+1. No post-birth write-once fields on values: a value is fixed at birth, with
+   no `lazyNames:`. protoBaseST draws each atom's oid at construction (byte
+   parity with rc6 allows it) and keeps the saved state and the memo in a
+   commit-level or space-level map, so its atoms can be value classes.
+2. The names `ValueSequence`, `ValueMap` and `ValueSet` are approved.
+3. D76 is approved: literal arrays are read-only.
+4. D77 is approved: `Association`s are values.
+5. D78 is approved as specified (`#{…}`), in 0.20.0.
+6. Reading the public `ProtoSpace::nextMutableRef` field is sufficient; no
+   protoCore accessor (protoCore stays unchanged).
+
 Everything else is decided in this addendum (§12) and can be revised in
 review.
 
