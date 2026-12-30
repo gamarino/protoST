@@ -332,8 +332,9 @@ representation (`Array`, `OrderedCollection`, `Set`, `Dictionary`, `Bag`,
 `ScopedValue`, `Exception` and its subclasses, `Actor`, and the value
 collections of Part B) declare no instance variables, yet `basicNew` cannot
 make them. ***Proposed:*** they are refused as superclasses of a value class
-with **V18**. A user class without instance variables and `Object` stay
-allowed.
+with **V18**, except the value collections of Part B, which are refused with
+the more specific **VC2** (§4.9). A user class without instance variables and
+`Object` stay allowed.
 
 **A10. `derivedNames:` outside `valueSubclass:`.** The grammar of parent §5.1
 marks the clause "valueSubclass: only" without an error id. ***Proposed:***
