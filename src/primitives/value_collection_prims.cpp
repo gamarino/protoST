@@ -39,12 +39,6 @@ namespace protoST {
 const proto::ProtoObject* invokeBlock(STRuntime& rt, proto::ProtoContext* ctx,
                                       const proto::ProtoObject* block,
                                       const proto::ProtoObject* const* args, int argc);
-// Defined in object_prims.cpp: run a method by name, as a send does.
-const proto::ProtoObject* sendDynamic(STRuntime& rt, proto::ProtoContext* ctx,
-                                      const proto::ProtoObject* recv,
-                                      const proto::ProtoString* selector,
-                                      const proto::ProtoObject* const* args, int argc,
-                                      bool* understood);
 
 namespace {
 
@@ -89,12 +83,11 @@ const proto::ProtoObject* answer(STRuntime& rt, proto::ProtoContext* ctx, const 
 // The elements of a collection (or a String) as a ProtoList, read without
 // making a mutable (addendum §4.8; fix round 1 of Task 8):
 // - a list-backed collection answers its own list (shared, O(1));
-// - a Set, Dictionary or native Interval, its elements read from its
-//   snapshot (collectionElementsWithoutMutable);
-// - a String or Symbol, its characters (immediates), through ProtoString;
-// - an Interval without a native store (the kernel's NumericInterval:
-//   Float or Fraction bounds, an empty interval), its computed elements
-//   through its own `size` and `at:`, which store nothing.
+// - a Set, a Dictionary or an Interval (native, or the kernel's
+//   NumericInterval through its own `size` and `at:`), its elements read by
+//   collectionElementsWithoutMutable, the reader a value class's withAll:
+//   shares, so both value paths read a collection alike;
+// - a String or Symbol, its characters (immediates), through ProtoString.
 // Any other collection has no native store and could only be walked through
 // its do:, which gathers into a mutable, so it is refused (VC6), naming
 // asArray as the way out, as a value class's withAll: refuses it (V17); an
@@ -121,25 +114,6 @@ const proto::ProtoList* elementsOf(STRuntime& rt, proto::ProtoContext* ctx, cons
         return ctx->newList(static_cast<unsigned>(elements.size()), elements.data());
     }
     const bool cell = proto::ProtoObject::isCellPointer(coll) && !coll->isInteger(ctx) && !coll->isFloat(ctx);
-    if (cell && inheritsFromProto(ctx, coll, b.intervalProto, b.objectProto)) {
-        // The elements are kept in an immutable list as they are computed.
-        const proto::ProtoString* sizeSel = proto::ProtoString::createSymbol(ctx, "size");
-        const proto::ProtoString* atSel = proto::ProtoString::createSymbol(ctx, "at:");
-        bool understood = false;
-        const proto::ProtoObject* sizeObj = sendDynamic(rt, ctx, coll, sizeSel, nullptr, 0, &understood);
-        if (!understood || !sizeObj || !sizeObj->isInteger(ctx))
-            throw NativeError("an Interval answered no Integer size");
-        const long long n = sizeObj->asLong(ctx);
-        const proto::ProtoList* out = ctx->newList();
-        TransientPin pinOut(ctx, asObj(out));
-        for (long long i = 1; i <= n; ++i) {
-            const proto::ProtoObject* index = ctx->fromLong(i);
-            const proto::ProtoObject* e = sendDynamic(rt, ctx, coll, atSel, &index, 1, &understood);
-            out = out->appendLast(ctx, orNil(e));
-            pinOut.reset(asObj(out));
-        }
-        return out;
-    }
     if (cell && inheritsFromProto(ctx, coll, b.collectionProto, b.objectProto)) {
         // The name of its class: the nearest `__class_name__` of its chain.
         const proto::ProtoObject* n = coll->getAttribute(ctx, b.sym.className);

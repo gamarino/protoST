@@ -42,7 +42,9 @@ const proto::ProtoObject* asRootable(const proto::ProtoList* list);
 
 // The elements of a kernel collection read from its immutable snapshot,
 // creating no mutable object: an Array, OrderedCollection or Bag (its list),
-// a Set (its elements), a Dictionary (its values) or an Interval (computed).
+// a Set (its elements), a Dictionary (its values) or an Interval (computed:
+// a native one from its bounds, the kernel's NumericInterval through its own
+// `size` and `at:`, kept in a list answered as `snapshot`).
 // `snapshot` receives the store the elements point into (nullptr when there
 // is none); the caller keeps it pinned while it uses `out`. Answers false,
 // leaving `out` empty, for any other object, including a user Collection
