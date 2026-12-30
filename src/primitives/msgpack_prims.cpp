@@ -215,16 +215,19 @@ private:
             return;
         }
         if (inheritsFromProto(ctx_, v, extClass_, objectProto)) { emitExt(v); return; }
-        if (isDictionary(rt_, ctx_, v)) {
+        // A ValueMap is written as the Dictionary with the same entries, and a
+        // ValueSequence as the Array with the same elements (addendum §4.9):
+        // both hold the same immutable store, read through the same helpers.
+        if (isDictionary(rt_, ctx_, v) || isValueMap(rt_, ctx_, v)) {
             std::vector<std::pair<const PO*, const PO*>> entries;
-            const PO* snapshot = dictionaryEntries(rt_, ctx_, v, entries);
+            const PO* snapshot = hashedCollectionEntries(rt_, ctx_, v, entries);
             std::vector<const PO*> flat;
             flat.reserve(entries.size() * 2);
             for (const auto& e : entries) { flat.push_back(e.first); flat.push_back(e.second); }
             open(v, snapshot, std::move(flat), true);
             return;
         }
-        if (isArrayOrOrdered(rt_, ctx_, v)) {
+        if (isArrayOrOrdered(rt_, ctx_, v) || isValueSequence(rt_, ctx_, v)) {
             const proto::ProtoList* l = arrayOrOrderedElements(rt_, ctx_, v);
             const size_t n = static_cast<size_t>(l->getSize(ctx_));
             std::vector<const PO*> items;

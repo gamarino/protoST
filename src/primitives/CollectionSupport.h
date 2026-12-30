@@ -39,7 +39,8 @@ void dictionaryPut(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoOb
 // True for an instance of Array or OrderedCollection (or a subclass of either),
 // not for a class object.
 bool isArrayOrOrdered(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o);
-// The elements of such an instance, as the immutable list it holds.
+// The elements of such an instance (or of a ValueSequence, which holds its
+// elements the same way), as the immutable list it holds.
 const proto::ProtoList* arrayOrOrderedElements(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o);
 // A list (or map snapshot) as a value the collector can be told to keep: the
 // same pointer protoCore uses for it, typed as an object.

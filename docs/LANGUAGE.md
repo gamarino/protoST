@@ -3198,6 +3198,28 @@ a named kind of sequence or map holds one in a field of a value class. The
 three names are reserved: `Object subclass: #ValueMap` signals the same
 error.
 
+**Measured cost.** Each figure below is the number of protoCore cells one
+operation allocates, read from `ProtoContext::allocatedCellsCount` (unit
+case `ValueCollections: cells per operation`, protoCore 3.7.2; cells are
+64 bytes). The birth of a value-collection object from its template, **W**,
+is **1 cell**: `ValueSequence new` is 2 (W and the empty list),
+`ValueSequence with: 1 with: 2` is 2 too (the two elements sit inline in
+the list cell). A value-class birth is 1 cell with 2 fields and 2 with 6,
+and `withX:` on the 2-field value is 1. None of them makes a mutable.
+
+| Operation | n = 2 | n = 5 | n = 100 | n = 10 000 |
+|---|---|---|---|---|
+| `ValueSequence withAt:put:` (the middle element) | 2 | 2 | 5 | 8 |
+| `ValueSequence with:` | 2 | 3 | 3 | 3 |
+| `ValueSequence withoutAt:` (the middle element) | 2 | 2 | 7 | 13 |
+| `ValueMap withAt:put:` of a new key | 3 | 8 | 12 | 19 |
+| an update that changes nothing (identity rule) | 0 | 0 | 0 | 0 |
+| `anArray asValueSequence` (shares the snapshot) | 1 | 1 | 1 | 1 |
+
+The same write on an `Array` or a `Dictionary` costs the same list or map
+cells, plus what the mutable path adds (a new state in protoCore's global
+mutable table and its retirement); that part is not counted here.
+
 #### 9.11.1 `ValueSequence`
 
 An ordered, 1-indexed, immutable sequence, a `SequenceableCollection`.
@@ -4764,10 +4786,16 @@ comment of `lib/kernel/binfile.st`:
 | a `Float` | float 64 | a `Float` (a float 32 widens) |
 | a `String`, a `Symbol` | str (UTF-8) | a `String` |
 | a `ByteArray` | bin | a `ByteArray` |
-| an `Array`, an `OrderedCollection` | array | an `Array` |
-| a `Dictionary` | map, entries in no specified order | a `Dictionary` |
+| an `Array`, an `OrderedCollection`, a `ValueSequence` | array | an `Array` |
+| a `Dictionary`, a `ValueMap` | map, entries in no specified order | a `Dictionary` |
 | a `MessagePackMap` | map, in the order it holds | a `MessagePackMap` (`decodeOrdered:` only) |
 | a `MessagePackExt` | ext | a `MessagePackExt` (ext -1, the timestamp, too) |
+
+A `ValueSequence` and a `ValueMap` (§9.11) encode to the same bytes as the
+`Array` and the `Dictionary` holding the same elements; decoding is
+unchanged, so they come back as an `Array` and a `Dictionary` (send
+`asValueSequence` / `asValueMap` to the result for a value again). A
+`ValueSet`, like a `Set`, has no MessagePack form.
 
 Anything else signals `Error` ("MessagePack cannot encode an instance of
 ...") and so does an Integer outside the range and a cyclic structure. A

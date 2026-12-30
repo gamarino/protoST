@@ -94,6 +94,10 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `ValueSequence` of values from a `ValueMap`. `asValueMap` / `asDictionary`
   and `asValueSet` / `asSet` convert without copying entries. A value
   class's `withAll:` takes a `ValueMap`.
+- **MessagePack encodes value collections** (`docs/LANGUAGE.md` §12.12.3):
+  `MessagePack encode:` writes a `ValueSequence` as an array and a
+  `ValueMap` as a map, the same bytes as the `Array` and the `Dictionary`
+  with the same contents. Decoding is unchanged (`Array`, `Dictionary`).
 
 ### Changed
 
@@ -127,6 +131,23 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `Float fsum: Array` and `MessagePack encode: Array` signal their usual
   refusal. An interval whose `size` is not an Integer is
   refused instead of recursing (STATUS S53).
+
+### Performance
+
+Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
+`ValueCollections: cells per operation`), not timed; the full table is in
+`docs/LANGUAGE.md` §9.11.
+
+- **A value costs its data and one object, and no mutable.** The birth of a
+  value-collection object from its template is 1 cell (`ValueSequence new`
+  is 2 with its empty list); a value-class birth is 1 cell with 2 fields and
+  2 with 6. On 10 000 elements, `withAt:put:` allocates 8 cells, `with:` 3,
+  `withoutAt:` 13 and `ValueMap withAt:put:` of a new key 19; an update
+  that changes nothing allocates none, and `asValueSequence` of an `Array`
+  one. Ten thousand values held in a `ValueSequence` and a `ValueMap` of
+  ten thousand entries add no entry to protoCore's global mutable table
+  (conformance `values-no-mutable-entries.st`), where ten thousand
+  ordinary objects make ten thousand mutables.
 
 ## 0.19.3 — 2026-12-28
 

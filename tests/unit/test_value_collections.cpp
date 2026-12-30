@@ -15,6 +15,9 @@
 
 #include "ValuesTestSupport.h"
 
+#include <climits>
+#include <sstream>
+
 using namespace protoSTTest;
 
 namespace {
@@ -154,4 +157,93 @@ TEST_CASE("ValueCollections: an update that changes nothing allocates no cell", 
             CHECK(cells == 0);
         }
     }
+}
+
+namespace {
+
+// The cells one send allocates, measured with ProtoContext::allocatedCellsCount
+// after a warming send. protoST runs every method of a thread in that thread's
+// one context, so the counter sees every cell the send makes. The counter can
+// only be LOWERED by something other than the send: when it passes
+// ProtoSpace::maxAllocatedCellsPerContext, protoCore hands the young chain to
+// the collector and sets it back to 0. A reading is therefore never above the
+// true figure, and the largest of three readings is the true figure as long as
+// one of them ran without a handover, which holds for every send measured
+// here (each makes far fewer cells than the threshold of 10 000).
+long long cellsOf(Host& h, const proto::ProtoObject* receiver, const char* selector,
+                  const std::vector<const proto::ProtoObject*>& args) {
+    proto::ProtoContext* ctx = h.ctx();
+    const proto::ProtoString* sel = h.sym(selector);
+    const int argc = static_cast<int>(args.size());
+    bool understood = false;
+    protoST::sendDynamic(h.rt, ctx, receiver, sel, args.data(), argc, &understood);   // warm
+    REQUIRE(understood);
+    long long most = LLONG_MIN;
+    for (int run = 0; run < 3; ++run) {
+        const proto::proto_ulong before = ctx->allocatedCellsCount;
+        protoST::sendDynamic(h.rt, ctx, receiver, sel, args.data(), argc, &understood);
+        const proto::proto_ulong after = ctx->allocatedCellsCount;
+        const long long cells = static_cast<long long>(after) - static_cast<long long>(before);
+        if (cells > most) most = cells;
+    }
+    return most;
+}
+
+} // namespace
+
+// Addendum §4.10: the cost of a value collection in cells per operation,
+// measured, not assumed. Every figure is reported (WARN) as one table; only
+// three are bounds: an update that changes nothing allocates no cell, a
+// conversion that shares the snapshot allocates at most 4, and withAt:put: on
+// 10 000 elements stays logarithmic (at most 64).
+TEST_CASE("ValueCollections: cells per operation", "[value_collections][cells]") {
+    Host h;
+    h.run("Object valueSubclass: #V2 instanceVariableNames: 'a b'.\n"
+          "Object valueSubclass: #V6 instanceVariableNames: 'a b c d e f'.\n"
+          "Smalltalk at: #P2 put: (V2 a: 1 b: 2).\n"
+          "#(2 5 100 10000) do: [:n | | arr m |\n"
+          "  arr := (1 to: n) asArray.\n"
+          "  m := ValueMap new.\n"
+          "  1 to: n do: [:i | m := m withAt: i put: i].\n"
+          "  Smalltalk at: ('Arr', n printString) asSymbol put: arr.\n"
+          "  Smalltalk at: ('Seq', n printString) asSymbol put: arr asValueSequence.\n"
+          "  Smalltalk at: ('Map', n printString) asSymbol put: m].\n");
+    proto::ProtoContext* ctx = h.ctx();
+    auto num = [ctx](long long v) { return ctx->fromLong(v); };
+    std::ostringstream table;
+    table << "cells per operation (addendum 4.10)\n";
+    auto row = [&table](const std::string& name, long long cells) {
+        table << "  " << name << ": " << cells << "\n";
+    };
+
+    const long long wEmpty = cellsOf(h, h.global("ValueSequence"), "new", {});
+    const long long wTwo = cellsOf(h, h.global("ValueSequence"), "with:with:", {num(1), num(2)});
+    row("W: ValueSequence new", wEmpty);
+    row("W + list: ValueSequence with:with:", wTwo);
+    row("value class birth, 2 fields", cellsOf(h, h.global("V2"), "a:b:", {num(1), num(2)}));
+    row("value class birth, 6 fields",
+        cellsOf(h, h.global("V6"), "a:b:c:d:e:f:", {num(1), num(2), num(3), num(4), num(5), num(6)}));
+    row("value class withA:", cellsOf(h, h.global("P2"), "withA:", {num(9)}));
+
+    for (long long n : {2LL, 5LL, 100LL, 10000LL}) {
+        const std::string suffix = std::to_string(n);
+        const proto::ProtoObject* seq = h.global(("Seq" + suffix).c_str());
+        const proto::ProtoObject* map = h.global(("Map" + suffix).c_str());
+        const proto::ProtoObject* arr = h.global(("Arr" + suffix).c_str());
+        const long long middle = n / 2;
+        const long long atPut = cellsOf(h, seq, "withAt:put:", {num(middle), num(0)});
+        const long long identity = cellsOf(h, seq, "withAt:put:", {num(middle), num(middle)});
+        const long long sharing = cellsOf(h, arr, "asValueSequence", {});
+        row("n=" + suffix + " ValueSequence withAt:put:", atPut);
+        row("n=" + suffix + " ValueSequence with:", cellsOf(h, seq, "with:", {num(0)}));
+        row("n=" + suffix + " ValueSequence withoutAt:", cellsOf(h, seq, "withoutAt:", {num(middle)}));
+        row("n=" + suffix + " ValueMap withAt:put: (new key)", cellsOf(h, map, "withAt:put:", {num(n + 1), num(0)}));
+        row("n=" + suffix + " identity-rule withAt:put:", identity);
+        row("n=" + suffix + " Array asValueSequence (sharing)", sharing);
+        INFO("n = " << n);
+        CHECK(identity == 0);
+        CHECK(sharing <= 4);
+        if (n == 10000) CHECK(atPut <= 64);
+    }
+    WARN(table.str());
 }
