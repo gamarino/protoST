@@ -735,6 +735,33 @@ long long hashedSizeOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::Pro
     return hashedSize(rt, ctx, coll);
 }
 
+// --- dedupIntoMap — the one set-building loop -------------------------------
+//
+// Adds each element of `data` (nil for an absent one) to `start` (nullptr:
+// a new empty map) under itself, skipping an element already present by the
+// language's `=`, and counts the additions into `size`. The shared loop of
+// the Set and ValueSet species and of ValueSet's constructors and updates.
+// Each new version is pinned at once, because the helper's = and hash
+// callbacks run user code, which may collect; the answer is unpinned, so the
+// caller stores or pins it before its next allocation. Answers `start`
+// itself when every element was already present.
+const proto::ProtoMap* dedupIntoMap(proto::ProtoContext* ctx, const proto::ProtoMap* start,
+                                    const proto::ProtoList* data, long long& size) {
+    const proto::ProtoMap* set = start ? start : ctx->newMap();
+    TransientPin pinSet(ctx, reinterpret_cast<const proto::ProtoObject*>(set));
+    TransientPin pinData(ctx, reinterpret_cast<const proto::ProtoObject*>(data));
+    const proto::proto_ulong n = data ? data->getSize(ctx) : 0;
+    for (proto::proto_ulong i = 0; i < n; ++i) {
+        const proto::ProtoObject* e = data->getAt(ctx, listIndex(i));
+        if (!e) e = PROTO_NONE;
+        if (proto::hashedGet(ctx, set, stKeySemantics(), e) != nullptr) continue;
+        set = proto::hashedPut(ctx, set, stKeySemantics(), e, e);
+        pinSet.reset(reinterpret_cast<const proto::ProtoObject*>(set));
+        ++size;
+    }
+    return set;
+}
+
 // --- makeInstanceOfSpecies — wrap accumulated elements as the target class --
 //
 // The derived protocol (`collect:`/`select:`/`reject:`/`,`) accumulates result
@@ -761,18 +788,8 @@ const proto::ProtoObject* makeInstanceOfSpecies(STRuntime& rt,
     // A ValueSet species deduplicates the accumulated elements into a map,
     // as the Set species below does, and is born once from it.
     if (classProto == rt.bootstrap().valueSetProto) {
-        const proto::proto_ulong n = data->getSize(ctx);
-        const proto::ProtoMap* set = ctx->newMap();
-        TransientPin pinSet(ctx, reinterpret_cast<const proto::ProtoObject*>(set));
         long long size = 0;
-        for (proto::proto_ulong i = 0; i < n; ++i) {
-            const proto::ProtoObject* e = data->getAt(ctx, listIndex(i));
-            if (!e) e = PROTO_NONE;
-            if (proto::hashedGet(ctx, set, stKeySemantics(), e) != nullptr) continue;
-            set = proto::hashedPut(ctx, set, stKeySemantics(), e, e);
-            pinSet.reset(reinterpret_cast<const proto::ProtoObject*>(set));
-            ++size;
-        }
+        const proto::ProtoMap* set = dedupIntoMap(ctx, nullptr, data, size);
         return makeValueSet(rt, ctx, set, size);
     }
 
@@ -783,20 +800,8 @@ const proto::ProtoObject* makeInstanceOfSpecies(STRuntime& rt,
             const_cast<proto::ProtoObject*>(classProto)
                 ->newChild(ctx, /*isMutable=*/true);
         TransientPin pinInst(ctx, inst);
-        proto::proto_ulong n = data->getSize(ctx);
-        const proto::ProtoMap* set = ctx->newMap();
-        TransientPin pinSet(
-            ctx, reinterpret_cast<const proto::ProtoObject*>(set));
         long long size = 0;
-        for (proto::proto_ulong i = 0; i < n; ++i) {
-            const proto::ProtoObject* e =
-                data->getAt(ctx, listIndex(i));
-            if (!e) e = PROTO_NONE;
-            if (proto::hashedGet(ctx, set, stKeySemantics(), e) != nullptr) continue;
-            set = proto::hashedPut(ctx, set, stKeySemantics(), e, e);
-            pinSet.reset(reinterpret_cast<const proto::ProtoObject*>(set));
-            ++size;
-        }
+        const proto::ProtoMap* set = dedupIntoMap(ctx, nullptr, data, size);
         setHashedData(rt, ctx, inst, set, size);
         return inst;
     }

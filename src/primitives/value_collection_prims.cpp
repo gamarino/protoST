@@ -450,14 +450,6 @@ struct MapBuilder {
         pin.reset(mapObj(map));
         if (fresh) ++size;
     }
-
-    // An element of a set, stored under itself; a present = element is kept.
-    void add(proto::ProtoContext* ctx, const proto::ProtoObject* element) {
-        if (proto::hashedGet(ctx, map, keys(), element) != nullptr) return;
-        map = proto::hashedPut(ctx, map, keys(), element, element);
-        pin.reset(mapObj(map));
-        ++size;
-    }
 };
 
 // VC3: an element that is not a key -> value Association, named by its
@@ -522,11 +514,9 @@ const proto::ProtoObject* valueSetFrom(STRuntime& rt, proto::ProtoContext* ctx, 
     if (isValueSet(rt, ctx, arg)) return arg;
     if (isSetBacked(rt, ctx, arg)) return makeValueSet(rt, ctx, hashedMapOf(rt, ctx, arg), hashedSizeOf(rt, ctx, arg));
     const proto::ProtoList* elements = elementsOf(rt, ctx, arg, selector);
-    TransientPin pinElements(ctx, asObj(elements));
-    MapBuilder out(ctx, ctx->newMap(), 0);
-    const proto::proto_ulong n = elements->getSize(ctx);
-    for (proto::proto_ulong i = 0; i < n; ++i) out.add(ctx, orNil(elements->getAt(ctx, listIndex(i))));
-    return makeValueSet(rt, ctx, out.map, out.size);
+    long long size = 0;
+    const proto::ProtoMap* set = dedupIntoMap(ctx, nullptr, elements, size);
+    return makeValueSet(rt, ctx, set, size);
 }
 
 // The hash of a ValueMap or ValueSet (addendum §4.7): the entry count folded
@@ -833,15 +823,23 @@ const proto::ProtoObject* prim_VSet_do(STRuntime& rt, proto::ProtoContext* ctx, 
     return eachEntry(rt, ctx, r, [&](const Entry& e) { invokeBlock(rt, ctx, a[0], &e.first, 1); });
 }
 
+// The receiver with every element of `elements` added (dedupIntoMap); the
+// receiver itself when each was already present (the identity rule).
+const proto::ProtoObject* withElements(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                       const proto::ProtoList* elements) {
+    const proto::ProtoMap* map = hashedMapOf(rt, ctx, r);
+    long long size = hashedSizeOf(rt, ctx, r);
+    const proto::ProtoMap* updated = dedupIntoMap(ctx, map, elements, size);
+    if (updated == map) return r;
+    return makeValueSet(rt, ctx, updated, size);
+}
+
 // with: x → the set including x; the receiver when an = element is present.
 const proto::ProtoObject* prim_VSet_with(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
                                          const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("with: expects 1 arg (element)");
-    MapBuilder out(ctx, hashedMapOf(rt, ctx, r), hashedSizeOf(rt, ctx, r));
-    const proto::ProtoMap* before = out.map;
-    out.add(ctx, orNil(a[0]));
-    if (out.map == before) return r;
-    return makeValueSet(rt, ctx, out.map, out.size);
+    const proto::ProtoObject* element[1] = {orNil(a[0])};
+    return withElements(rt, ctx, r, ctx->newList(1, element));
 }
 
 // without: x → the set without x; the receiver when absent.
@@ -860,14 +858,7 @@ const proto::ProtoObject* prim_VSet_without(STRuntime& rt, proto::ProtoContext* 
 const proto::ProtoObject* prim_VSet_withAll(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
                                             const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("withAll: expects 1 arg (collection)");
-    const proto::ProtoList* elements = elementsOf(rt, ctx, a[0], "withAll:");
-    TransientPin pinElements(ctx, asObj(elements));
-    MapBuilder out(ctx, hashedMapOf(rt, ctx, r), hashedSizeOf(rt, ctx, r));
-    const proto::ProtoMap* before = out.map;
-    const proto::proto_ulong n = elements->getSize(ctx);
-    for (proto::proto_ulong i = 0; i < n; ++i) out.add(ctx, orNil(elements->getAt(ctx, listIndex(i))));
-    if (out.map == before) return r;
-    return makeValueSet(rt, ctx, out.map, out.size);
+    return withElements(rt, ctx, r, elementsOf(rt, ctx, a[0], "withAll:"));
 }
 
 // aValueSet = other (addendum §4.7): other is a ValueSet of the same size
@@ -914,9 +905,13 @@ const proto::ProtoObject* prim_VSet_classWithAll(STRuntime& rt, proto::ProtoCont
 // ValueSet with: a … (one to eight keywords) → the distinct elements.
 const proto::ProtoObject* prim_VSet_classWith(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,
                                               const proto::ProtoObject* const* a, int argc) {
-    MapBuilder out(ctx, ctx->newMap(), 0);
-    for (int i = 0; i < argc; ++i) out.add(ctx, orNil(a[i]));
-    return makeValueSet(rt, ctx, out.map, out.size);
+    const proto::ProtoObject* elements[8];
+    const int n = argc < 8 ? argc : 8;
+    for (int i = 0; i < n; ++i) elements[i] = orNil(a[i]);
+    long long size = 0;
+    const proto::ProtoMap* set =
+        dedupIntoMap(ctx, nullptr, n > 0 ? ctx->newList(static_cast<unsigned>(n), elements) : nullptr, size);
+    return makeValueSet(rt, ctx, set, size);
 }
 
 } // namespace
