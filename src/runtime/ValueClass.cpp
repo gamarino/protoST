@@ -313,9 +313,11 @@ void installReaders(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoO
 // ---------------------------------------------------------------------------
 // The construction cache (plan decision D-d): one ProtoList under
 // `__value_cache__`,
-//   [epoch, nonDerivedCount, stale, layoutKeys]
-// where layoutKeys are the `_iv_` keys of every field in layout order (A2),
-// the non-derived ones first per class, and `stale` is 1 when the class's
+//   [epoch, nonDerivedCount, stale, layoutKeys, sources]
+// where layoutKeys are the `_iv_` keys of every field in layout order (A2:
+// per class, root first, its non-derived fields then its derived ones),
+// sources gives, for each of them, the index of the constructor argument it
+// receives, or -1 for a derived field, and `stale` is 1 when the class's
 // recorded constructor no longer matches its fields (a value superclass was
 // redeclared in place, addendum A11). Built once per class and
 // instance-layout epoch, as ConstantConstructor.cpp builds its cache.
@@ -325,17 +327,28 @@ const proto::ProtoList* buildValueCache(STRuntime& rt, proto::ProtoContext* ctx,
                                         const proto::ProtoObject* cls, long long epoch) {
     const std::vector<std::string> fields = valueFieldsOf(rt, ctx, cls);
     const bool stale = ownValueConstructorOf(rt, ctx, cls) != valueConstructorSelector(fields);
-    TransientPin pinKeys(ctx, nullptr), pinCache(ctx, nullptr);
+    TransientPin pinKeys(ctx, nullptr), pinSources(ctx, nullptr), pinCache(ctx, nullptr);
     const proto::ProtoList* keys = ctx->newList();
     pinKeys.reset(asObj(keys));
-    for (const std::string& f : valueLayoutOf(rt, ctx, cls)) {
+    const proto::ProtoList* sources = ctx->newList();
+    pinSources.reset(asObj(sources));
+    // Class by class, root first: its own non-derived fields take the next
+    // arguments, its derived fields none (-1).
+    long long arg = 0;
+    auto add = [&](const std::string& f, long long source) {
         keys = keys->appendLast(ctx, proto::ProtoString::createSymbol(ctx, ("_iv_" + f).c_str())->asObject(ctx));
         pinKeys.reset(asObj(keys));
+        sources = sources->appendLast(ctx, ctx->fromLong(source));
+        pinSources.reset(asObj(sources));
+    };
+    for (const proto::ProtoObject* k : valueChainOf(rt.bootstrap(), ctx, cls)) {
+        for (const std::string& f : ownWords(ctx, k, valueFieldsKey(ctx))) add(f, arg++);
+        for (const std::string& f : ownWords(ctx, k, valueDerivedKey(ctx))) add(f, -1);
     }
     const proto::ProtoList* cache = ctx->newList();
     pinCache.reset(asObj(cache));
     for (const proto::ProtoObject* e : {ctx->fromLong(epoch), ctx->fromLong(static_cast<long long>(fields.size())),
-                                        ctx->fromLong(stale ? 1 : 0), asObj(keys)}) {
+                                        ctx->fromLong(stale ? 1 : 0), asObj(keys), asObj(sources)}) {
         cache = cache->appendLast(ctx, e);
         pinCache.reset(asObj(cache));
     }
@@ -348,7 +361,7 @@ const proto::ProtoList* valueCache(STRuntime& rt, proto::ProtoContext* ctx, cons
     const long long epoch = instanceLayoutEpoch();
     const proto::ProtoObject* v = cls->getOwnAttributeDirect(ctx, valueCacheKey(ctx));
     if (const proto::ProtoList* l = v && v != PROTO_NONE ? v->asList(ctx) : nullptr) {
-        const proto::ProtoObject* e = l->getSize(ctx) == 4 ? l->getAt(ctx, listIndex(0)) : nullptr;
+        const proto::ProtoObject* e = l->getSize(ctx) == 5 ? l->getAt(ctx, listIndex(0)) : nullptr;
         if (e && proto::isSmallInt(e) && proto::asSmallInt(e) == epoch) return l;
     }
     const proto::ProtoList* l = buildValueCache(rt, ctx, cls, epoch);
@@ -530,6 +543,11 @@ std::string ownValueConstructorOf(STRuntime&, proto::ProtoContext* ctx, const pr
     return ownText(ctx, cls, valueConstructorKey(ctx));
 }
 
+void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    if (isChained(ctx, cls) && ownsValueMark(ctx, cls))
+        refuse(valueInstantiationRefusalText(rt, ctx, cls));
+}
+
 std::string valueInstantiationRefusalText(STRuntime& rt, proto::ProtoContext* ctx,
                                           const proto::ProtoObject* cls) {
     return classNameOf(rt.bootstrap(), ctx, cls) + " is a value class: make one with "
@@ -552,16 +570,19 @@ const proto::ProtoObject* constructValue(STRuntime& rt, proto::ProtoContext* ctx
     if (argc != n)
         refuse(name + " is made with " + ownValueConstructorOf(rt, ctx, cls) + ", not "
                + constructorTaking(rt, ctx, cls, argc));
-    // 2. The pending fields, in layout order: the received values, then nil
-    // for every derived field. A nil field is not written (parent §16).
+    // 2. The pending fields, in layout order: per class, root first, its
+    // received values, then nil for each of its derived fields. A nil field
+    // is not written (parent §16).
     const proto::ProtoList* keys = cache->getAt(ctx, listIndex(3))->asList(ctx);
+    const proto::ProtoList* sources = cache->getAt(ctx, listIndex(4))->asList(ctx);
     const proto::proto_ulong layout = keys->getSize(ctx);
     std::vector<const proto::ProtoString*> names;
     std::vector<const proto::ProtoObject*> values;
     names.reserve(layout);
     values.reserve(layout);
     for (proto::proto_ulong i = 0; i < layout; ++i) {
-        const proto::ProtoObject* v = i < static_cast<proto::proto_ulong>(n) ? args[i] : nullptr;
+        const long long source = proto::asSmallInt(sources->getAt(ctx, listIndex(i)));
+        const proto::ProtoObject* v = source >= 0 && source < n ? args[source] : nullptr;
         if (!v || v == PROTO_NONE) continue;
         names.push_back(keys->getAt(ctx, listIndex(i))->asString(ctx));
         values.push_back(v);

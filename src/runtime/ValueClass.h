@@ -128,8 +128,8 @@ std::string ownValueConstructorOf(STRuntime& rt, proto::ProtoContext* ctx,
 //      selectors (`Pt3 is made with x:y:z:, not x:y:`). A constructor left
 //      stale by the redeclaration of a value superclass signals an Error
 //      naming the class to redeclare (addendum A11);
-//   2. the pending fields: the received values, then nil for the derived
-//      fields, in layout order (addendum A2);
+//   2. the pending fields, in layout order (addendum A2): per class, root
+//      first, its received values, then nil for each of its derived fields;
 //   4. birth: one setAttributes on the class's immutable instance template
 //      with the non-nil fields (a distinct immutable sibling of the template
 //      when there are none, A3);
@@ -152,6 +152,13 @@ const proto::ProtoObject* firstParentPastValueProtocol(proto::ProtoContext* ctx,
 // (lookupSelector: answers the class, never the hidden parent).
 const proto::ProtoObject* valueProtocolHolder(proto::ProtoContext* ctx,
                                               const proto::ProtoObject* holder);
+
+// V5 inside the allocating primitives (basicNew, newChild): throws a
+// ClassedErrorSignal (Error) with the V5 text when `cls` is a value class
+// (it owns `__value_class__`), so a send that skips the refusals bound on the
+// metaclass (`super basicNew` in a class-side method) makes no instance
+// either. One own-attribute read otherwise.
+void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
 
 // The V5 text for `cls`: `Pt is a value class: make one with x:y:`.
 std::string valueInstantiationRefusalText(STRuntime& rt, proto::ProtoContext* ctx,

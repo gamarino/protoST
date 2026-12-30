@@ -67,11 +67,13 @@ const proto::ProtoObject* invokeNilTestBlock(STRuntime& rt, proto::ProtoContext*
 // Returns a fresh, *mutable* child of the receiver. Used by ClassDecl
 // compilation (F4-U2) to allocate a new class prototype whose parent is the
 // receiver — i.e. `Object subclass: #Foo` desugars to `Object newChild`.
-const proto::ProtoObject* prim_Object_newChild(STRuntime&,
+// A value class is made only by its generated constructor (V5).
+const proto::ProtoObject* prim_Object_newChild(STRuntime& rt,
                                                 proto::ProtoContext* ctx,
                                                 const proto::ProtoObject* r,
                                                 const proto::ProtoObject* const*,
                                                 int) {
+    refuseValueInstantiation(rt, ctx, r);
     return r->newChild(ctx, /*isMutable=*/true);
 }
 
@@ -87,6 +89,12 @@ const proto::ProtoObject* prim_Behavior_basicNew(STRuntime& rt,
                                                  const proto::ProtoObject* r,
                                                  const proto::ProtoObject* const*,
                                                  int) {
+    // A value class is made only by its generated constructor (V5), also
+    // when a class-side `super basicNew` skips the refusals on its metaclass.
+    // The frame-free `new` (ExecutionEngine::quickNew) calls newInstance
+    // directly; it never reaches a value class, whose `basicNew` lookup finds
+    // the metaclass's refusal first.
+    refuseValueInstantiation(rt, ctx, r);
     return newInstance(rt, ctx, r);
 }
 

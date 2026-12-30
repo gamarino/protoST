@@ -1870,8 +1870,11 @@ Pt origin x.                       "=> 0"
 - **No other way makes an instance** (§4.4): `new` (on a class with
   non-derived fields), `new:`, `basicNew`, `basicNew:` and `newChild` signal
   an `Error`, `Pt is a value class: make one with x:y:`, as does a kernel
-  class-side constructor that would make one. The 0.19.3 frame-free `new`
-  never runs for a value class: the refusals are found first.
+  class-side constructor that would make one. The refusals are bound on the
+  value class's metaclass, and `basicNew` and `newChild` also refuse a value
+  class themselves, so a class-side `super basicNew` or `super newChild`
+  makes no instance either. The 0.19.3 frame-free `new` never runs for a
+  value class: the refusals are found first.
 - **A redeclaration with other fields** replaces the generated methods: the
   constructor takes the new fields and a removed field's reader goes. Values
   born before keep their fields. A value subclass whose constructor is left
