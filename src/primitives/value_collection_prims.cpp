@@ -114,10 +114,7 @@ const proto::ProtoList* elementsOf(STRuntime& rt, proto::ProtoContext* ctx, cons
         return ctx->newList(static_cast<unsigned>(elements.size()), elements.data());
     }
     const bool cell = proto::ProtoObject::isCellPointer(coll) && !coll->isInteger(ctx) && !coll->isFloat(ctx);
-    // A class object (it owns `__class_name__`) is not a collection.
-    const proto::ProtoObject* own = cell ? coll->getOwnAttributeDirect(ctx, b.sym.className) : nullptr;
-    const bool classObject = own && own != PROTO_NONE;
-    if (cell && !classObject && inheritsFromProto(ctx, coll, b.collectionProto, b.objectProto)) {
+    if (cell && !isClassObject(rt, ctx, coll) && inheritsFromProto(ctx, coll, b.collectionProto, b.objectProto)) {
         // The name of its class: the nearest `__class_name__` of its chain.
         const proto::ProtoObject* n = coll->getAttribute(ctx, b.sym.className);
         const proto::ProtoString* nameStr = n && n != PROTO_NONE ? n->asString(ctx) : nullptr;

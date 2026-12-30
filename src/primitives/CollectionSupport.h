@@ -18,6 +18,10 @@
 
 namespace protoST {
 
+// True when `obj` is a class object (it owns `__class_name__`), which is not
+// an instance of any collection.
+bool isClassObject(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* obj);
+
 // True when `obj` has `target` in its prototype chain (the walk stops at the
 // protoST Object root, as the collection primitives do).
 bool inheritsFromProto(proto::ProtoContext* ctx, const proto::ProtoObject* obj,

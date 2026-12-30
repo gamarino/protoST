@@ -389,22 +389,32 @@ bool descendsFrom(proto::ProtoContext* ctx, const proto::ProtoObject* obj,
     return false;
 }
 
-// True when `obj` is a `Set` instance (or a Set subclass instance).
 } // namespace (the definitions below are exported through CollectionSupport.h)
+
+bool isClassObject(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* obj) {
+    if (!obj || !proto::ProtoObject::isCellPointer(obj) || obj->isInteger(ctx) || obj->isFloat(ctx))
+        return false;
+    const proto::ProtoObject* own = obj->getOwnAttributeDirect(ctx, rt.bootstrap().sym.className);
+    return own && own != PROTO_NONE;
+}
+
+// True when `obj` is a `Set` instance (or a Set subclass instance); the class
+// object is not one.
 
 bool isSetBacked(STRuntime& rt, proto::ProtoContext* ctx,
                  const proto::ProtoObject* obj) {
     if (!obj) return false;
-    return descendsFrom(ctx, obj, rt.bootstrap().setProto,
-                        rt.bootstrap().objectProto);
+    return descendsFrom(ctx, obj, rt.bootstrap().setProto, rt.bootstrap().objectProto)
+        && !isClassObject(rt, ctx, obj);
 }
 
-// True when `obj` is a `Dictionary` instance (or a Dictionary subclass one).
+// True when `obj` is a `Dictionary` instance (or a Dictionary subclass one),
+// not the class object.
 bool isDictBacked(STRuntime& rt, proto::ProtoContext* ctx,
                   const proto::ProtoObject* obj) {
     if (!obj) return false;
-    return descendsFrom(ctx, obj, rt.bootstrap().dictionaryProto,
-                        rt.bootstrap().objectProto);
+    return descendsFrom(ctx, obj, rt.bootstrap().dictionaryProto, rt.bootstrap().objectProto)
+        && !isClassObject(rt, ctx, obj);
 }
 
 namespace {
@@ -469,12 +479,14 @@ const proto::ProtoObject* hashedEntries(STRuntime& rt, proto::ProtoContext* ctx,
 // user-collection path of forEachElement, whose `do:` is the native `do:`
 // itself, and recursed until the stack depth was exceeded. The class is read
 // only when the store is absent, so a filled collection costs nothing more.
+// A class object is not an instance, so it is never list-backed (S53).
 } // namespace (the definitions below are exported through CollectionSupport.h)
 
 bool isListBacked(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* obj) {
     if (!obj) return false;
     const proto::ProtoObject* d = obj->getAttribute(ctx, dataKey(rt));
     if (d && d != PROTO_NONE) return d->asList(ctx) != nullptr;
+    if (isClassObject(rt, ctx, obj)) return false;
     const Bootstrap& b = rt.bootstrap();
     return descendsFrom(ctx, obj, b.arrayProto, b.objectProto)
         || descendsFrom(ctx, obj, b.orderedCollectionProto, b.objectProto)
@@ -571,8 +583,7 @@ const proto::ProtoObject* nativeIntervalStart(STRuntime& rt, proto::ProtoContext
 // is no collection, and for a receiver whose `size` is not an Integer.
 bool computedIntervalElements(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* iv,
                               const proto::ProtoList*& computed) {
-    const proto::ProtoObject* own = iv->getOwnAttributeDirect(ctx, rt.bootstrap().sym.className);
-    if (own && own != PROTO_NONE) return false;
+    if (isClassObject(rt, ctx, iv)) return false;
     bool understood = false;
     const proto::ProtoObject* sizeObj = sendDynamic(
         rt, ctx, iv, proto::ProtoString::createSymbol(ctx, "size"), nullptr, 0, &understood);
@@ -805,7 +816,8 @@ bool forEachElement(STRuntime& rt, proto::ProtoContext* ctx,
     // `start` by `step` while not past `stop`. After this arm the whole
     // derived protocol (`collect:`/`select:`/`inject:into:`/…) works on it.
     // An Interval without native bounds (NumericInterval) computes its
-    // elements itself; one that cannot be read that way falls through.
+    // elements itself; one that cannot be read that way is refused here (its
+    // inherited do: would come back to this function).
     if (isIntervalBacked(rt, ctx, collection)) {
         if (const proto::ProtoObject* startObj = nativeIntervalStart(rt, ctx, collection)) {
             long long start = startObj->asLong(ctx);
@@ -819,15 +831,15 @@ bool forEachElement(STRuntime& rt, proto::ProtoContext* ctx,
             return true;
         }
         const proto::ProtoList* computed = nullptr;
-        if (computedIntervalElements(rt, ctx, collection, computed)) {
-            TransientPin pinComputed(ctx, reinterpret_cast<const proto::ProtoObject*>(computed));
-            const proto::proto_ulong n = computed->getSize(ctx);
-            for (proto::proto_ulong i = 0; i < n; ++i) {
-                const proto::ProtoObject* e = computed->getAt(ctx, listIndex(i));
-                if (!fn(e ? e : PROTO_NONE)) return false;
-            }
-            return true;
+        if (!computedIntervalElements(rt, ctx, collection, computed))
+            throw NativeError("collection does not understand iteration");
+        TransientPin pinComputed(ctx, reinterpret_cast<const proto::ProtoObject*>(computed));
+        const proto::proto_ulong n = computed->getSize(ctx);
+        for (proto::proto_ulong i = 0; i < n; ++i) {
+            const proto::ProtoObject* e = computed->getAt(ctx, listIndex(i));
+            if (!fn(e ? e : PROTO_NONE)) return false;
         }
+        return true;
     }
     if (isListBacked(rt, ctx, collection)) {
         const proto::ProtoList* data = arrayData(rt, ctx, collection);
