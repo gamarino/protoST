@@ -614,8 +614,8 @@ snapshot.
 ### 4.10 Cost in cells per operation
 
 Let **W** be the birth of one value-collection object from its template (one
-immutable object cell with its attribute slots; expected 1 to 2 cells;
-measured by plan Task 10: 1 cell, LANGUAGE.md §9.11 gives the table). n is the size. protoCore's
+immutable object cell with its attribute slots; expected 1 to 2 cells,
+measured by plan Task 10 and reported). n is the size. protoCore's
 `ProtoList` keeps at most 5 elements inline in one cell and a longer list as a
 balanced tree (`protoCore.h`).
 

@@ -145,9 +145,10 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
   `withoutAt:` 13 and `ValueMap withAt:put:` of a new key 19; an update
   that changes nothing allocates none, and `asValueSequence` of an `Array`
   one. Ten thousand values held in a `ValueSequence` and a `ValueMap` of
-  ten thousand entries add no entry to protoCore's global mutable table
-  (conformance `values-no-mutable-entries.st`), where ten thousand
-  ordinary objects make ten thousand mutables.
+  ten thousand entries make no mutable and add no entry to protoCore's
+  global mutable table, within a slack of 16 (measured 0; conformance
+  `values-no-mutable-entries.st`), where ten thousand ordinary objects make
+  ten thousand mutables and table entries.
 
 ## 0.19.3 — 2026-12-28
 
