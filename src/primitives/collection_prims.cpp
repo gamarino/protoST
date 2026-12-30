@@ -2961,7 +2961,12 @@ bool collectionElementsWithoutMutable(STRuntime& rt, proto::ProtoContext* ctx, c
     if (!coll || coll == PROTO_NONE) return false;
     // The same arms as forEachElement, without its last one (a user
     // collection iterated through its do:, which gathers into a mutable).
-    if (isIntervalBacked(rt, ctx, coll)) {
+    // An Interval is native only when it carries the native bounds: the
+    // kernel's NumericInterval (an Interval subclass holding its bounds in
+    // instance variables) has none, and reading the defaults would answer no
+    // element.
+    const proto::ProtoObject* nativeStart = coll->getAttribute(ctx, intervalStartKey(rt));
+    if (isIntervalBacked(rt, ctx, coll) && nativeStart && nativeStart != PROTO_NONE) {
         const long long start = intervalAttr(rt, ctx, coll, intervalStartKey(rt), 1);
         const long long stop  = intervalAttr(rt, ctx, coll, intervalStopKey(rt), 0);
         const long long step  = intervalAttr(rt, ctx, coll, intervalStepKey(rt), 1);

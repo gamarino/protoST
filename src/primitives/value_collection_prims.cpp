@@ -26,8 +26,10 @@
 #include "runtime/ClassedErrorSignal.h"
 #include "runtime/NativeError.h"
 #include "runtime/TransientPin.h"
+#include "runtime/ValueFormat.h"
 #include "protoCore.h"
 
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -37,6 +39,12 @@ namespace protoST {
 const proto::ProtoObject* invokeBlock(STRuntime& rt, proto::ProtoContext* ctx,
                                       const proto::ProtoObject* block,
                                       const proto::ProtoObject* const* args, int argc);
+// Defined in object_prims.cpp: run a method by name, as a send does.
+const proto::ProtoObject* sendDynamic(STRuntime& rt, proto::ProtoContext* ctx,
+                                      const proto::ProtoObject* recv,
+                                      const proto::ProtoString* selector,
+                                      const proto::ProtoObject* const* args, int argc,
+                                      bool* understood);
 
 namespace {
 
@@ -78,12 +86,23 @@ const proto::ProtoObject* answer(STRuntime& rt, proto::ProtoContext* ctx, const 
     return makeValueSequence(rt, ctx, updated);
 }
 
-// The elements of any collection as a ProtoList, read without a mutable where
-// the collection has a native store: a list-backed collection answers its own
-// list (shared, O(1)); a Set, Dictionary or Interval its elements read from
-// its snapshot. A user collection without a native store is walked through
-// its do: (forEachCollectionElement), as the derived protocol walks it.
-const proto::ProtoList* elementsOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll) {
+// The elements of a collection (or a String) as a ProtoList, read without
+// making a mutable (addendum §4.8; fix round 1 of Task 8):
+// - a list-backed collection answers its own list (shared, O(1));
+// - a Set, Dictionary or native Interval, its elements read from its
+//   snapshot (collectionElementsWithoutMutable);
+// - a String or Symbol, its characters (immediates), through ProtoString;
+// - an Interval without a native store (the kernel's NumericInterval:
+//   Float or Fraction bounds, an empty interval), its computed elements
+//   through its own `size` and `at:`, which store nothing.
+// Any other collection has no native store and could only be walked through
+// its do:, which gathers into a mutable, so it is refused (VC6), naming
+// asArray as the way out, as a value class's withAll: refuses it (V17); an
+// argument that is no collection is refused too. `selector` names the
+// message the program sent.
+const proto::ProtoList* elementsOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
+                                   const char* selector) {
+    if (!coll) coll = PROTO_NONE;
     if (isListBacked(rt, ctx, coll)) return seqData(rt, ctx, coll);
     std::vector<const proto::ProtoObject*> elements;
     const proto::ProtoObject* snapshot = nullptr;
@@ -92,14 +111,47 @@ const proto::ProtoList* elementsOf(STRuntime& rt, proto::ProtoContext* ctx, cons
         if (elements.empty()) return ctx->newList();
         return ctx->newList(static_cast<unsigned>(elements.size()), elements.data());
     }
-    const proto::ProtoList* out = ctx->newList();
-    TransientPin pinOut(ctx, asObj(out));
-    forEachCollectionElement(rt, ctx, coll, [&](const proto::ProtoObject* e) {
-        out = out->appendLast(ctx, orNil(e));
-        pinOut.reset(asObj(out));
-        return true;
-    });
-    return out;
+    const Bootstrap& b = rt.bootstrap();
+    if (const proto::ProtoString* str = coll->asString(ctx)) {
+        // Each character is an immediate value: nothing to pin.
+        const proto::proto_ulong n = str->getSize(ctx);
+        elements.reserve(static_cast<size_t>(n));
+        for (proto::proto_ulong i = 0; i < n; ++i) elements.push_back(orNil(str->getAt(ctx, listIndex(i))));
+        if (elements.empty()) return ctx->newList();
+        return ctx->newList(static_cast<unsigned>(elements.size()), elements.data());
+    }
+    const bool cell = proto::ProtoObject::isCellPointer(coll) && !coll->isInteger(ctx) && !coll->isFloat(ctx);
+    if (cell && inheritsFromProto(ctx, coll, b.intervalProto, b.objectProto)) {
+        // The elements are kept in an immutable list as they are computed.
+        const proto::ProtoString* sizeSel = proto::ProtoString::createSymbol(ctx, "size");
+        const proto::ProtoString* atSel = proto::ProtoString::createSymbol(ctx, "at:");
+        bool understood = false;
+        const proto::ProtoObject* sizeObj = sendDynamic(rt, ctx, coll, sizeSel, nullptr, 0, &understood);
+        if (!understood || !sizeObj || !sizeObj->isInteger(ctx))
+            throw NativeError("an Interval answered no Integer size");
+        const long long n = sizeObj->asLong(ctx);
+        const proto::ProtoList* out = ctx->newList();
+        TransientPin pinOut(ctx, asObj(out));
+        for (long long i = 1; i <= n; ++i) {
+            const proto::ProtoObject* index = ctx->fromLong(i);
+            const proto::ProtoObject* e = sendDynamic(rt, ctx, coll, atSel, &index, 1, &understood);
+            out = out->appendLast(ctx, orNil(e));
+            pinOut.reset(asObj(out));
+        }
+        return out;
+    }
+    if (cell && inheritsFromProto(ctx, coll, b.collectionProto, b.objectProto)) {
+        // The name of its class: the nearest `__class_name__` of its chain.
+        const proto::ProtoObject* n = coll->getAttribute(ctx, b.sym.className);
+        const proto::ProtoString* nameStr = n && n != PROTO_NONE ? n->asString(ctx) : nullptr;
+        const std::string name = nameStr ? nameStr->toStdString(ctx) : std::string("Collection");
+        const char* article = !name.empty() && std::strchr("AEIOU", name[0]) ? "an " : "a ";
+        throw ClassedErrorSignal("InvalidArgument", std::string(selector)
+                                                        + " expects a collection with a native store, not "
+                                                        + article + name + "; send it asArray first");
+    }
+    throw ClassedErrorSignal("InvalidArgument",
+                             std::string(selector) + " expects a collection, not " + formatValue(rt, ctx, coll));
 }
 
 // =====================  Reads  ==============================================
@@ -285,7 +337,7 @@ const proto::ProtoObject* prim_VSeq_withAll(STRuntime& rt, proto::ProtoContext* 
                                             const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("withAll: expects 1 arg (collection)");
     const proto::ProtoList* data = seqData(rt, ctx, r);
-    const proto::ProtoList* more = elementsOf(rt, ctx, a[0]);
+    const proto::ProtoList* more = elementsOf(rt, ctx, a[0], "withAll:");
     if (more->getSize(ctx) == 0) return r;
     TransientPin pinMore(ctx, asObj(more));
     return answer(rt, ctx, r, data, data->extend(ctx, more));
@@ -320,7 +372,7 @@ const proto::ProtoObject* prim_Collection_asValueSequence(STRuntime& rt, proto::
                                                           const proto::ProtoObject* r,
                                                           const proto::ProtoObject* const*, int) {
     if (isValueSequence(rt, ctx, r)) return r;
-    return makeValueSequence(rt, ctx, elementsOf(rt, ctx, r));
+    return makeValueSequence(rt, ctx, elementsOf(rt, ctx, r, "asValueSequence"));
 }
 
 // =====================  Class side (addendum §4.4)  =========================
@@ -366,7 +418,7 @@ const proto::ProtoObject* prim_VSeq_classWithAll(STRuntime& rt, proto::ProtoCont
                                                  const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("withAll: expects 1 arg (collection)");
     if (isValueSequence(rt, ctx, a[0])) return a[0];
-    return makeValueSequence(rt, ctx, elementsOf(rt, ctx, a[0]));
+    return makeValueSequence(rt, ctx, elementsOf(rt, ctx, a[0], "withAll:"));
 }
 
 } // namespace
@@ -401,6 +453,8 @@ void installValueCollectionPrimitives(STRuntime& rt) {
     bindPrimitive(rt, vs, "asArray", primitiveMethod<prim_VSeq_asArray>);
     bindPrimitive(rt, vs, "asOrderedCollection", primitiveMethod<prim_VSeq_asOrderedCollection>);
     bindPrimitive(rt, b.collectionProto, "asValueSequence", primitiveMethod<prim_Collection_asValueSequence>);
+    // A String is not a Collection (STATUS D39), so it gets its own binding.
+    bindPrimitive(rt, b.stringProto, "asValueSequence", primitiveMethod<prim_Collection_asValueSequence>);
 
     bindClassPrimitive(rt, vs, "new", primitiveMethod<prim_VSeq_classNew>);
     bindClassPrimitive(rt, vs, "basicNew", primitiveMethod<prim_VSeq_classNew>);

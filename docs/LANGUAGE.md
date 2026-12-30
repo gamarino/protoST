@@ -3272,9 +3272,21 @@ Conversions:
 | Message | Receiver | Answers | Cost |
 |---|---|---|---|
 | `asValueSequence` | `Array`, `OrderedCollection` (and `SortedCollection`), `Bag` | a `ValueSequence` sharing the snapshot | O(1) |
-| `asValueSequence` | any other collection (`Interval`, `Set`, a user collection …) | its elements in iteration order | O(n) |
+| `asValueSequence` | `Set`, `Dictionary` (its values), `Interval`, a `String` or `Symbol` (its characters) | its elements in iteration order | O(n) |
 | `asValueSequence` | a `ValueSequence` | the receiver | 0 |
 | `asArray`, `asOrderedCollection` | `ValueSequence` | a new mutable collection sharing the snapshot | O(1) |
+
+`ValueSequence withAll:`, `withAll:` and `,` accept the same arguments. None
+of them makes a mutable object. A collection without a native store (a
+program's `Collection` subclass, which can only be walked through its `do:`,
+gathering into a mutable) is refused with `InvalidArgument`, as a value
+class's `withAll:` refuses it; send it `asArray` first. An argument that is
+not a collection is refused too:
+
+```smalltalk
+'abc' asValueSequence asArray                    "=> #($a $b $c)"
+[ValueSequence withAll: 3] on: InvalidArgument do: [ :e | e messageText ]  "=> 'withAll: expects a collection, not 3'"
+```
 
 **Cost.** A `ValueSequence` is one immutable object over a protoCore list. An
 update costs the list operation of the table above (O(log n) cells) plus one

@@ -219,6 +219,11 @@ TEST_CASE("Values: ValueSequence updates add no mutable-table entry", "[values][
          "1 to: 10000 do: [:i | kept := kept with: Arr asValueSequence].\n"
          "((kept at: 500) asArray = #(1 2 3)) ifFalse: [Error signal: 'asValueSequence answered the wrong value'].\n"
          "kept."},
+        {"String asValueSequence", "Smalltalk at: #Str put: 'a string of some length'.",
+         "| kept | kept := ValueSequence new.\n"
+         "1 to: 10000 do: [:i | kept := kept with: Str asValueSequence].\n"
+         "(((kept at: 500) at: 3) = $s and: [(kept at: 500) size = 23]) ifFalse: [Error signal: 'String asValueSequence answered the wrong value'].\n"
+         "kept."},
     };
     for (const Phase& p : phases) {
         Host births;

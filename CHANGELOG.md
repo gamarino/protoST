@@ -75,7 +75,10 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `ValueSequence`. `asValueSequence` (any collection; an `Array` or
   `OrderedCollection` shares its snapshot) and `asArray` /
   `asOrderedCollection` of a `ValueSequence` convert without copying
-  elements. `subclass:` and `valueSubclass:` on it signal VC2.
+  elements; a `String` converts to its characters. A collection without a
+  native store (a program's `Collection` subclass) is refused with
+  `InvalidArgument` naming `asArray` as the way out (VC6). `subclass:` and
+  `valueSubclass:` on it signal VC2.
 
 ### Changed
 
