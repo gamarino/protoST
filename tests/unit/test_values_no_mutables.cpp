@@ -5,26 +5,33 @@
 //
 // Each measurement uses a runtime of its own, so that one reading cannot
 // include what an earlier measurement left behind.
+//
+// Not covered: the -1 that `Smalltalk __mutableHandleCount` answers on a
+// truncated scan has no test, because Smalltalk code cannot set the cell
+// budget. Only the C++ function's throw is tested.
 
 #include "ValuesTestSupport.h"
-
-#include "runtime/NativeError.h"
 
 using namespace protoSTTest;
 
 namespace {
 
-// 10000 mutable objects that are never written.
+// What each control requires of its counter. The programs below make twice as
+// many mutables: the margin absorbs dead entries of earlier work that a
+// collection may release between the two readings.
+constexpr long long kRequired = 10000;
+
+// 20000 mutable objects that are never written.
 const char* kUnwritten =
-    "| acc | acc := Array new: 10000. 1 to: 10000 do: [:i | acc at: i put: Object new]. acc.";
+    "| acc | acc := Array new: 20000. 1 to: 20000 do: [:i | acc at: i put: Object new]. acc.";
 
 const char* kPointDefs =
     "Object subclass: #MPt instanceVariableNames: 'x y'.\n"
     "MPt >> setX: ax y: ay  x := ax. y := ay.\n";
 
-// 10000 mutable objects, each written.
+// 20000 mutable objects, each written.
 const char* kWritten =
-    "| acc | acc := Array new: 10000. 1 to: 10000 do: [:i | acc at: i put: (MPt new setX: i y: i)]. acc.";
+    "| acc | acc := Array new: 20000. 1 to: 20000 do: [:i | acc at: i put: (MPt new setX: i y: i)]. acc.";
 
 const char* kNoMutable = "| s | s := 0. 1 to: 100000 do: [:i | s := s + i]. s.";
 
@@ -38,7 +45,7 @@ TEST_CASE("Values: the birth counter counts mutable births, written or not",
     // Unwritten mutables have no table entry (addendum §1.1).
     const long long entries = handleDelta(handles, "", kUnwritten);
     WARN("unwritten: births " << born << ", table entries " << entries);
-    REQUIRE(born >= 10000);
+    REQUIRE(born >= kRequired);
 }
 
 TEST_CASE("Values: the handle counter sees live written mutables", "[values][handles]") {
@@ -47,8 +54,8 @@ TEST_CASE("Values: the handle counter sees live written mutables", "[values][han
     Host births;
     const long long born = birthDelta(births, kPointDefs, kWritten);
     WARN("written: births " << born << ", table entries " << entries);
-    REQUIRE(entries >= 10000);
-    REQUIRE(born >= 10000);
+    REQUIRE(entries >= kRequired);
+    REQUIRE(born >= kRequired);
 }
 
 TEST_CASE("Values: a program that makes no mutable raises neither count",
