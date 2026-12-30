@@ -262,3 +262,35 @@ TEST_CASE("ValueCollections: cells per operation", "[.][value_collections][cells
     }
     WARN(table.str());
 }
+
+// replaceFrom:to:with: and copyReplaceFrom:to:with: on a 10 000-element Array
+// are built from protoCore list slices: O(log n) cells, no mutable for the
+// receiver's new store or for reading the replacement. A per-element copy
+// would need thousands of cells. Hidden from discovery ([.]) for the reason
+// cellsOf gives: it runs only as its own ctest (tests/CMakeLists.txt).
+TEST_CASE("Collections: replaceFrom:to:with: cells and mutables", "[.][collections][cells]") {
+    Host h;
+    REQUIRE(h.ctx()->space->maxAllocatedCellsPerContext == UINT_MAX);
+    h.run("Smalltalk at: #A put: (1 to: 10000) asArray.\n"
+          "Smalltalk at: #Small put: #(7 8 9).\n"
+          "Smalltalk at: #Big put: (1 to: 5000) asArray.\n");
+    proto::ProtoContext* ctx = h.ctx();
+    auto num = [ctx](long long v) { return ctx->fromLong(v); };
+    const proto::ProtoObject* a = h.global("A");
+    const proto::ProtoObject* small = h.global("Small");
+    const proto::ProtoObject* big = h.global("Big");
+
+    const long long births = static_cast<long long>(protoST::mutableBirthCount(ctx));
+    const long long inPlace = cellsOf(h, a, "replaceFrom:to:with:", {num(5000), num(5002), small}, true);
+    const long long wide = cellsOf(h, a, "replaceFrom:to:with:", {num(2001), num(7000), big}, true);
+    const long long from = cellsOf(h, a, "replaceFrom:to:with:startingAt:",
+                                   {num(10), num(1009), big, num(100)}, true);
+    CHECK(static_cast<long long>(protoST::mutableBirthCount(ctx)) - births == 0);
+    const long long copied = cellsOf(h, a, "copyReplaceFrom:to:with:", {num(5000), num(4999), small}, true);
+    WARN("cells: replaceFrom: 3 elements " << inPlace << ", 5000 elements " << wide
+         << ", startingAt: 1000 elements " << from << ", copyReplaceFrom: insert " << copied);
+    CHECK(inPlace <= 256);
+    CHECK(wide <= 256);
+    CHECK(from <= 256);
+    CHECK(copied <= 256);
+}

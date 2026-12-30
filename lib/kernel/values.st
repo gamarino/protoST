@@ -103,6 +103,12 @@ ValueSequence >> sort
 ValueSequence >> sort: aBlock
   ^ self __refuseValueMutation: 'sort:'.
 
+ValueSequence >> replaceFrom: start to: stop with: replacement
+  ^ self __refuseValueMutation: 'replaceFrom:to:with:' with: 'copyReplaceFrom:to:with:'.
+
+ValueSequence >> replaceFrom: start to: stop with: replacement startingAt: repStart
+  ^ self __refuseValueMutation: 'replaceFrom:to:with:startingAt:' with: 'copyReplaceFrom:to:with:'.
+
 ValueSequence >> add: anObject afterIndex: anIndex
   ^ self __refuseValueMutation: 'add:afterIndex:'.
 

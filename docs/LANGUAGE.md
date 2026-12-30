@@ -278,7 +278,8 @@ Two bracketed forms produce arrays:
 Both forms produce an `Array` (see [§9](#9-collections)), built afresh on
 every evaluation. They differ in one way (0.20.0, deviation D76): **a literal
 array is read-only**, as in Pharo. `#( ... )` answers an `Array` that refuses
-every write: `at:put:`, `sort` and `sort:` signal `ModificationForbidden`
+every write: `at:put:`, `sort`, `sort:`, `replaceFrom:to:with:` and
+`replaceFrom:to:with:startingAt:` signal `ModificationForbidden`
 with the text `a literal Array is read-only: at:put: cannot change it; send
 copy for a writable Array`, and nothing is written. A nested literal is
 read-only too. Every read, `class`, `=`, `hash`, printing and iteration are
@@ -3062,6 +3063,56 @@ oc removeFirst.        "=> 1; oc now holds 2 3"
 oc size.               "=> 2"
 ```
 
+#### 9.4.1 Replacing a range (`Array` and `OrderedCollection`)
+
+| Selector | Effect |
+|----------|--------|
+| `replaceFrom: i to: j with: aCollection` | writes the elements of `aCollection` over elements `i`..`j`; `aCollection` must hold exactly `j - i + 1` elements; answers the receiver |
+| `replaceFrom: i to: j with: aCollection startingAt: k` | the same, taking the `j - i + 1` elements of `aCollection` that begin at its element `k`; `aCollection` may be longer |
+| `copyReplaceFrom: i to: j with: aCollection` | answers a new collection of the receiver's species with elements `i`..`j` replaced by every element of `aCollection`, of any size; the receiver is unchanged |
+
+The rules, for the three:
+
+- The range is inside the receiver: `1 <= i <= size + 1` and
+  `i - 1 <= j <= size`. `j = i - 1` is the empty range before element `i`:
+  `copyReplaceFrom:to:with:` inserts there (`i = size + 1` appends), and
+  `replaceFrom:to:with:` accepts it with an empty replacement. Any other range
+  signals `SubscriptOutOfBounds`.
+- With `startingAt: k`, the elements `k`..`k + j - i` lie inside the
+  replacement, or `SubscriptOutOfBounds` is signalled.
+- A replacement of the wrong size for `replaceFrom:to:with:` signals `Error`.
+  An index that is not an `Integer` signals `Error`.
+- The replacement is any built-in collection: `Array`, `OrderedCollection`,
+  `Bag`, `Set`, `Dictionary` or `ValueMap` (their values, in an unspecified
+  order), `ValueSequence`, `ValueSet` or `Interval`. A class object, a
+  `String`, a `ByteArray`, any other object and a user `Collection` subclass
+  without a built-in store signal `Error` (send it `asArray` first).
+- The replacement is read before anything is written, so the receiver may be
+  its own replacement. A refused or failed replacement writes nothing.
+- Each send builds one new list from protoCore slices: the elements outside
+  the range are shared, not copied, and reading the replacement creates no
+  mutable object. When the replacement is an `Array`, `OrderedCollection`,
+  `Bag` or `ValueSequence` the cost is O(log n).
+
+A literal `Array` refuses both `replaceFrom:…` selectors (§2.9); its
+`copyReplaceFrom:to:with:` answers a writable `Array`. A `ValueSequence`
+refuses them too (§9.11.1) and answers a new `ValueSequence` to
+`copyReplaceFrom:to:with:`. `Interval` and `String` understand none of the
+three (a `String` has `copyReplaceAll:with:`; `ByteArray` has its own
+`copyReplaceFrom:to:with:`).
+
+```smalltalk
+| a |
+a := {1. 2. 3. 4. 5}.
+a replaceFrom: 2 to: 3 with: #(20 30).
+a                                                        "=> #(1 20 30 4 5)"
+a replaceFrom: 4 to: 5 with: #(7 8 9) startingAt: 2.
+a                                                        "=> #(1 20 30 8 9)"
+(#(1 2 3) copyReplaceFrom: 2 to: 2 with: #(7 8))         "=> #(1 7 8 3)"
+(#(1 2 3) copyReplaceFrom: 4 to: 3 with: #(4))           "=> #(1 2 3 4)"
+(#(1 2 3) copyReplaceFrom: 1 to: 2 with: #())            "=> #(3)"
+```
+
 ### 9.5 `Interval`
 
 A **lazy** arithmetic sequence — it stores `start`, `stop`, and `step` and
@@ -3223,7 +3274,8 @@ v first                                          "=> 1"
 A **literal array** `#( ... )` is an `Array` born immutable (D76, §2.9): it
 holds its snapshot as a value does and makes no entry in the mutable table,
 but it is still an `Array` (`#(1 2) class == Array`), not a value
-collection. Its writers `at:put:`, `sort` and `sort:` signal
+collection. Its writers `at:put:`, `sort`, `sort:`, `replaceFrom:to:with:`
+and `replaceFrom:to:with:startingAt:` (§9.4.1) signal
 `ModificationForbidden` (`a literal Array is read-only: … ; send copy for a
 writable Array`); `copy` answers a mutable wrapper with the same snapshot.
 
@@ -3323,6 +3375,7 @@ The updates (indices are 1-based; each answers a new sequence):
 | `without: x` | every element `=` to `x` removed | a rebuild, O(n) |
 | `withAll: aCollection`, `, aCollection` | every element of `aCollection` appended | `extend` |
 | `copyFrom: i to: j` | elements `i`..`j` | `getSlice` |
+| `copyReplaceFrom: i to: j with: aCollection` | elements `i`..`j` replaced by those of `aCollection` (rules of §9.4.1) | `getSlice` and `extend` |
 
 ```smalltalk
 | s t |
@@ -3345,6 +3398,7 @@ The refused mutators and the update each names:
 | `removeFirst` / `removeLast` | `withoutFirst` / `withoutLast` |
 | `remove:` | `without:` |
 | `removeAt:` | `withoutAt:` |
+| `replaceFrom:to:with:`, `replaceFrom:to:with:startingAt:` | `copyReplaceFrom:to:with:` |
 | `add:beforeIndex:` | `withAt:insert:` |
 | `addAll:`, `addAllLast:` | `withAll:` |
 | `remove:ifAbsent:`, `removeAll:`, `removeAll`, `removeAllSuchThat:`, `sort`, `sort:`, `add:afterIndex:`, `removeFirst:`, `removeLast:`, `addAllFirst:` | none: the text ends `build a new one with the with… messages` |

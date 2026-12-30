@@ -202,6 +202,12 @@ add_test(NAME "ValueCollections: cells per operation"
     COMMAND protost_unit_tests "ValueCollections: cells per operation")
 set_tests_properties("ValueCollections: cells per operation"
     PROPERTIES ENVIRONMENT "PROTOCORE_GC_CONTEXT_THRESHOLD=4294967295" ${PROTOST_TSAN_TEST_PROPERTIES})
+# The same guard for the cost of replaceFrom:to:with: (slices, no per-element
+# copy, no mutable).
+add_test(NAME "Collections: replaceFrom:to:with: cells and mutables"
+    COMMAND protost_unit_tests "Collections: replaceFrom:to:with: cells and mutables")
+set_tests_properties("Collections: replaceFrom:to:with: cells and mutables"
+    PROPERTIES ENVIRONMENT "PROTOCORE_GC_CONTEXT_THRESHOLD=4294967295" ${PROTOST_TSAN_TEST_PROPERTIES})
 
 # --- conformance suite (Track 6, slice 2) --------------------------------
 # A defensible suite derived from docs/LANGUAGE.md. Every tests/conformance/
