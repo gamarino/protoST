@@ -103,11 +103,16 @@ bool isValueSet(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObjec
 // ValueSet, ValueMap): an absent store reads as the empty map and 0.
 const proto::ProtoMap* hashedMapOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll);
 long long hashedSizeOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll);
-// Adds each element of `data` to `start` (nullptr: an empty map) under
+// Adds each of the `n` elements to `start` (nullptr: an empty map) under
 // itself, skipping one already present by `=`, and adds the number added to
 // `size`: the one set-building loop (Set and ValueSet species, ValueSet
-// constructors and updates). Answers `start` when nothing was added; the
-// answer is unpinned, so the caller stores or pins it before allocating.
+// constructors and updates). The caller keeps the elements alive. Answers
+// `start`, allocating nothing, when nothing was added; the answer is
+// unpinned, so the caller stores or pins it before allocating.
+const proto::ProtoMap* dedupIntoMap(proto::ProtoContext* ctx, const proto::ProtoMap* start,
+                                    const proto::ProtoObject* const* elements, std::size_t n, long long& size);
+// The same over the elements of `data` (nullptr: none), which it pins before
+// allocating anything.
 const proto::ProtoMap* dedupIntoMap(proto::ProtoContext* ctx, const proto::ProtoMap* start,
                                     const proto::ProtoList* data, long long& size);
 // The entries of a hashed collection in protoCore's ascending slot order

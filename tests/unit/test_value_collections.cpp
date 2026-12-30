@@ -92,3 +92,66 @@ TEST_CASE("ValueCollections: hashed hash agrees with = across insertion orders a
         CHECK(counted == stored);
     }
 }
+
+namespace protoST {
+// Defined in object_prims.cpp: run a method by name, as a send does.
+const proto::ProtoObject* sendDynamic(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* recv,
+                                      const proto::ProtoString* selector, const proto::ProtoObject* const* args,
+                                      int argc, bool* understood);
+} // namespace protoST
+
+// Addendum §4.5 and §4.10: an update that changes nothing answers the
+// receiver and allocates nothing. Each update is sent once to warm the
+// method lookup, then measured with ProtoContext::allocatedCellsCount, the
+// public counter of cells this context allocated. The control (an update that
+// does change the value) shows that the counter sees an update's cells.
+TEST_CASE("ValueCollections: an update that changes nothing allocates no cell", "[value_collections][cells]") {
+    Host h;
+    h.run("Smalltalk at: #S put: (ValueSet withAll: #(1 2)); at: #M put: (ValueMap new withAt: 1 put: 10).\n"
+          "Smalltalk at: #Empty put: #().");
+    proto::ProtoContext* ctx = h.ctx();
+    const proto::ProtoObject* set = h.global("S");
+    const proto::ProtoObject* map = h.global("M");
+    const proto::ProtoObject* empty = h.global("Empty");
+    const proto::ProtoObject* one = ctx->fromLong(1);
+    const proto::ProtoObject* three = ctx->fromLong(3);
+    const proto::ProtoObject* ten = ctx->fromLong(10);
+    const proto::ProtoObject* ninetyNine = ctx->fromLong(99);
+    struct Case {
+        const char* name;
+        const proto::ProtoObject* receiver;
+        const char* selector;
+        std::vector<const proto::ProtoObject*> args;
+        bool changes;
+    };
+    const Case cases[] = {
+        {"ValueSet with: present", set, "with:", {one}, false},
+        {"ValueSet without: absent", set, "without:", {ninetyNine}, false},
+        {"ValueSet withAll: empty", set, "withAll:", {empty}, false},
+        {"ValueMap withAt:put: same value", map, "withAt:put:", {one, ten}, false},
+        {"ValueMap withoutKey: absent", map, "withoutKey:", {ninetyNine}, false},
+        {"ValueMap withAll: empty", map, "withAll:", {empty}, false},
+        {"ValueSet with: absent (control)", set, "with:", {three}, true},
+    };
+    for (const Case& c : cases) {
+        INFO(c.name);
+        const proto::ProtoString* selector = h.sym(c.selector);
+        const int argc = static_cast<int>(c.args.size());
+        bool understood = false;
+        protoST::sendDynamic(h.rt, ctx, c.receiver, selector, c.args.data(), argc, &understood);   // warm
+        REQUIRE(understood);
+        const proto::proto_ulong before = ctx->allocatedCellsCount;
+        const proto::ProtoObject* answer =
+            protoST::sendDynamic(h.rt, ctx, c.receiver, selector, c.args.data(), argc, &understood);
+        const proto::proto_ulong after = ctx->allocatedCellsCount;
+        const long long cells = static_cast<long long>(after - before);
+        WARN(c.name << ": cells " << cells);
+        if (c.changes) {
+            CHECK(answer != c.receiver);
+            CHECK(cells > 0);
+        } else {
+            CHECK(answer == c.receiver);
+            CHECK(cells == 0);
+        }
+    }
+}

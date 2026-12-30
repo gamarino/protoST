@@ -737,29 +737,40 @@ long long hashedSizeOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::Pro
 
 // --- dedupIntoMap — the one set-building loop -------------------------------
 //
-// Adds each element of `data` (nil for an absent one) to `start` (nullptr:
+// Adds each of the `n` elements (nil for an absent one) to `start` (nullptr:
 // a new empty map) under itself, skipping an element already present by the
 // language's `=`, and counts the additions into `size`. The shared loop of
 // the Set and ValueSet species and of ValueSet's constructors and updates.
-// Each new version is pinned at once, because the helper's = and hash
-// callbacks run user code, which may collect; the answer is unpinned, so the
-// caller stores or pins it before its next allocation. Answers `start`
-// itself when every element was already present.
+// The caller keeps the elements alive (they are arguments, or point into a
+// pinned list). Each new map version is pinned at once, because the helper's
+// = and hash callbacks run user code, which may collect; the answer is
+// unpinned, so the caller stores or pins it before its next allocation.
+// Answers `start` itself, allocating nothing, when every element was already
+// present (the identity rule of addendum §4.5).
 const proto::ProtoMap* dedupIntoMap(proto::ProtoContext* ctx, const proto::ProtoMap* start,
-                                    const proto::ProtoList* data, long long& size) {
+                                    const proto::ProtoObject* const* elements, std::size_t n, long long& size) {
     const proto::ProtoMap* set = start ? start : ctx->newMap();
     TransientPin pinSet(ctx, reinterpret_cast<const proto::ProtoObject*>(set));
-    TransientPin pinData(ctx, reinterpret_cast<const proto::ProtoObject*>(data));
-    const proto::proto_ulong n = data ? data->getSize(ctx) : 0;
-    for (proto::proto_ulong i = 0; i < n; ++i) {
-        const proto::ProtoObject* e = data->getAt(ctx, listIndex(i));
-        if (!e) e = PROTO_NONE;
+    for (std::size_t i = 0; i < n; ++i) {
+        const proto::ProtoObject* e = elements[i] ? elements[i] : PROTO_NONE;
         if (proto::hashedGet(ctx, set, stKeySemantics(), e) != nullptr) continue;
         set = proto::hashedPut(ctx, set, stKeySemantics(), e, e);
         pinSet.reset(reinterpret_cast<const proto::ProtoObject*>(set));
         ++size;
     }
     return set;
+}
+
+// The same over the elements of a list (nullptr: none). The list is pinned
+// before anything is allocated, so a fresh list needs no pin of the caller's.
+const proto::ProtoMap* dedupIntoMap(proto::ProtoContext* ctx, const proto::ProtoMap* start,
+                                    const proto::ProtoList* data, long long& size) {
+    TransientPin pinData(ctx, reinterpret_cast<const proto::ProtoObject*>(data));
+    std::vector<const proto::ProtoObject*> elements;
+    const proto::proto_ulong n = data ? data->getSize(ctx) : 0;
+    elements.reserve(static_cast<std::size_t>(n));
+    for (proto::proto_ulong i = 0; i < n; ++i) elements.push_back(data->getAt(ctx, listIndex(i)));
+    return dedupIntoMap(ctx, start, elements.data(), elements.size(), size);
 }
 
 // --- makeInstanceOfSpecies — wrap accumulated elements as the target class --

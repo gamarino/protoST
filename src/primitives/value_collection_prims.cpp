@@ -370,7 +370,9 @@ const proto::ProtoObject* prim_Collection_asValueSequence(STRuntime& rt, proto::
                                                           const proto::ProtoObject* r,
                                                           const proto::ProtoObject* const*, int) {
     if (isValueSequence(rt, ctx, r)) return r;
-    return makeValueSequence(rt, ctx, elementsOf(rt, ctx, r, "asValueSequence"));
+    const proto::ProtoList* elements = elementsOf(rt, ctx, r, "asValueSequence");
+    TransientPin pinElements(ctx, asObj(elements));
+    return makeValueSequence(rt, ctx, elements);
 }
 
 // =====================  Class side (addendum §4.4)  =========================
@@ -416,7 +418,9 @@ const proto::ProtoObject* prim_VSeq_classWithAll(STRuntime& rt, proto::ProtoCont
                                                  const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("withAll: expects 1 arg (collection)");
     if (isValueSequence(rt, ctx, a[0])) return a[0];
-    return makeValueSequence(rt, ctx, elementsOf(rt, ctx, a[0], "withAll:"));
+    const proto::ProtoList* elements = elementsOf(rt, ctx, a[0], "withAll:");
+    TransientPin pinElements(ctx, asObj(elements));
+    return makeValueSequence(rt, ctx, elements);
 }
 
 // =====================  ValueMap and ValueSet (addendum §4)  ===============
@@ -514,6 +518,7 @@ const proto::ProtoObject* valueSetFrom(STRuntime& rt, proto::ProtoContext* ctx, 
     if (isValueSet(rt, ctx, arg)) return arg;
     if (isSetBacked(rt, ctx, arg)) return makeValueSet(rt, ctx, hashedMapOf(rt, ctx, arg), hashedSizeOf(rt, ctx, arg));
     const proto::ProtoList* elements = elementsOf(rt, ctx, arg, selector);
+    TransientPin pinElements(ctx, asObj(elements));
     long long size = 0;
     const proto::ProtoMap* set = dedupIntoMap(ctx, nullptr, elements, size);
     return makeValueSet(rt, ctx, set, size);
@@ -823,13 +828,16 @@ const proto::ProtoObject* prim_VSet_do(STRuntime& rt, proto::ProtoContext* ctx, 
     return eachEntry(rt, ctx, r, [&](const Entry& e) { invokeBlock(rt, ctx, a[0], &e.first, 1); });
 }
 
-// The receiver with every element of `elements` added (dedupIntoMap); the
-// receiver itself when each was already present (the identity rule).
+// The receiver with every element added (dedupIntoMap); the receiver itself,
+// allocating nothing, when each was already present (the identity rule).
+// `Elements` is a ProtoList (pinned by the helper) or a pointer and a count
+// (kept alive by the caller).
+template <typename... Elements>
 const proto::ProtoObject* withElements(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
-                                       const proto::ProtoList* elements) {
+                                       Elements... elements) {
     const proto::ProtoMap* map = hashedMapOf(rt, ctx, r);
     long long size = hashedSizeOf(rt, ctx, r);
-    const proto::ProtoMap* updated = dedupIntoMap(ctx, map, elements, size);
+    const proto::ProtoMap* updated = dedupIntoMap(ctx, map, elements..., size);
     if (updated == map) return r;
     return makeValueSet(rt, ctx, updated, size);
 }
@@ -838,8 +846,8 @@ const proto::ProtoObject* withElements(STRuntime& rt, proto::ProtoContext* ctx, 
 const proto::ProtoObject* prim_VSet_with(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
                                          const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("with: expects 1 arg (element)");
-    const proto::ProtoObject* element[1] = {orNil(a[0])};
-    return withElements(rt, ctx, r, ctx->newList(1, element));
+    // The argument is kept alive by the caller's frame: no list is built.
+    return withElements(rt, ctx, r, a, std::size_t{1});
 }
 
 // without: x → the set without x; the receiver when absent.
@@ -858,7 +866,9 @@ const proto::ProtoObject* prim_VSet_without(STRuntime& rt, proto::ProtoContext* 
 const proto::ProtoObject* prim_VSet_withAll(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
                                             const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("withAll: expects 1 arg (collection)");
-    return withElements(rt, ctx, r, elementsOf(rt, ctx, a[0], "withAll:"));
+    const proto::ProtoList* elements = elementsOf(rt, ctx, a[0], "withAll:");
+    TransientPin pinElements(ctx, asObj(elements));
+    return withElements(rt, ctx, r, elements);
 }
 
 // aValueSet = other (addendum §4.7): other is a ValueSet of the same size
@@ -905,12 +915,10 @@ const proto::ProtoObject* prim_VSet_classWithAll(STRuntime& rt, proto::ProtoCont
 // ValueSet with: a … (one to eight keywords) → the distinct elements.
 const proto::ProtoObject* prim_VSet_classWith(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,
                                               const proto::ProtoObject* const* a, int argc) {
-    const proto::ProtoObject* elements[8];
-    const int n = argc < 8 ? argc : 8;
-    for (int i = 0; i < n; ++i) elements[i] = orNil(a[i]);
+    // The arguments are kept alive by the caller's frame: no list is built.
     long long size = 0;
     const proto::ProtoMap* set =
-        dedupIntoMap(ctx, nullptr, n > 0 ? ctx->newList(static_cast<unsigned>(n), elements) : nullptr, size);
+        dedupIntoMap(ctx, nullptr, a, static_cast<std::size_t>(argc > 0 ? argc : 0), size);
     return makeValueSet(rt, ctx, set, size);
 }
 
