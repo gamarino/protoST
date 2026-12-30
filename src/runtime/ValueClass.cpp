@@ -583,9 +583,9 @@ const proto::ProtoObject* prim_Value_withField(STRuntime& rt, proto::ProtoContex
 }
 
 // `r withAll: pairs` (spec §5.4): several fields replaced in one birth. The
-// argument is a Dictionary, whose entries are read from its map (pre-flight
-// ruling C20: never through `associations`, which makes one mutable per
-// entry), or a kernel collection of Associations (an Array, an
+// argument is a Dictionary or a ValueMap (addendum A13), whose entries are
+// read from its map (pre-flight ruling C20: never through `associations`,
+// which makes one mutable per entry), or a kernel collection of Associations (an Array, an
 // OrderedCollection, a Bag, a Set), read from its immutable snapshot. Every
 // check is made before
 // anything runs: V17 (an element that is not an Association, an argument that
@@ -609,6 +609,10 @@ const proto::ProtoObject* prim_Value_withAll(STRuntime& rt, proto::ProtoContext*
     TransientPin pinData(ctx, nullptr);
     if (isChained(ctx, arg) && isDictionary(rt, ctx, arg)) {
         pinData.reset(dictionaryEntries(rt, ctx, arg, pairs));
+    } else if (isChained(ctx, arg) && isValueMap(rt, ctx, arg)) {
+        // A ValueMap gives its entries as a Dictionary does (addendum A13),
+        // read from its map through the hashed helper.
+        pinData.reset(hashedCollectionEntries(rt, ctx, arg, pairs));
     } else if (isChained(ctx, arg) && inheritsFromProto(ctx, arg, b.collectionProto, b.objectProto)) {
         // Any other kernel collection is read from its immutable snapshot
         // (its list, or its hashed elements), never converted: an update

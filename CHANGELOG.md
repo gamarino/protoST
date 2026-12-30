@@ -79,13 +79,29 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   native store (a program's `Collection` subclass) is refused with
   `InvalidArgument` naming `asArray` as the way out (VC6). `subclass:` and
   `valueSubclass:` on it signal VC2.
+- **`ValueMap` and `ValueSet`, immutable hashed collections**
+  (`docs/LANGUAGE.md` §9.11.2–§9.11.5, STATUS D75): `ValueMap new`,
+  `withAll:` (a `Dictionary`, a `ValueMap` or `Association`s) and `with:`;
+  `withAt:put:`, `withoutKey:` and `withAll:` answer a new map, or the
+  receiver when nothing changes. `ValueSet new`, `with:` (up to eight) and
+  `withAll:`; `with:`, `without:`, `withAll:`, `union:`, `intersection:`
+  and `difference:` answer a new set. None makes a mutable object. Their
+  in-place mutators (`at:put:`, `removeKey:`, `add:`, `remove:` …) signal
+  `ModificationForbidden` naming the update to use (VC1); a `withAll:`
+  element that is not an `Association` is refused with `InvalidArgument`
+  (VC3). `=` compares entries; `hash` agrees with it whatever the insertion
+  order. `collect:` and `select:` answer a `ValueSet` from a `ValueSet` and a
+  `ValueSequence` of values from a `ValueMap`. `asValueMap` / `asDictionary`
+  and `asValueSet` / `asSet` convert without copying entries. A value
+  class's `withAll:` takes a `ValueMap`.
 
 ### Changed
 
-- **New global `ValueSequence`.** A program that declares a class of that
-  name now meets the kernel class: `Object subclass: #ValueSequence` signals
-  `ValueSequence cannot be subclassed; hold one in a field of a value class
-  instead`. Rename the class.
+- **New globals `ValueSequence`, `ValueMap` and `ValueSet`.** A program that
+  declares a class of one of those names now meets the kernel class:
+  `Object subclass: #ValueSequence` signals `ValueSequence cannot be
+  subclassed; hold one in a field of a value class instead` (`ValueMap` and
+  `ValueSet` alike). Rename the class.
 
 - `derivedNames:` and `valueSubclass:` in a class declaration are no longer
   parse errors (`unknown keyword in class declaration`), and a top-level

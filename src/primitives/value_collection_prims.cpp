@@ -13,6 +13,15 @@
 // one mutable Array over the value's list. A later write into the Array
 // replaces the Array's `__data__` and never reaches the value.
 //
+// A ValueMap or ValueSet is an immutable clone of its template holding the
+// same snapshot a Dictionary or Set holds: a ProtoMap reached only through
+// protoCore's hashed helper (hashedPut / hashedGet / hashedRemove /
+// hashedForEach) with stKeySemantics(), and its entry count in `__size__`,
+// both set in one setAttributes (makeValueMap / makeValueSet). A ValueSet
+// stores each element under itself, as a Set does. The helper answers the
+// map it was given when a put or a remove changes nothing, which is the
+// identity rule of addendum §4.5.
+//
 // The mutators a value refuses (VC1), `species`, the copies and the derived
 // protocol written in Smalltalk live in lib/kernel/values.st; the iteration
 // core (forEachCollectionElement, makeInstanceOfSpecies, speciesProtoOf) is
@@ -29,8 +38,10 @@
 #include "runtime/ValueFormat.h"
 #include "protoCore.h"
 
+#include <cstdint>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace protoST {
@@ -39,6 +50,12 @@ namespace protoST {
 const proto::ProtoObject* invokeBlock(STRuntime& rt, proto::ProtoContext* ctx,
                                       const proto::ProtoObject* block,
                                       const proto::ProtoObject* const* args, int argc);
+// Defined in object_prims.cpp: run a method by name, as a send does.
+const proto::ProtoObject* sendDynamic(STRuntime& rt, proto::ProtoContext* ctx,
+                                      const proto::ProtoObject* recv,
+                                      const proto::ProtoString* selector,
+                                      const proto::ProtoObject* const* args, int argc,
+                                      bool* understood);
 
 namespace {
 
@@ -93,8 +110,12 @@ const proto::ProtoObject* answer(STRuntime& rt, proto::ProtoContext* ctx, const 
 // asArray as the way out, as a value class's withAll: refuses it (V17); an
 // argument that is no collection is refused too. `selector` names the
 // message the program sent.
+//
+// `associations` is set when the elements must be key -> value Associations
+// (ValueMap's withAll: and asValueMap): an argument that is no collection is
+// then refused with VC3's text, which names what the message expects.
 const proto::ProtoList* elementsOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
-                                   const char* selector) {
+                                   const char* selector, bool associations = false) {
     if (!coll) coll = PROTO_NONE;
     if (isListBacked(rt, ctx, coll)) return seqData(rt, ctx, coll);
     std::vector<const proto::ProtoObject*> elements;
@@ -125,7 +146,10 @@ const proto::ProtoList* elementsOf(STRuntime& rt, proto::ProtoContext* ctx, cons
                                                         + article + name + "; send it asArray first");
     }
     throw ClassedErrorSignal("InvalidArgument",
-                             std::string(selector) + " expects a collection, not " + formatValue(rt, ctx, coll));
+                             std::string(selector)
+                                 + (associations ? " expects key -> value Associations, not "
+                                                 : " expects a collection, not ")
+                                 + formatValue(rt, ctx, coll));
 }
 
 // =====================  Reads  ==============================================
@@ -395,6 +419,506 @@ const proto::ProtoObject* prim_VSeq_classWithAll(STRuntime& rt, proto::ProtoCont
     return makeValueSequence(rt, ctx, elementsOf(rt, ctx, a[0], "withAll:"));
 }
 
+// =====================  ValueMap and ValueSet (addendum §4)  ===============
+
+using Entry = std::pair<const proto::ProtoObject*, const proto::ProtoObject*>;
+
+const proto::KeySemantics& keys() { return stKeySemantics(); }
+
+const proto::ProtoObject* mapObj(const proto::ProtoMap* m) {
+    return reinterpret_cast<const proto::ProtoObject*>(m);
+}
+
+// The map being built by a multi-entry update, with its entry count. Each new
+// version is pinned as soon as it exists: the helper's callbacks (= and hash)
+// run user code, which may collect.
+struct MapBuilder {
+    TransientPin pin;
+    const proto::ProtoMap* map;
+    long long size;
+
+    MapBuilder(proto::ProtoContext* ctx, const proto::ProtoMap* start, long long n)
+        : pin(ctx, mapObj(start)), map(start), size(n) {}
+
+    // key -> value put; a present = key keeps the stored key (the helper's
+    // rule, as Dictionary at:put:).
+    void put(proto::ProtoContext* ctx, const proto::ProtoObject* key, const proto::ProtoObject* value) {
+        const bool fresh = proto::hashedGet(ctx, map, keys(), key) == nullptr;
+        const proto::ProtoMap* updated = proto::hashedPut(ctx, map, keys(), key, value);
+        if (updated == map) return;
+        map = updated;
+        pin.reset(mapObj(map));
+        if (fresh) ++size;
+    }
+
+    // An element of a set, stored under itself; a present = element is kept.
+    void add(proto::ProtoContext* ctx, const proto::ProtoObject* element) {
+        if (proto::hashedGet(ctx, map, keys(), element) != nullptr) return;
+        map = proto::hashedPut(ctx, map, keys(), element, element);
+        pin.reset(mapObj(map));
+        ++size;
+    }
+};
+
+// VC3: an element that is not a key -> value Association, named by its
+// printString, as a value class's withAll: names one (V17).
+[[noreturn]] void refuseNonAssociation(STRuntime& rt, proto::ProtoContext* ctx, const char* selector,
+                                       const proto::ProtoObject* e) {
+    bool understood = false;
+    const proto::ProtoObject* printed =
+        sendDynamic(rt, ctx, e, proto::ProtoString::createSymbol(ctx, "printString"), nullptr, 0, &understood);
+    const proto::ProtoString* text = understood && printed && printed != PROTO_NONE ? printed->asString(ctx) : nullptr;
+    throw ClassedErrorSignal("InvalidArgument", std::string(selector) + " expects key -> value Associations, not "
+                                                    + (text ? text->toStdString(ctx) : formatValue(rt, ctx, e)));
+}
+
+// The key -> value pairs of a withAll: / asValueMap argument, read without
+// making a mutable: a ValueMap's or a Dictionary's entries from its map
+// through the hashed helper (never through `associations`, which makes one
+// Association per entry, pre-flight ruling C20); any other collection's
+// elements from its snapshot, each of which must be an Association (VC3).
+// `pin` keeps what the pairs point into.
+std::vector<Entry> pairsOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* arg,
+                           const char* selector, TransientPin& pin) {
+    std::vector<Entry> pairs;
+    if (!arg) arg = PROTO_NONE;
+    if (isValueMap(rt, ctx, arg) || isDictionary(rt, ctx, arg)) {
+        pin.reset(hashedCollectionEntries(rt, ctx, arg, pairs));
+        return pairs;
+    }
+    const proto::ProtoList* elements = elementsOf(rt, ctx, arg, selector, /*associations=*/true);
+    pin.reset(asObj(elements));
+    const proto::proto_ulong n = elements->getSize(ctx);
+    pairs.reserve(static_cast<size_t>(n));
+    for (proto::proto_ulong i = 0; i < n; ++i) {
+        const proto::ProtoObject* e = orNil(elements->getAt(ctx, listIndex(i)));
+        if (!proto::ProtoObject::isCellPointer(e) || e->isInteger(ctx) || e->isFloat(ctx)
+            || !isAssociation(rt, ctx, e))
+            refuseNonAssociation(rt, ctx, selector, e);
+        pairs.emplace_back(orNil(associationKey(rt, ctx, e)), orNil(associationValue(rt, ctx, e)));
+    }
+    return pairs;
+}
+
+// A ValueMap from the pairs of `arg`, for the class-side withAll: and
+// asValueMap: a ValueMap answers itself and a Dictionary shares its map and
+// count (O(1)); anything else is built, a later key replacing an earlier one.
+const proto::ProtoObject* valueMapFrom(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* arg,
+                                       const char* selector) {
+    if (isValueMap(rt, ctx, arg)) return arg;
+    if (isDictionary(rt, ctx, arg)) return makeValueMap(rt, ctx, hashedMapOf(rt, ctx, arg), hashedSizeOf(rt, ctx, arg));
+    TransientPin pinPairs(ctx, nullptr);
+    const std::vector<Entry> pairs = pairsOf(rt, ctx, arg, selector, pinPairs);
+    MapBuilder out(ctx, ctx->newMap(), 0);
+    for (const Entry& e : pairs) out.put(ctx, e.first, e.second);
+    return makeValueMap(rt, ctx, out.map, out.size);
+}
+
+// A ValueSet of the distinct elements of `arg`: a ValueSet answers itself and
+// a Set shares its map and count (O(1)); anything else is read from its
+// snapshot (VC6 for a collection without a native store) and deduplicated.
+const proto::ProtoObject* valueSetFrom(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* arg,
+                                       const char* selector) {
+    if (isValueSet(rt, ctx, arg)) return arg;
+    if (isSetBacked(rt, ctx, arg)) return makeValueSet(rt, ctx, hashedMapOf(rt, ctx, arg), hashedSizeOf(rt, ctx, arg));
+    const proto::ProtoList* elements = elementsOf(rt, ctx, arg, selector);
+    TransientPin pinElements(ctx, asObj(elements));
+    MapBuilder out(ctx, ctx->newMap(), 0);
+    const proto::proto_ulong n = elements->getSize(ctx);
+    for (proto::proto_ulong i = 0; i < n; ++i) out.add(ctx, orNil(elements->getAt(ctx, listIndex(i))));
+    return makeValueSet(rt, ctx, out.map, out.size);
+}
+
+// The hash of a ValueMap or ValueSet (addendum §4.7): the entry count folded
+// with the slot words of the first eight slots of the map, in protoCore's
+// ascending slot order, and, for a map, the sum of the hashes of each slot's
+// values. A slot word is derived from the key's hash, so = collections have
+// the same slots whatever their insertion history; the order of the pairs
+// inside a colliding slot can differ, and the sum inside a slot is
+// order-free. The fold is `__hashMix:`'s, (h * 1000003 + x) mod 2^61 - 1,
+// computed natively; the answer keeps the low 54 bits, a SmallInteger.
+// Bounded work: at most eight slots are read.
+constexpr std::uint64_t kHashModulus = (std::uint64_t{1} << 61) - 1;
+
+std::uint64_t foldHash(std::uint64_t h, std::uint64_t x) {
+    const unsigned __int128 m = static_cast<unsigned __int128>(h) * 1000003u + (x % kHashModulus);
+    return static_cast<std::uint64_t>(m % kHashModulus);
+}
+
+const proto::ProtoObject* hashedValueHash(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                          bool withValues) {
+    const proto::ProtoMap* map = hashedMapOf(rt, ctx, r);
+    TransientPin pinMap(ctx, mapObj(map));
+    struct Slot {
+        std::uint64_t word;
+        std::vector<const proto::ProtoObject*> values;
+    };
+    // The walk reads the slots first and runs no user code; the value hashes
+    // are computed afterwards (a value's hash may be user code), from values
+    // the pinned map keeps alive.
+    std::vector<Slot> slots;
+    for (const proto::ProtoMapIterator* it = map->getIterator(ctx); it && it->hasNext(ctx) && slots.size() < 8;
+         it = it->advance(ctx)) {
+        const proto::ProtoObject* key = it->nextKey(ctx);
+        const proto::ProtoObject* bucketObj = it->nextValue(ctx);
+        Slot slot{key && key->isInteger(ctx) ? static_cast<std::uint64_t>(key->asLong(ctx))
+                                             : static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(key)),
+                  {}};
+        // stKeySemantics never asks for an identity slot, so every slot holds
+        // a flat bucket [k0, v0, k1, v1, ...] (protoCore.h, hashedPut).
+        if (const proto::ProtoList* bucket = bucketObj ? bucketObj->asList(ctx) : nullptr) {
+            const proto::proto_ulong n = bucket->getSize(ctx);
+            for (proto::proto_ulong i = 1; i < n; i += 2) slot.values.push_back(orNil(bucket->getAt(ctx, listIndex(i))));
+        }
+        slots.push_back(std::move(slot));
+    }
+    std::uint64_t h = static_cast<std::uint64_t>(hashedSizeOf(rt, ctx, r)) % kHashModulus;
+    for (const Slot& slot : slots) {
+        h = foldHash(h, slot.word);
+        if (!withValues) continue;
+        std::uint64_t sum = 0;
+        for (const proto::ProtoObject* v : slot.values)
+            sum = (sum + static_cast<std::uint64_t>(keys().hash(ctx, v)) % kHashModulus) % kHashModulus;
+        h = foldHash(h, sum);
+    }
+    return ctx->fromLong(static_cast<long long>(h & ((std::uint64_t{1} << 54) - 1)));
+}
+
+// --- ValueMap reads ----------------------------------------------------------
+
+const proto::ProtoObject* prim_VMap_size(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                         const proto::ProtoObject* const*, int) {
+    return ctx->fromLong(hashedSizeOf(rt, ctx, r));
+}
+
+const proto::ProtoObject* prim_VMap_isEmpty(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                            const proto::ProtoObject* const*, int) {
+    return hashedSizeOf(rt, ctx, r) == 0 ? PROTO_TRUE : PROTO_FALSE;
+}
+
+const proto::ProtoObject* prim_VMap_notEmpty(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                             const proto::ProtoObject* const*, int) {
+    return hashedSizeOf(rt, ctx, r) != 0 ? PROTO_TRUE : PROTO_FALSE;
+}
+
+// aValueMap at: key → the value; an absent key signals KeyNotFound, as
+// Dictionary at: does. A key stored with nil is present.
+const proto::ProtoObject* prim_VMap_at(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                       const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("at: expects 1 arg (key)");
+    const proto::ProtoObject* v = proto::hashedGet(ctx, hashedMapOf(rt, ctx, r), keys(), orNil(a[0]));
+    if (!v) throw ClassedErrorSignal("KeyNotFound", "ValueMap>>at: key not found");
+    return v;
+}
+
+// aValueMap at: key ifAbsent: aBlock → the value, or aBlock value.
+const proto::ProtoObject* prim_VMap_atIfAbsent(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                               const proto::ProtoObject* const* a, int argc) {
+    if (argc != 2) throw NativeError("at:ifAbsent: expects 2 args (key, block)");
+    const proto::ProtoObject* v = proto::hashedGet(ctx, hashedMapOf(rt, ctx, r), keys(), orNil(a[0]));
+    if (v) return v;
+    return orNil(invokeBlock(rt, ctx, a[1], nullptr, 0));
+}
+
+const proto::ProtoObject* prim_VMap_includesKey(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                                const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("includesKey: expects 1 arg (key)");
+    return proto::hashedGet(ctx, hashedMapOf(rt, ctx, r), keys(), orNil(a[0])) ? PROTO_TRUE : PROTO_FALSE;
+}
+
+// The entries of the receiver, in the map's order, gathered into a
+// ValueSequence by `pick`.
+template <typename Pick>
+const proto::ProtoObject* entriesAsSequence(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                            Pick&& pick) {
+    std::vector<Entry> entries;
+    TransientPin pinSnapshot(ctx, hashedCollectionEntries(rt, ctx, r, entries));
+    const proto::ProtoList* out = ctx->newList();
+    TransientPin pinOut(ctx, asObj(out));
+    for (const Entry& e : entries) {
+        const proto::ProtoObject* x = pick(e);
+        TransientPin pinX(ctx, x);
+        out = out->appendLast(ctx, x);
+        pinOut.reset(asObj(out));
+    }
+    return makeValueSequence(rt, ctx, out);
+}
+
+// aValueMap keys / values → a ValueSequence (order unspecified, LANGUAGE.md
+// §9.6); associations → a ValueSequence of Associations.
+const proto::ProtoObject* prim_VMap_keys(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                         const proto::ProtoObject* const*, int) {
+    return entriesAsSequence(rt, ctx, r, [](const Entry& e) { return e.first; });
+}
+
+const proto::ProtoObject* prim_VMap_values(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                           const proto::ProtoObject* const*, int) {
+    return entriesAsSequence(rt, ctx, r, [](const Entry& e) { return e.second; });
+}
+
+const proto::ProtoObject* prim_VMap_associations(STRuntime& rt, proto::ProtoContext* ctx,
+                                                 const proto::ProtoObject* r, const proto::ProtoObject* const*,
+                                                 int) {
+    return entriesAsSequence(rt, ctx, r,
+                             [&](const Entry& e) { return makeAssociation(rt, ctx, e.first, e.second); });
+}
+
+// The entry walk of the do: family: over the receiver's own map, which no
+// block can change.
+template <typename Fn>
+const proto::ProtoObject* eachEntry(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                    Fn&& fn) {
+    TransientPin pinRecv(ctx, r);
+    std::vector<Entry> entries;
+    TransientPin pinSnapshot(ctx, hashedCollectionEntries(rt, ctx, r, entries));
+    for (const Entry& e : entries) fn(e);
+    return r;
+}
+
+const proto::ProtoObject* prim_VMap_valuesDo(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                             const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("do: expects 1 arg (block)");
+    return eachEntry(rt, ctx, r, [&](const Entry& e) { invokeBlock(rt, ctx, a[0], &e.second, 1); });
+}
+
+const proto::ProtoObject* prim_VMap_keysDo(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                           const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("keysDo: expects 1 arg (block)");
+    return eachEntry(rt, ctx, r, [&](const Entry& e) { invokeBlock(rt, ctx, a[0], &e.first, 1); });
+}
+
+const proto::ProtoObject* prim_VMap_keysAndValuesDo(STRuntime& rt, proto::ProtoContext* ctx,
+                                                    const proto::ProtoObject* r,
+                                                    const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("keysAndValuesDo: expects 1 arg (block)");
+    return eachEntry(rt, ctx, r, [&](const Entry& e) {
+        const proto::ProtoObject* args[2] = {e.first, e.second};
+        invokeBlock(rt, ctx, a[0], args, 2);
+    });
+}
+
+// associationsDo: makes one Association per entry (a mutable object until
+// Associations become values); keysAndValuesDo: makes none.
+const proto::ProtoObject* prim_VMap_associationsDo(STRuntime& rt, proto::ProtoContext* ctx,
+                                                   const proto::ProtoObject* r,
+                                                   const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("associationsDo: expects 1 arg (block)");
+    return eachEntry(rt, ctx, r, [&](const Entry& e) {
+        const proto::ProtoObject* assoc = makeAssociation(rt, ctx, e.first, e.second);
+        TransientPin pinAssoc(ctx, assoc);
+        invokeBlock(rt, ctx, a[0], &assoc, 1);
+    });
+}
+
+// --- ValueMap updates (addendum §4.5) -------------------------------------------
+
+// withAt: key put: value → the map with that entry added or replaced (a
+// present = key keeps the stored key); the receiver when the value at that
+// key is already value.
+const proto::ProtoObject* prim_VMap_withAtPut(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                              const proto::ProtoObject* const* a, int argc) {
+    if (argc != 2) throw NativeError("withAt:put: expects 2 args (key, value)");
+    MapBuilder out(ctx, hashedMapOf(rt, ctx, r), hashedSizeOf(rt, ctx, r));
+    const proto::ProtoMap* before = out.map;
+    out.put(ctx, orNil(a[0]), orNil(a[1]));
+    if (out.map == before) return r;
+    return makeValueMap(rt, ctx, out.map, out.size);
+}
+
+// withoutKey: key → the map without that key; the receiver when absent.
+const proto::ProtoObject* prim_VMap_withoutKey(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                               const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("withoutKey: expects 1 arg (key)");
+    const proto::ProtoMap* map = hashedMapOf(rt, ctx, r);
+    const long long size = hashedSizeOf(rt, ctx, r);
+    const proto::ProtoMap* updated = proto::hashedRemove(ctx, map, keys(), orNil(a[0]));
+    if (updated == map) return r;
+    return makeValueMap(rt, ctx, updated, size - 1);
+}
+
+// withAll: x → the map with every entry of x (a ValueMap, a Dictionary or a
+// collection of Associations) put, in order; the receiver when nothing
+// changes (an empty x included).
+const proto::ProtoObject* prim_VMap_withAll(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                            const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("withAll: expects 1 arg (collection)");
+    TransientPin pinPairs(ctx, nullptr);
+    const std::vector<Entry> pairs = pairsOf(rt, ctx, a[0], "withAll:", pinPairs);
+    MapBuilder out(ctx, hashedMapOf(rt, ctx, r), hashedSizeOf(rt, ctx, r));
+    const proto::ProtoMap* before = out.map;
+    for (const Entry& e : pairs) out.put(ctx, e.first, e.second);
+    if (out.map == before) return r;
+    return makeValueMap(rt, ctx, out.map, out.size);
+}
+
+// aValueMap = other (addendum §4.7): other is a ValueMap of the same size
+// whose value at each key of the receiver is =.
+const proto::ProtoObject* prim_VMap_equal(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                          const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("= expects 1 arg");
+    const proto::ProtoObject* o = orNil(a[0]);
+    if (o == r) return PROTO_TRUE;
+    if (!isValueMap(rt, ctx, o) || hashedSizeOf(rt, ctx, o) != hashedSizeOf(rt, ctx, r)) return PROTO_FALSE;
+    std::vector<Entry> entries;
+    TransientPin pinSnapshot(ctx, hashedCollectionEntries(rt, ctx, r, entries));
+    const proto::ProtoMap* other = hashedMapOf(rt, ctx, o);
+    TransientPin pinOther(ctx, mapObj(other));
+    for (const Entry& e : entries) {
+        const proto::ProtoObject* v = proto::hashedGet(ctx, other, keys(), e.first);
+        if (!v || !keys().equals(ctx, e.second, v)) return PROTO_FALSE;
+    }
+    return PROTO_TRUE;
+}
+
+const proto::ProtoObject* prim_VMap_hash(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                         const proto::ProtoObject* const*, int) {
+    return hashedValueHash(rt, ctx, r, /*withValues=*/true);
+}
+
+// aValueMap asValueMap / aValueSet asValueSet → the receiver.
+const proto::ProtoObject* prim_Value_self(STRuntime&, proto::ProtoContext*, const proto::ProtoObject* r,
+                                          const proto::ProtoObject* const*, int) {
+    return r;
+}
+
+// aCollection asValueMap → a ValueMap of its Associations (a Dictionary has
+// its own sharing conversion, collection_prims.cpp).
+const proto::ProtoObject* prim_Collection_asValueMap(STRuntime& rt, proto::ProtoContext* ctx,
+                                                     const proto::ProtoObject* r,
+                                                     const proto::ProtoObject* const*, int) {
+    return valueMapFrom(rt, ctx, r, "asValueMap");
+}
+
+// --- ValueMap class side ---------------------------------------------------------
+
+// ValueMap new (and basicNew: a ValueMap has no mutable form) → the empty map.
+const proto::ProtoObject* prim_VMap_classNew(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,
+                                             const proto::ProtoObject* const*, int) {
+    return makeValueMap(rt, ctx, ctx->newMap(), 0);
+}
+
+// ValueMap withAll: x → from a Dictionary (sharing its map), a ValueMap
+// (itself) or a collection of Associations.
+const proto::ProtoObject* prim_VMap_classWithAll(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,
+                                                 const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("withAll: expects 1 arg (collection)");
+    return valueMapFrom(rt, ctx, a[0], "withAll:");
+}
+
+// ValueMap with: anAssociation … (one to eight keywords) → those entries.
+const proto::ProtoObject* prim_VMap_classWith(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,
+                                              const proto::ProtoObject* const* a, int argc) {
+    MapBuilder out(ctx, ctx->newMap(), 0);
+    for (int i = 0; i < argc; ++i) {
+        const proto::ProtoObject* e = orNil(a[i]);
+        if (!proto::ProtoObject::isCellPointer(e) || e->isInteger(ctx) || e->isFloat(ctx)
+            || !isAssociation(rt, ctx, e))
+            refuseNonAssociation(rt, ctx, "with:", e);
+        out.put(ctx, orNil(associationKey(rt, ctx, e)), orNil(associationValue(rt, ctx, e)));
+    }
+    return makeValueMap(rt, ctx, out.map, out.size);
+}
+
+// --- ValueSet --------------------------------------------------------------------
+
+const proto::ProtoObject* prim_VSet_includes(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                             const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("includes: expects 1 arg (element)");
+    return proto::hashedGet(ctx, hashedMapOf(rt, ctx, r), keys(), orNil(a[0])) ? PROTO_TRUE : PROTO_FALSE;
+}
+
+const proto::ProtoObject* prim_VSet_do(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                       const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("do: expects 1 arg (block)");
+    return eachEntry(rt, ctx, r, [&](const Entry& e) { invokeBlock(rt, ctx, a[0], &e.first, 1); });
+}
+
+// with: x → the set including x; the receiver when an = element is present.
+const proto::ProtoObject* prim_VSet_with(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                         const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("with: expects 1 arg (element)");
+    MapBuilder out(ctx, hashedMapOf(rt, ctx, r), hashedSizeOf(rt, ctx, r));
+    const proto::ProtoMap* before = out.map;
+    out.add(ctx, orNil(a[0]));
+    if (out.map == before) return r;
+    return makeValueSet(rt, ctx, out.map, out.size);
+}
+
+// without: x → the set without x; the receiver when absent.
+const proto::ProtoObject* prim_VSet_without(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                            const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("without: expects 1 arg (element)");
+    const proto::ProtoMap* map = hashedMapOf(rt, ctx, r);
+    const long long size = hashedSizeOf(rt, ctx, r);
+    const proto::ProtoMap* updated = proto::hashedRemove(ctx, map, keys(), orNil(a[0]));
+    if (updated == map) return r;
+    return makeValueSet(rt, ctx, updated, size - 1);
+}
+
+// withAll: aCollection (and union:) → the set including every element; the
+// receiver when every element is already present.
+const proto::ProtoObject* prim_VSet_withAll(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                            const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("withAll: expects 1 arg (collection)");
+    const proto::ProtoList* elements = elementsOf(rt, ctx, a[0], "withAll:");
+    TransientPin pinElements(ctx, asObj(elements));
+    MapBuilder out(ctx, hashedMapOf(rt, ctx, r), hashedSizeOf(rt, ctx, r));
+    const proto::ProtoMap* before = out.map;
+    const proto::proto_ulong n = elements->getSize(ctx);
+    for (proto::proto_ulong i = 0; i < n; ++i) out.add(ctx, orNil(elements->getAt(ctx, listIndex(i))));
+    if (out.map == before) return r;
+    return makeValueSet(rt, ctx, out.map, out.size);
+}
+
+// aValueSet = other (addendum §4.7): other is a ValueSet of the same size
+// that includes every element of the receiver.
+const proto::ProtoObject* prim_VSet_equal(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                          const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("= expects 1 arg");
+    const proto::ProtoObject* o = orNil(a[0]);
+    if (o == r) return PROTO_TRUE;
+    if (!isValueSet(rt, ctx, o) || hashedSizeOf(rt, ctx, o) != hashedSizeOf(rt, ctx, r)) return PROTO_FALSE;
+    std::vector<Entry> entries;
+    TransientPin pinSnapshot(ctx, hashedCollectionEntries(rt, ctx, r, entries));
+    const proto::ProtoMap* other = hashedMapOf(rt, ctx, o);
+    TransientPin pinOther(ctx, mapObj(other));
+    for (const Entry& e : entries)
+        if (!proto::hashedGet(ctx, other, keys(), e.first)) return PROTO_FALSE;
+    return PROTO_TRUE;
+}
+
+const proto::ProtoObject* prim_VSet_hash(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                         const proto::ProtoObject* const*, int) {
+    return hashedValueHash(rt, ctx, r, /*withValues=*/false);
+}
+
+// aCollection asValueSet → its distinct elements (a Set has its own sharing
+// conversion, collection_prims.cpp).
+const proto::ProtoObject* prim_Collection_asValueSet(STRuntime& rt, proto::ProtoContext* ctx,
+                                                     const proto::ProtoObject* r,
+                                                     const proto::ProtoObject* const*, int) {
+    return valueSetFrom(rt, ctx, r, "asValueSet");
+}
+
+const proto::ProtoObject* prim_VSet_classNew(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,
+                                             const proto::ProtoObject* const*, int) {
+    return makeValueSet(rt, ctx, ctx->newMap(), 0);
+}
+
+const proto::ProtoObject* prim_VSet_classWithAll(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,
+                                                 const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("withAll: expects 1 arg (collection)");
+    return valueSetFrom(rt, ctx, a[0], "withAll:");
+}
+
+// ValueSet with: a … (one to eight keywords) → the distinct elements.
+const proto::ProtoObject* prim_VSet_classWith(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,
+                                              const proto::ProtoObject* const* a, int argc) {
+    MapBuilder out(ctx, ctx->newMap(), 0);
+    for (int i = 0; i < argc; ++i) out.add(ctx, orNil(a[i]));
+    return makeValueSet(rt, ctx, out.map, out.size);
+}
+
 } // namespace
 
 void installValueCollectionPrimitives(STRuntime& rt) {
@@ -441,6 +965,62 @@ void installValueCollectionPrimitives(STRuntime& rt) {
         for (int i = 1; i <= 8; ++i) {
             selector += "with:";
             bindClassPrimitive(rt, vs, selector.c_str(), classWith);
+        }
+    }
+
+    // --- ValueMap ---------------------------------------------------------
+    const proto::ProtoObject* vm = b.valueMapProto;
+    bindPrimitive(rt, vm, "size", primitiveMethod<prim_VMap_size>);
+    bindPrimitive(rt, vm, "isEmpty", primitiveMethod<prim_VMap_isEmpty>);
+    bindPrimitive(rt, vm, "notEmpty", primitiveMethod<prim_VMap_notEmpty>);
+    bindPrimitive(rt, vm, "at:", primitiveMethod<prim_VMap_at>);
+    bindPrimitive(rt, vm, "at:ifAbsent:", primitiveMethod<prim_VMap_atIfAbsent>);
+    bindPrimitive(rt, vm, "includesKey:", primitiveMethod<prim_VMap_includesKey>);
+    bindPrimitive(rt, vm, "keys", primitiveMethod<prim_VMap_keys>);
+    bindPrimitive(rt, vm, "values", primitiveMethod<prim_VMap_values>);
+    bindPrimitive(rt, vm, "associations", primitiveMethod<prim_VMap_associations>);
+    bindPrimitive(rt, vm, "do:", primitiveMethod<prim_VMap_valuesDo>);
+    bindPrimitive(rt, vm, "valuesDo:", primitiveMethod<prim_VMap_valuesDo>);
+    bindPrimitive(rt, vm, "keysDo:", primitiveMethod<prim_VMap_keysDo>);
+    bindPrimitive(rt, vm, "keysAndValuesDo:", primitiveMethod<prim_VMap_keysAndValuesDo>);
+    bindPrimitive(rt, vm, "associationsDo:", primitiveMethod<prim_VMap_associationsDo>);
+    bindPrimitive(rt, vm, "withAt:put:", primitiveMethod<prim_VMap_withAtPut>);
+    bindPrimitive(rt, vm, "withoutKey:", primitiveMethod<prim_VMap_withoutKey>);
+    bindPrimitive(rt, vm, "withAll:", primitiveMethod<prim_VMap_withAll>);
+    bindPrimitive(rt, vm, "=", primitiveMethod<prim_VMap_equal>);
+    bindPrimitive(rt, vm, "hash", primitiveMethod<prim_VMap_hash>);
+    bindPrimitive(rt, vm, "asValueMap", primitiveMethod<prim_Value_self>);
+    bindPrimitive(rt, b.collectionProto, "asValueMap", primitiveMethod<prim_Collection_asValueMap>);
+    bindClassPrimitive(rt, vm, "new", primitiveMethod<prim_VMap_classNew>);
+    bindClassPrimitive(rt, vm, "basicNew", primitiveMethod<prim_VMap_classNew>);
+    bindClassPrimitive(rt, vm, "withAll:", primitiveMethod<prim_VMap_classWithAll>);
+
+    // --- ValueSet ---------------------------------------------------------
+    const proto::ProtoObject* vt = b.valueSetProto;
+    bindPrimitive(rt, vt, "size", primitiveMethod<prim_VMap_size>);
+    bindPrimitive(rt, vt, "isEmpty", primitiveMethod<prim_VMap_isEmpty>);
+    bindPrimitive(rt, vt, "notEmpty", primitiveMethod<prim_VMap_notEmpty>);
+    bindPrimitive(rt, vt, "includes:", primitiveMethod<prim_VSet_includes>);
+    bindPrimitive(rt, vt, "do:", primitiveMethod<prim_VSet_do>);
+    bindPrimitive(rt, vt, "with:", primitiveMethod<prim_VSet_with>);
+    bindPrimitive(rt, vt, "without:", primitiveMethod<prim_VSet_without>);
+    bindPrimitive(rt, vt, "withAll:", primitiveMethod<prim_VSet_withAll>);
+    bindPrimitive(rt, vt, "union:", primitiveMethod<prim_VSet_withAll>);
+    bindPrimitive(rt, vt, "=", primitiveMethod<prim_VSet_equal>);
+    bindPrimitive(rt, vt, "hash", primitiveMethod<prim_VSet_hash>);
+    bindPrimitive(rt, vt, "asValueSet", primitiveMethod<prim_Value_self>);
+    bindPrimitive(rt, b.collectionProto, "asValueSet", primitiveMethod<prim_Collection_asValueSet>);
+    // A String is not a Collection (STATUS D39).
+    bindPrimitive(rt, b.stringProto, "asValueSet", primitiveMethod<prim_Collection_asValueSet>);
+    bindClassPrimitive(rt, vt, "new", primitiveMethod<prim_VSet_classNew>);
+    bindClassPrimitive(rt, vt, "basicNew", primitiveMethod<prim_VSet_classNew>);
+    bindClassPrimitive(rt, vt, "withAll:", primitiveMethod<prim_VSet_classWithAll>);
+    {
+        std::string selector;
+        for (int i = 1; i <= 8; ++i) {
+            selector += "with:";
+            bindClassPrimitive(rt, vm, selector.c_str(), primitiveMethod<prim_VMap_classWith>);
+            bindClassPrimitive(rt, vt, selector.c_str(), primitiveMethod<prim_VSet_classWith>);
         }
     }
 }

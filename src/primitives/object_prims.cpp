@@ -502,7 +502,7 @@ const proto::ProtoObject* refuseReservedClassName(STRuntime& rt, proto::ProtoCon
     const proto::ProtoString* name = nameArg ? nameArg->asString(ctx) : nullptr;
     if (!name) return nullptr;
     const std::string text = name->toStdString(ctx);
-    const bool valueCollection = text == "ValueSequence";
+    const bool valueCollection = text == "ValueSequence" || text == "ValueMap" || text == "ValueSet";
     if (text != "UnsetConstantError" && !valueCollection) return nullptr;
     const proto::ProtoObject* g = rt.globals();
     if (!g || g->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__kernel_loaded__"))
@@ -565,7 +565,7 @@ void refuseClassCreation(STRuntime& rt, proto::ProtoContext* ctx, const proto::P
     // the superclass, or a mixin, of a class of either kind. Checked before
     // V3 and V18, the more general refusals of the same declaration.
     auto refuseValueCollection = [&](const proto::ProtoObject* parent) {
-        for (const proto::ProtoObject* vc : {b.valueSequenceProto})
+        for (const proto::ProtoObject* vc : {b.valueSequenceProto, b.valueMapProto, b.valueSetProto})
             if (parent && parent != PROTO_NONE && inheritsFromProto(ctx, parent, vc, b.objectProto))
                 throw ClassedErrorSignal("Error", valueCollectionSubclassRefusalText(ownClassName(b, ctx, vc)));
     };

@@ -235,3 +235,55 @@ TEST_CASE("Values: ValueSequence updates add no mutable-table entry", "[values][
         CHECK(entries <= kHandleSlack);
     }
 }
+
+// Addendum §4.5, §6.2: every update of a ValueMap or a ValueSet births one
+// immutable object over the new ProtoMap (through protoCore's hashed helper),
+// and asValueMap of a Dictionary shares its map and count in one immutable
+// object, so none of these phases makes a mutable. Each phase keeps its final
+// value, and checks what it computed.
+TEST_CASE("Values: ValueMap and ValueSet updates add no mutable-table entry", "[values][handles]") {
+    struct Phase { const char* name; const char* setup; const char* body; };
+    const Phase phases[] = {
+        {"ValueMap withAt:put:", "",
+         "| m | m := ValueMap new.\n"
+         "1 to: 10000 do: [:i | m := m withAt: i put: i].\n"
+         "(m size = 10000 and: [(m at: 777) = 777]) ifFalse: [Error signal: 'withAt:put: answered the wrong value'].\n"
+         "m."},
+        {"ValueMap withoutKey:",
+         "| m | m := ValueMap new. 1 to: 10000 do: [:i | m := m withAt: i put: i]. Smalltalk at: #Map put: m.",
+         "| m | m := Map.\n"
+         "1 to: 5000 do: [:i | m := m withoutKey: i].\n"
+         "(m size = 5000 and: [(m includesKey: 5000) not and: [(m at: 5001) = 5001]])\n"
+         "  ifFalse: [Error signal: 'withoutKey: answered the wrong value'].\n"
+         "m."},
+        {"ValueSet with:", "",
+         "| s | s := ValueSet new.\n"
+         "1 to: 10000 do: [:i | s := s with: i].\n"
+         "(s size = 10000 and: [(s includes: 777) and: [(s includes: 10001) not]])\n"
+         "  ifFalse: [Error signal: 'with: answered the wrong value'].\n"
+         "s."},
+        {"ValueSet without:",
+         "| s | s := ValueSet new. 1 to: 10000 do: [:i | s := s with: i]. Smalltalk at: #VSet put: s.",
+         "| s | s := VSet.\n"
+         "1 to: 5000 do: [:i | s := s without: i].\n"
+         "(s size = 5000 and: [(s includes: 5000) not and: [s includes: 5001]])\n"
+         "  ifFalse: [Error signal: 'without: answered the wrong value'].\n"
+         "s."},
+        {"Dictionary asValueMap",
+         "Smalltalk at: #Dict put: (Dictionary new at: #a put: 1; at: #b put: 2; yourself).",
+         "| kept | kept := ValueSequence new.\n"
+         "1 to: 10000 do: [:i | kept := kept with: Dict asValueMap].\n"
+         "(((kept at: 500) at: #b) = 2 and: [(kept at: 500) size = 2])\n"
+         "  ifFalse: [Error signal: 'asValueMap answered the wrong value'].\n"
+         "kept."},
+    };
+    for (const Phase& p : phases) {
+        Host births;
+        const long long born = birthDelta(births, p.setup, p.body);
+        Host handles;
+        const long long entries = handleDelta(handles, p.setup, p.body);
+        WARN(p.name << ": births " << born << ", table entries " << entries);
+        CHECK(born <= kHandleSlack);
+        CHECK(entries <= kHandleSlack);
+    }
+}

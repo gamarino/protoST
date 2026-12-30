@@ -95,6 +95,18 @@ Dictionary >> printElementsOn: aStream
     aStream print: k; nextPutAll: '->'; print: v].
   aStream nextPut: $).
 
+"A ValueMap prints as a Dictionary does (addendum §4.9); a ValueSequence and
+ a ValueSet print as any collection."
+ValueMap >> printElementsOn: aStream
+  | first |
+  first := true.
+  aStream nextPut: $(.
+  self keysAndValuesDo: [:k :v |
+    first ifFalse: [aStream space].
+    first := false.
+    aStream print: k; nextPutAll: '->'; print: v].
+  aStream nextPut: $).
+
 Interval >> printOn: aStream
   "Print the expression that built the interval, as Pharo does; an empty
    interval prints too."

@@ -47,9 +47,10 @@ const proto::ProtoObject* asRootable(const proto::ProtoList* list);
 
 // The elements of a kernel collection read from its immutable snapshot,
 // creating no mutable object: an Array, OrderedCollection or Bag (its list),
-// a Set (its elements), a Dictionary (its values) or an Interval (computed:
-// a native one from its bounds, the kernel's NumericInterval through its own
-// `size` and `at:`, kept in a list answered as `snapshot`).
+// a Set or ValueSet (its elements), a Dictionary or ValueMap (its values) or
+// an Interval (computed: a native one from its bounds, the kernel's
+// NumericInterval through its own `size` and `at:`, kept in a list answered
+// as `snapshot`).
 // `snapshot` receives the store the elements point into (nullptr when there
 // is none); the caller keeps it pinned while it uses `out`. Answers false,
 // leaving `out` empty, for any other object, including the class object
@@ -84,6 +85,31 @@ const proto::ProtoObject* makeValueSequence(STRuntime& rt, proto::ProtoContext* 
                                             const proto::ProtoList* data);
 // True for a ValueSequence instance (not the class).
 bool isValueSequence(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o);
+
+// A new ValueMap / ValueSet over `data` (nullptr: empty) holding `size`
+// entries: one immutable object born from Bootstrap::valueMapTemplate /
+// valueSetTemplate with `__data__` and `__size__` set in one setAttributes,
+// never a mutable. `data` is a ProtoMap used only through protoCore's hashed
+// helper with stKeySemantics() (a ValueSet stores each element under itself,
+// as a Set does), and `size` its entry count (ProtoMap::getSize counts slots).
+const proto::ProtoObject* makeValueMap(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoMap* data,
+                                       long long size);
+const proto::ProtoObject* makeValueSet(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoMap* data,
+                                       long long size);
+// True for a ValueMap / ValueSet instance (not the class).
+bool isValueMap(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o);
+bool isValueSet(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o);
+// The map and the entry count of a hashed collection (Set, Dictionary,
+// ValueSet, ValueMap): an absent store reads as the empty map and 0.
+const proto::ProtoMap* hashedMapOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll);
+long long hashedSizeOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll);
+// The entries of a hashed collection in protoCore's ascending slot order
+// (unspecified to the language); a Set or ValueSet entry is (element,
+// element). Answers the snapshot map the entries point into: the caller keeps
+// it pinned for as long as it uses `out`.
+const proto::ProtoObject* hashedCollectionEntries(
+    STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
+    std::vector<std::pair<const proto::ProtoObject*, const proto::ProtoObject*>>& out);
 
 // --- The collection core, shared with value_collection_prims.cpp -------------
 // (pre-flight ruling C4: exported from collection_prims.cpp, never

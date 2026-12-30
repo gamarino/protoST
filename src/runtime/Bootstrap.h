@@ -100,6 +100,13 @@ struct Bootstrap {
     // `__data__`. A ValueSequence is this template with `__data__` replaced,
     // never cloned mutable (CollectionSupport.h, makeValueSequence).
     const proto::ProtoObject* valueSequenceTemplate = nullptr;
+    // The templates of every ValueMap and ValueSet (plan D-f): immutable
+    // children of valueMapProto / valueSetProto holding an empty ProtoMap as
+    // `__data__` and 0 as `__size__`. A ValueMap or ValueSet is its template
+    // with both replaced in one setAttributes, never cloned mutable
+    // (CollectionSupport.h, makeValueMap / makeValueSet).
+    const proto::ProtoObject* valueMapTemplate      = nullptr;
+    const proto::ProtoObject* valueSetTemplate      = nullptr;
     // Track 2 slice a (COL-a): collection class hierarchy.
     //   Collection                 (abstract — shared iteration protocol)
     //     |-- SequenceableCollection (abstract — ordered, indexable)
@@ -139,6 +146,13 @@ struct Bootstrap {
     // The class itself is a mutable prototype, so primitives can be bound on
     // it; its instances are immutable clones of valueSequenceTemplate.
     const proto::ProtoObject* valueSequenceProto          = nullptr;
+    //   HashedCollection
+    //     |-- ValueMap               (immutable — ProtoMap through the hashed
+    //     |                           helper, `__size__` entry count)
+    //     `-- ValueSet               (immutable — as ValueMap, each element
+    //                                 stored under itself, as Set does)
+    const proto::ProtoObject* valueMapProto               = nullptr;
+    const proto::ProtoObject* valueSetProto               = nullptr;
 
     // Call-form named-arg "unset" sentinel. The SEND_CALL dispatcher writes
     // this singleton into named-arg slots that the caller omitted; the

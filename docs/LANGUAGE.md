@@ -2017,7 +2017,8 @@ A value never changes; an update answers a new value (spec §5.4).
   There is one `withX:` per non-derived field, own and inherited
   (`lowBound` gives `withLowBound:`, `_oid` gives `with_oid:`).
 - **`withAll:`** changes several fields in one birth. Its argument is a
-  `Dictionary`, whose entries are taken, or a kernel collection of
+  `Dictionary` or a `ValueMap` (§9.11.2), whose entries are taken, or a
+  kernel collection of
   `field -> value` associations: an `Array` (`{ #low -> 5. #high -> 10 }`),
   an `OrderedCollection`, a `Bag` or a `Set`. A key is a `Symbol` or a
   `String`. Every pre-birth initializer runs once, over the final values.
@@ -2060,6 +2061,7 @@ Rect >> initialize
 ((Bounds low: 0 high: 3) withAll: { #low -> 5. #high -> 10 }) low.                                "=> 5"
 ((Rect width: 3 height: 4) withWidth: 5) area.                                                     "=> 20"
 ((Bounds low: 0 high: 3) withAll: (Dictionary new at: 'high' put: 7; yourself)) high.             "=> 7"
+((Bounds low: 0 high: 3) withAll: (ValueMap new withAt: #high put: 5)) high.                       "=> 5"
 ```
 
 The checks of `withAll:` are all made before anything runs; each signals an
@@ -2075,7 +2077,8 @@ The checks of `withAll:` are all made before anything runs; each signals an
 A brace literal of associations creates a mutable `Array` and mutable
 `Association`s for the call, in the caller; a `Dictionary` or `Set`
 argument built once can be passed to many `withAll:` sends, which read its
-entries directly and make no mutable.
+entries directly and make no mutable. A `ValueMap` argument is itself a
+value and makes none to build.
 
 #### 4.14.6 Equality, copying, no freeze
 
@@ -2915,11 +2918,13 @@ Collection                    (abstract — the shared iteration protocol)
     Set                       deduplicating
     Bag                       counts duplicates
     Dictionary                key -> value map
+    ValueMap                  a value: key -> value, updates answer new ones (§9.11)
+    ValueSet                  a value: distinct elements, updates answer new ones (§9.11)
 ```
 
 `Association` (a key/value pair) is a direct child of `Object`, not a
 collection. Every collection above is a mutable wrapper except
-`ValueSequence`, which is a value (§9.10, §9.11).
+`ValueSequence`, `ValueMap` and `ValueSet`, which are values (§9.10, §9.11).
 
 ### 9.1 Indexing
 
@@ -3140,7 +3145,8 @@ of it sees each change. Being a mutable, it is registered in protoCore's
 global mutable table on its first write, and every write publishes a new
 state there.
 
-A **value** collection (`ValueSequence`, §9.11) is the snapshot itself,
+A **value** collection (`ValueSequence`, `ValueMap`, `ValueSet`, §9.11) is
+the snapshot itself,
 exposed as an immutable object. It never changes: an update (`with:`,
 `withAt:put:`, `withoutAt:` …) answers a new value, and an in-place mutator
 (`add:`, `at:put:` …) signals `ModificationForbidden` naming the update to
@@ -3148,9 +3154,10 @@ use. A value needs no lock or proxy to be shared between actors or threads,
 and makes no entry in the mutable table.
 
 Converting between the two kinds shares the snapshot and copies no element:
-`anArray asValueSequence` and `aValueSequence asArray` are each one new
-object. A later write into the `Array` replaces the `Array`'s snapshot and
-never reaches the value.
+`anArray asValueSequence`, `aValueSequence asArray`, `aDictionary
+asValueMap`, `aValueMap asDictionary`, `aSet asValueSet` and `aValueSet
+asSet` are each one new object (§9.11.5). A later write into the mutable
+collection replaces its own snapshot and never reaches the value.
 
 ```smalltalk
 | a v |
@@ -3186,9 +3193,10 @@ Three rules hold for every value collection:
 
 A value collection cannot be subclassed: `subclass:` and `valueSubclass:` on
 one signal `ValueSequence cannot be subclassed; hold one in a field of a
-value class instead`. A program that wants a named kind of sequence holds one
-in a field of a value class. Its name is reserved: `Object subclass:
-#ValueSequence` signals the same error.
+value class instead` (`ValueMap` and `ValueSet` alike). A program that wants
+a named kind of sequence or map holds one in a field of a value class. The
+three names are reserved: `Object subclass: #ValueMap` signals the same
+error.
 
 #### 9.11.1 `ValueSequence`
 
@@ -3293,6 +3301,182 @@ update costs the list operation of the table above (O(log n) cells) plus one
 object; it makes no mutable, so it never touches protoCore's global mutable
 table, while the same write on an `Array` also publishes a new state there.
 An update that changes nothing costs nothing.
+
+#### 9.11.2 `ValueMap`
+
+An immutable map from keys to values, a `HashedCollection`. Keys are
+compared as a `Dictionary` compares them (§9.6: identity, then `=`, numbers
+across the tower), through the same protoCore hashed map a `Dictionary`
+holds.
+
+| Class side | Answers |
+|---|---|
+| `ValueMap new` | the empty map |
+| `ValueMap withAll: x` | from a `Dictionary` (sharing its map), a `ValueMap` (itself) or a collection of `Association`s, a later key replacing an earlier one as `Dictionary at:put:` does |
+| `ValueMap with: anAssociation` … up to eight `with:` keywords | those entries |
+
+The reads are `at:` (`KeyNotFound` for an absent key, as `Dictionary at:`),
+`at:ifAbsent:`, `at:ifPresent:`, `at:ifPresent:ifAbsent:`, `includesKey:`,
+`keyAtValue:`, `size`, `isEmpty`, `notEmpty`, and `keys`, `values` and
+`associations`, each a `ValueSequence` (in the unspecified hashed order,
+§9.6). A key stored with `nil` is present. `do:` and `valuesDo:` visit the
+values; `keysDo:`, `keysAndValuesDo:` and `associationsDo:` are as for a
+`Dictionary`. `associations` and `associationsDo:` make an `Association` per
+entry; `keysAndValuesDo:` makes none. The derived protocol of §9.2 visits the
+values, and `collect:`, `select:` and `reject:` answer a `ValueSequence` of
+values, as a `Dictionary`'s derived results lose the keys.
+
+| Update | Answers |
+|---|---|
+| `withAt: key put: value` | the map with that entry added or replaced; a present `=` key keeps the stored key, as `Dictionary` does |
+| `withoutKey: key` | the map without that key; the receiver when the key is absent |
+| `withAll: x` | the map with every entry of `x` (a `Dictionary`, a `ValueMap` or `Association`s) put, in order |
+
+`withAt: key put: value` answers the receiver when the value at that key is
+already `==` to `value`, and `withAll:` when nothing changes (an empty
+collection included).
+
+```smalltalk
+| m n |
+m := ValueMap new withAt: #a put: 1.
+n := m withAt: #b put: 2.
+m size                                           "=> 1"
+(n withoutKey: #a) size                          "=> 1"
+(m withAt: #a put: 1) == m                       "=> true"
+((ValueMap new withAt: 1 put: #one) withAt: 1.0 put: #uno) size  "=> 1"
+(n collect: [ :v | v * 10 ]) class               "=> ValueSequence"
+m printString                                    "=> 'a ValueMap(''a''->1)'"
+```
+
+The refused mutators and the update each names: `at:put:` and `add:` name
+`withAt:put:`; `removeKey:` and `removeKey:ifAbsent:` name `withoutKey:`;
+`addAll:` names `withAll:`; `at:ifAbsentPut:`, `remove:`, `remove:ifAbsent:`,
+`removeAll`, `removeAll:` and `removeAllSuchThat:` end `build a new one with
+the with… messages`.
+
+```smalltalk
+| m |
+m := ValueMap new withAt: #a put: 1.
+[m at: #a put: 9] on: ModificationForbidden do: [ :e | e messageText ]  "=> 'a ValueMap is a value: at:put: cannot change it; answer a new one with withAt:put:'"
+```
+
+An element of a `withAll:` or `asValueMap` argument that is not an
+`Association`, and a `withAll:` argument that is not a collection, are
+refused with `InvalidArgument` (VC3), naming the message sent:
+
+```smalltalk
+[ValueMap withAll: { 3 }] on: InvalidArgument do: [ :e | e messageText ]  "=> 'withAll: expects key -> value Associations, not 3'"
+```
+
+#### 9.11.3 `ValueSet`
+
+An immutable set of distinct elements, a `HashedCollection`, compared as a
+`Set` compares them (§9.6). It is stored as a `Set` is: each element under
+itself in protoCore's hashed map.
+
+| Class side | Answers |
+|---|---|
+| `ValueSet new` | the empty set |
+| `ValueSet with: a` … up to eight `with:` keywords | the distinct elements |
+| `ValueSet withAll: aCollection` | the distinct elements of any collection; a `Set` shares its map, a `ValueSet` answers itself |
+
+The reads are `includes:`, `size`, `isEmpty`, `notEmpty` and the iteration
+protocol of §9.2; `collect:`, `select:` and `reject:` answer a `ValueSet`.
+
+| Update | Answers |
+|---|---|
+| `with: x` | the set including `x`; the receiver when an `=` element is present |
+| `without: x` | the set without `x`; the receiver when `x` is absent |
+| `withAll: aCollection`, `union: aCollection` | the set including every element; the receiver when all are present |
+| `intersection: aCollection` / `difference: aCollection` | the elements also / not in `aCollection`, as a `ValueSet` |
+
+```smalltalk
+| s |
+s := ValueSet withAll: #(1 2 2).
+s size                                           "=> 2"
+(s with: 1) == s                                 "=> true"
+(s with: 3) size                                 "=> 3"
+((s union: #(3 4)) intersection: #(2 3)) size    "=> 2"
+(ValueSet with: 1) printString                   "=> 'a ValueSet(1)'"
+[s add: 3] on: ModificationForbidden do: [ :e | e messageText ]  "=> 'a ValueSet is a value: add: cannot change it; answer a new one with with:'"
+```
+
+The refused mutators: `add:` names `with:`, `addAll:` names `withAll:`,
+`remove:` and `remove:ifAbsent:` name `without:`; `removeAll`, `removeAll:`
+and `removeAllSuchThat:` end `build a new one with the with… messages`.
+
+`copy` and `shallowCopy` of a `ValueMap` or a `ValueSet` answer the
+receiver; `deepCopy` answers one built from the `deepCopy` of each value
+(of each element, for a set).
+
+#### 9.11.4 Equality and hash
+
+- A `ValueSequence` uses `SequenceableCollection >> =` and `hash` (§9.11.1).
+- `aValueMap = other` is true when `other` is a `ValueMap` of the same size
+  whose value at each key of the receiver is `=`. `aValueSet = other` is true
+  when `other` is a `ValueSet` of the same size including every element. So a
+  `ValueMap` is never equal to a `Dictionary`, nor a `ValueSet` to a `Set`,
+  as an `Array` is never equal to an `OrderedCollection`.
+- `hash` of a `ValueMap` or `ValueSet` folds the entry count with the slot
+  words of the first eight slots of its protoCore map, in the map's ascending
+  order, and, for a map, the sum of the hashes of each slot's values. A slot
+  word comes from the key's `hash`, so `=` collections have the same slots
+  whatever order their entries were added in, and the sum inside a slot does
+  not depend on the order of colliding keys: `hash` agrees with `=`, costs at
+  most eight slots, and is better spread than the `size` that `Set >> hash`
+  and `Dictionary >> hash` answer (those are unchanged).
+- Immutability is shallow: a value collection holding a mutable object can
+  change its `=` and `hash` when that object changes. One that holds only
+  values is immutable all the way down.
+
+```smalltalk
+| a b |
+a := ValueMap new.
+1 to: 20 do: [ :i | a := a withAt: i put: i * i ].
+b := ValueMap new.
+20 to: 1 by: -1 do: [ :i | b := b withAt: i put: i * i ].
+a = b                                            "=> true"
+a hash = b hash                                  "=> true"
+a = a asDictionary                               "=> false"
+```
+
+#### 9.11.5 Conversions
+
+| Message | Receiver | Answers | Cost |
+|---|---|---|---|
+| `asValueSequence` | `Array`, `OrderedCollection` (and `SortedCollection`), `Bag` | a `ValueSequence` sharing the snapshot | O(1) |
+| `asValueSequence` | any other collection (`Interval`, `Set`, `Dictionary` and `ValueMap` (their values), `ValueSet`, a `String` …) | its elements in iteration order | O(n) |
+| `asValueMap` | `Dictionary` | a `ValueMap` sharing the map and count | O(1) |
+| `asValueMap` | a collection of `Association`s | built | O(n log n) |
+| `asValueSet` | `Set` | a `ValueSet` sharing the map and count | O(1) |
+| `asValueSet` | any other collection (a `String` included) | built, deduplicated | O(n log n) |
+| `asArray`, `asOrderedCollection` | `ValueSequence` | a new mutable collection sharing the snapshot | O(1) |
+| `asDictionary` | `ValueMap` | a new `Dictionary` sharing the map and count | O(1) |
+| `asSet` | `ValueSet` | a new `Set` sharing the map and count | O(1) |
+| `asValueSequence` / `asValueMap` / `asValueSet` | a value of that class | the receiver | 0 |
+
+A conversion is a new object, as `asArray` is: the mutable original stays
+mutable and keeps its identity, and no reference to it becomes immutable.
+None makes a mutable object, except the conversions to a mutable
+collection, which make that one. A collection without a native store is
+refused as in §9.11.1 (VC6).
+
+```smalltalk
+| d v |
+d := Dictionary new at: #a put: 1; yourself.
+v := d asValueMap.
+d at: #a put: 2.
+v at: #a                                         "=> 1"
+v asDictionary class                             "=> Dictionary"
+v asValueMap == v                                "=> true"
+({ #x -> 1 } asValueMap) at: #x                  "=> 1"
+(Set withAll: #(1 2)) asValueSet class           "=> ValueSet"
+```
+
+**Cost.** A `ValueMap` or `ValueSet` is one immutable object over a protoCore
+map and its count. An update costs the map's path copy (O(log n) cells) and
+one object, and makes no mutable; an update that changes nothing costs
+nothing.
 
 ---
 

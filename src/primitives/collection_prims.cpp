@@ -678,6 +678,63 @@ bool isValueSequence(STRuntime& rt, proto::ProtoContext* ctx, const proto::Proto
     return o != b.valueSequenceProto && descendsFrom(ctx, o, b.valueSequenceProto, b.objectProto);
 }
 
+// --- makeValueMap / makeValueSet — the canonical hashed value constructors --
+//
+// A ValueMap or ValueSet is its template (Bootstrap.h) with `__data__` and
+// `__size__` replaced in one setAttributes (addendum §4.3): one immutable
+// object over the map, which is used only through protoCore's hashed helper
+// with stKeySemantics(). No mutable is made. Every birth of either class
+// (constructors, updates, conversions, derived results) routes through here.
+namespace {
+const proto::ProtoObject* makeHashedValue(STRuntime& rt, proto::ProtoContext* ctx,
+                                          const proto::ProtoObject* tmpl, const proto::ProtoMap* data,
+                                          long long size) {
+    if (!data) { data = ctx->newMap(); size = 0; }
+    TransientPin pinData(ctx, reinterpret_cast<const proto::ProtoObject*>(data));
+    const proto::ProtoObject* sizeVal = ctx->fromLong(size);
+    TransientPin pinSize(ctx, sizeVal);
+    const proto::ProtoString* names[2] = {dataKey(rt), sizeKey(rt)};
+    const proto::ProtoObject* values[2] = {data->asObject(ctx), sizeVal};
+    return tmpl->setAttributes(ctx, 2, names, values);
+}
+
+// True for an instance (not the class object) of the value collection whose
+// class prototype is `cls`. The value collections cannot be subclassed (VC2),
+// so an instance's first parent is the class itself.
+bool isInstanceOfValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o,
+                            const proto::ProtoObject* cls) {
+    if (!o || o == PROTO_NONE || !proto::ProtoObject::isCellPointer(o)) return false;
+    if (o->isInteger(ctx) || o->isFloat(ctx) || o == cls) return false;
+    return descendsFrom(ctx, o, cls, rt.bootstrap().objectProto) && !isClassObject(rt, ctx, o);
+}
+} // namespace
+
+const proto::ProtoObject* makeValueMap(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoMap* data,
+                                       long long size) {
+    return makeHashedValue(rt, ctx, rt.bootstrap().valueMapTemplate, data, size);
+}
+
+const proto::ProtoObject* makeValueSet(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoMap* data,
+                                       long long size) {
+    return makeHashedValue(rt, ctx, rt.bootstrap().valueSetTemplate, data, size);
+}
+
+bool isValueMap(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o) {
+    return isInstanceOfValueClass(rt, ctx, o, rt.bootstrap().valueMapProto);
+}
+
+bool isValueSet(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o) {
+    return isInstanceOfValueClass(rt, ctx, o, rt.bootstrap().valueSetProto);
+}
+
+const proto::ProtoMap* hashedMapOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll) {
+    return mapData(rt, ctx, coll);
+}
+
+long long hashedSizeOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll) {
+    return hashedSize(rt, ctx, coll);
+}
+
 // --- makeInstanceOfSpecies — wrap accumulated elements as the target class --
 //
 // The derived protocol (`collect:`/`select:`/`reject:`/`,`) accumulates result
@@ -701,6 +758,23 @@ const proto::ProtoObject* makeInstanceOfSpecies(STRuntime& rt,
     // (plan decision D-g): the accumulated list is its snapshot.
     if (classProto == rt.bootstrap().valueSequenceProto)
         return makeValueSequence(rt, ctx, data);
+    // A ValueSet species deduplicates the accumulated elements into a map,
+    // as the Set species below does, and is born once from it.
+    if (classProto == rt.bootstrap().valueSetProto) {
+        const proto::proto_ulong n = data->getSize(ctx);
+        const proto::ProtoMap* set = ctx->newMap();
+        TransientPin pinSet(ctx, reinterpret_cast<const proto::ProtoObject*>(set));
+        long long size = 0;
+        for (proto::proto_ulong i = 0; i < n; ++i) {
+            const proto::ProtoObject* e = data->getAt(ctx, listIndex(i));
+            if (!e) e = PROTO_NONE;
+            if (proto::hashedGet(ctx, set, stKeySemantics(), e) != nullptr) continue;
+            set = proto::hashedPut(ctx, set, stKeySemantics(), e, e);
+            pinSet.reset(reinterpret_cast<const proto::ProtoObject*>(set));
+            ++size;
+        }
+        return makeValueSet(rt, ctx, set, size);
+    }
 
     // Set species: convert the accumulated ProtoList into a deduplicating
     // ProtoMap, then store that (with its entry count) under `__data__`.
@@ -773,6 +847,8 @@ const proto::ProtoObject* speciesProtoOf(STRuntime& rt, proto::ProtoContext* ctx
     const proto::ProtoObject* bagProto   = rt.bootstrap().bagProto;
     const proto::ProtoObject* dictProto  = rt.bootstrap().dictionaryProto;
     const proto::ProtoObject* vseqProto  = rt.bootstrap().valueSequenceProto;
+    const proto::ProtoObject* vmapProto  = rt.bootstrap().valueMapProto;
+    const proto::ProtoObject* vsetProto  = rt.bootstrap().valueSetProto;
     const proto::ProtoObject* objProto   = rt.bootstrap().objectProto;
     const proto::ProtoObject* prev       = nullptr;
     for (const proto::ProtoObject* p = r; p && p != PROTO_NONE && p != prev;
@@ -785,6 +861,11 @@ const proto::ProtoObject* speciesProtoOf(STRuntime& rt, proto::ProtoContext* ctx
         if (p == bagProto)   return bagProto;
         // A Dictionary's derived results lose the keys — build an Array.
         if (p == dictProto)  return arrayProto;
+        // A ValueSet's derived results are ValueSets; a ValueMap's lose the
+        // keys, as a Dictionary's do, and are a ValueSequence of the values
+        // (addendum §4.6).
+        if (p == vsetProto)  return vsetProto;
+        if (p == vmapProto)  return vseqProto;
         // Reached the protoST root — stop before the protoCore prototypes
         // (whose root is self-referential). An `Interval` falls through here.
         if (p == objProto)   break;
@@ -868,6 +949,27 @@ bool forEachElement(STRuntime& rt, proto::ProtoContext* ctx,
     // convention. After this the derived protocol (`inject:into:`, `detect:`,
     // `collect:`, …) works on a Dictionary over its values.
     if (isDictBacked(rt, ctx, collection)) {
+        std::vector<HashedEntry> entries;
+        TransientPin pinSnapshot(ctx, hashedEntries(rt, ctx, collection, entries));
+        for (const HashedEntry& e : entries) {
+            if (!fn(e.second)) return false;
+        }
+        return true;
+    }
+    // The value collections (addendum §4.6, pre-flight ruling D1): separate
+    // arms after the mutable ones, so that iterating a Set or a Dictionary
+    // costs no extra chain walk. A ValueSet visits its elements, a ValueMap
+    // its values; the map walked is the value's own, which no block can
+    // change.
+    if (isValueSet(rt, ctx, collection)) {
+        std::vector<HashedEntry> entries;
+        TransientPin pinSnapshot(ctx, hashedEntries(rt, ctx, collection, entries));
+        for (const HashedEntry& e : entries) {
+            if (!fn(e.first)) return false;
+        }
+        return true;
+    }
+    if (isValueMap(rt, ctx, collection)) {
         std::vector<HashedEntry> entries;
         TransientPin pinSnapshot(ctx, hashedEntries(rt, ctx, collection, entries));
         for (const HashedEntry& e : entries) {
@@ -2215,6 +2317,42 @@ const proto::ProtoObject* prim_Dict_classNew(STRuntime& rt, proto::ProtoContext*
     return instantiateAs(rt, ctx, cls, rt.bootstrap().dictionaryProto, makeDictInstance(rt, ctx, ctx->newMap(), 0), "new");
 }
 
+// =====================  Value conversions (addendum §4.8)  ==================
+//
+// A Dictionary or Set and its value counterpart hold the same immutable
+// snapshot: a ProtoMap reached through the hashed helper, and its entry count.
+// Each conversion is one new object over that snapshot (O(1), no element is
+// copied). A later write into the mutable side replaces its own `__data__`
+// and never reaches the value.
+
+// aDictionary asValueMap → a ValueMap sharing the map and the count.
+const proto::ProtoObject* prim_Dict_asValueMap(STRuntime& rt, proto::ProtoContext* ctx,
+                                               const proto::ProtoObject* r,
+                                               const proto::ProtoObject* const*, int) {
+    return makeValueMap(rt, ctx, mapData(rt, ctx, r), hashedSize(rt, ctx, r));
+}
+
+// aSet asValueSet → a ValueSet sharing the map and the count.
+const proto::ProtoObject* prim_Set_asValueSet(STRuntime& rt, proto::ProtoContext* ctx,
+                                              const proto::ProtoObject* r,
+                                              const proto::ProtoObject* const*, int) {
+    return makeValueSet(rt, ctx, mapData(rt, ctx, r), hashedSize(rt, ctx, r));
+}
+
+// aValueMap asDictionary → a new mutable Dictionary sharing the map and count.
+const proto::ProtoObject* prim_ValueMap_asDictionary(STRuntime& rt, proto::ProtoContext* ctx,
+                                                     const proto::ProtoObject* r,
+                                                     const proto::ProtoObject* const*, int) {
+    return makeDictInstance(rt, ctx, mapData(rt, ctx, r), hashedSize(rt, ctx, r));
+}
+
+// aValueSet asSet → a new mutable Set sharing the map and count.
+const proto::ProtoObject* prim_ValueSet_asSet(STRuntime& rt, proto::ProtoContext* ctx,
+                                              const proto::ProtoObject* r,
+                                              const proto::ProtoObject* const*, int) {
+    return makeSetInstance(rt, ctx, mapData(rt, ctx, r), hashedSize(rt, ctx, r));
+}
+
 // =====================  Derived iteration protocol  ========================
 //
 // Bound on `Collection`, inherited by every collection. Each is built on
@@ -2898,6 +3036,12 @@ void installCollectionPrimitives(STRuntime& rt) {
                   primitiveMethod<prim_Bag_classWithAll>);
 
     // --- Dictionary base operations — bound on the Dictionary prototype ----
+    // The sharing conversions between the hashed collections and their
+    // values (addendum §4.8).
+    bindPrimitive(rt, b.dictionaryProto, "asValueMap", primitiveMethod<prim_Dict_asValueMap>);
+    bindPrimitive(rt, b.setProto, "asValueSet", primitiveMethod<prim_Set_asValueSet>);
+    bindPrimitive(rt, b.valueMapProto, "asDictionary", primitiveMethod<prim_ValueMap_asDictionary>);
+    bindPrimitive(rt, b.valueSetProto, "asSet", primitiveMethod<prim_ValueSet_asSet>);
     bindPrimitive(rt, b.dictionaryProto, "at:",
                   primitiveMethod<prim_Dict_at>);
     bindPrimitive(rt, b.dictionaryProto, "at:ifAbsent:",
@@ -3064,7 +3208,20 @@ bool collectionElementsWithoutMutable(STRuntime& rt, proto::ProtoContext* ctx, c
         for (const HashedEntry& e : entries) out.push_back(set ? e.first : e.second);
         return true;
     }
+    if (isValueSet(rt, ctx, coll) || isValueMap(rt, ctx, coll)) {
+        const bool set = isValueSet(rt, ctx, coll);
+        std::vector<HashedEntry> entries;
+        snapshot = hashedEntries(rt, ctx, coll, entries);
+        for (const HashedEntry& e : entries) out.push_back(set ? e.first : e.second);
+        return true;
+    }
     return false;
+}
+
+const proto::ProtoObject* hashedCollectionEntries(
+    STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
+    std::vector<std::pair<const proto::ProtoObject*, const proto::ProtoObject*>>& out) {
+    return hashedEntries(rt, ctx, coll, out);
 }
 
 bool isArrayOrOrdered(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o) {

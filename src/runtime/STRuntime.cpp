@@ -653,6 +653,12 @@ struct STRuntime::Impl {
         globals->setAttribute(rootCtx,
             proto::ProtoString::createSymbol(rootCtx, "ValueSequence"),
             bootstrap.valueSequenceProto);
+        globals->setAttribute(rootCtx,
+            proto::ProtoString::createSymbol(rootCtx, "ValueMap"),
+            bootstrap.valueMapProto);
+        globals->setAttribute(rootCtx,
+            proto::ProtoString::createSymbol(rootCtx, "ValueSet"),
+            bootstrap.valueSetProto);
 
         // Track 4 slice b (T4-b): register the numeric class hierarchy in
         // globals so user code can name `Number`, `SmallInteger`,
@@ -791,6 +797,8 @@ struct STRuntime::Impl {
             pinPermanent(bootstrap.closureTemplate);
             pinPermanent(bootstrap.arrayTemplate);
             pinPermanent(bootstrap.valueSequenceTemplate);
+            pinPermanent(bootstrap.valueMapTemplate);
+            pinPermanent(bootstrap.valueSetTemplate);
             // Track 2 slice a (COL-a): the collection prototypes carry the
             // iteration protocol + Array base operations — pin them for the
             // runtime's whole lifetime, exactly like the other built-in classes.
@@ -816,6 +824,8 @@ struct STRuntime::Impl {
             // Explicit state II: the value collections carry their update
             // protocol, like every other built-in class.
             pinPermanent(bootstrap.valueSequenceProto);
+            pinPermanent(bootstrap.valueMapProto);
+            pinPermanent(bootstrap.valueSetProto);
         }
     }
 

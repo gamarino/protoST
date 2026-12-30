@@ -112,6 +112,12 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     // sequence. Its instances hold the same `__data__` ProtoList an Array
     // holds, but are born immutable from valueSequenceTemplate (below).
     out.valueSequenceProto          = const_cast<proto::ProtoObject*>(out.sequenceableCollectionProto)->newChild(ctx, /*isMutable=*/true);
+    // `ValueMap` and `ValueSet` (addendum §4.3): immutable hashed
+    // collections. Their instances hold the same `__data__` ProtoMap and
+    // `__size__` count a Dictionary / Set holds, born immutable from
+    // valueMapTemplate / valueSetTemplate (below).
+    out.valueMapProto               = const_cast<proto::ProtoObject*>(out.hashedCollectionProto)->newChild(ctx, /*isMutable=*/true);
+    out.valueSetProto               = const_cast<proto::ProtoObject*>(out.hashedCollectionProto)->newChild(ctx, /*isMutable=*/true);
 
     // Call-form unset sentinel. A unique mutable child of objectProto so the
     // dispatcher can identify it by pointer identity (`==` in protoST is
@@ -206,6 +212,8 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     stamp(out.dictionaryProto,             "Dictionary");
     stamp(out.associationProto,            "Association");
     stamp(out.valueSequenceProto,          "ValueSequence");
+    stamp(out.valueMapProto,               "ValueMap");
+    stamp(out.valueSetProto,               "ValueSet");
     stamp(out.unsetMarker,                 "UnsetMarker");
     stamp(out.behaviorProto,               "Behavior");
     stamp(out.classProto,                  "Class");
@@ -326,6 +334,7 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
              out.sequenceableCollectionProto, out.hashedCollectionProto, out.arrayProto,
              out.orderedCollectionProto, out.intervalProto, out.setProto, out.bagProto,
              out.dictionaryProto, out.associationProto, out.valueSequenceProto,
+             out.valueMapProto, out.valueSetProto,
              out.behaviorProto, out.classProto, out.metaclassProto})
         ensureMetaclass(out, ctx, cls);
 
@@ -351,6 +360,22 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
         const proto::ProtoObject* bare = out.valueSequenceProto->newChild(ctx, /*isMutable=*/false);
         TransientPin pinBare(ctx, bare);
         out.valueSequenceTemplate = bare->setAttribute(ctx, out.sym.data, ctx->newList()->asObject(ctx));
+    }
+    // The ValueMap and ValueSet templates hold an empty map and a zero count,
+    // set in one setAttributes, so every instance shares their shape and an
+    // empty one reads as empty.
+    {
+        const proto::ProtoString* names[2] = { out.sym.data, out.sym.size };
+        for (const proto::ProtoObject** slot : {&out.valueMapTemplate, &out.valueSetTemplate}) {
+            const proto::ProtoObject* proto =
+                slot == &out.valueMapTemplate ? out.valueMapProto : out.valueSetProto;
+            const proto::ProtoObject* bare = proto->newChild(ctx, /*isMutable=*/false);
+            TransientPin pinBare(ctx, bare);
+            const proto::ProtoObject* empty = ctx->newMap()->asObject(ctx);
+            TransientPin pinEmpty(ctx, empty);
+            const proto::ProtoObject* values[2] = { empty, ctx->fromLong(0) };
+            *slot = bare->setAttributes(ctx, 2, names, values);
+        }
     }
 }
 

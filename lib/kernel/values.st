@@ -8,6 +8,13 @@
  SequenceableCollection's; the iteration protocol is Collection's, answering
  ValueSequences from collect:, select:, reject: and ,.
 
+ A ValueMap (key -> value, keys compared by =) and a ValueSet (distinct
+ elements) follow the same rule over protoCore's hashed map: withAt:put:,
+ withoutKey:, with:, without: and withAll: answer new values; their reads,
+ updates, conversions, = and hash are primitives. A ValueMap's derived
+ results (collect:, select:) are a ValueSequence of its values, as a
+ Dictionary's are an Array; a ValueSet's are ValueSets.
+
  This file holds what is written in protoST: species, the copies, and the
  refusals. Every in-place mutator a kernel collection defines is refused on
  a value collection with ModificationForbidden (VC1), whose text names the
@@ -110,3 +117,121 @@ ValueSequence >> addAllFirst: aCollection
 
 ValueSequence >> addAllLast: aCollection
   ^ self __refuseValueMutation: 'addAllLast:' with: 'withAll:'.
+
+"--- ValueMap -------------------------------------------------------------------"
+
+"collect:, select: and reject: visit the values and lose the keys, as a
+ Dictionary's derived results do: they answer a ValueSequence."
+ValueMap >> species
+  ^ ValueSequence.
+
+ValueMap >> copy
+  ^ self.
+
+ValueMap >> shallowCopy
+  ^ self.
+
+ValueMap >> deepCopy
+  | out |
+  out := ValueMap new.
+  self keysAndValuesDo: [:key :value | out := out withAt: key put: value deepCopy].
+  ^ out.
+
+ValueMap >> at: aKey ifPresent: aBlock
+  (self includesKey: aKey) ifFalse: [^ nil].
+  ^ aBlock cull: (self at: aKey).
+
+ValueMap >> at: aKey ifPresent: presentBlock ifAbsent: absentBlock
+  (self includesKey: aKey) ifFalse: [^ absentBlock value].
+  ^ presentBlock cull: (self at: aKey).
+
+ValueMap >> keyAtValue: aValue
+  ^ self keyAtValue: aValue ifAbsent: [nil].
+
+ValueMap >> keyAtValue: aValue ifAbsent: aBlock
+  self keysAndValuesDo: [:k :v | v = aValue ifTrue: [^ k]].
+  ^ aBlock value.
+
+"The refused mutators (VC1): the in-place protocol of Dictionary and
+ Collection."
+
+ValueMap >> at: aKey put: anObject
+  ^ self __refuseValueMutation: 'at:put:' with: 'withAt:put:'.
+
+ValueMap >> removeKey: aKey
+  ^ self __refuseValueMutation: 'removeKey:' with: 'withoutKey:'.
+
+ValueMap >> removeKey: aKey ifAbsent: aBlock
+  ^ self __refuseValueMutation: 'removeKey:ifAbsent:' with: 'withoutKey:'.
+
+ValueMap >> add: anAssociation
+  ^ self __refuseValueMutation: 'add:' with: 'withAt:put:'.
+
+ValueMap >> addAll: aCollection
+  ^ self __refuseValueMutation: 'addAll:' with: 'withAll:'.
+
+ValueMap >> at: aKey ifAbsentPut: aBlock
+  ^ self __refuseValueMutation: 'at:ifAbsentPut:'.
+
+ValueMap >> remove: anObject
+  ^ self __refuseValueMutation: 'remove:'.
+
+ValueMap >> remove: anObject ifAbsent: aBlock
+  ^ self __refuseValueMutation: 'remove:ifAbsent:'.
+
+ValueMap >> removeAll
+  ^ self __refuseValueMutation: 'removeAll'.
+
+ValueMap >> removeAll: aCollection
+  ^ self __refuseValueMutation: 'removeAll:'.
+
+ValueMap >> removeAllSuchThat: aBlock
+  ^ self __refuseValueMutation: 'removeAllSuchThat:'.
+
+"--- ValueSet -------------------------------------------------------------------"
+
+ValueSet >> species
+  ^ ValueSet.
+
+ValueSet >> copy
+  ^ self.
+
+ValueSet >> shallowCopy
+  ^ self.
+
+ValueSet >> deepCopy
+  ^ self collect: [:each | each deepCopy].
+
+ValueSet >> copyWith: anObject
+  ^ self with: anObject.
+
+"union: is withAll: (a primitive); intersection: and difference: keep the
+ receiver's species, ValueSet, through select: and reject:."
+ValueSet >> intersection: aCollection
+  ^ self select: [:each | aCollection includes: each].
+
+ValueSet >> difference: aCollection
+  ^ self reject: [:each | aCollection includes: each].
+
+"The refused mutators (VC1)."
+
+ValueSet >> add: anObject
+  ^ self __refuseValueMutation: 'add:' with: 'with:'.
+
+ValueSet >> addAll: aCollection
+  ^ self __refuseValueMutation: 'addAll:' with: 'withAll:'.
+
+ValueSet >> remove: anObject
+  ^ self __refuseValueMutation: 'remove:' with: 'without:'.
+
+ValueSet >> remove: anObject ifAbsent: aBlock
+  ^ self __refuseValueMutation: 'remove:ifAbsent:' with: 'without:'.
+
+ValueSet >> removeAll
+  ^ self __refuseValueMutation: 'removeAll'.
+
+ValueSet >> removeAll: aCollection
+  ^ self __refuseValueMutation: 'removeAll:'.
+
+ValueSet >> removeAllSuchThat: aBlock
+  ^ self __refuseValueMutation: 'removeAllSuchThat:'.
