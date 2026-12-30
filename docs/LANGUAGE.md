@@ -3071,7 +3071,9 @@ oc size.               "=> 2"
 | `replaceFrom: i to: j with: aCollection startingAt: k` | the same, taking the `j - i + 1` elements of `aCollection` that begin at its element `k`; `aCollection` may be longer |
 | `copyReplaceFrom: i to: j with: aCollection` | answers a new collection of the receiver's species with elements `i`..`j` replaced by every element of `aCollection`, of any size; the receiver is unchanged |
 
-The rules, for the three:
+The rules, for the three (`SortedCollection` keeps its order, so it refuses
+both `replaceFrom:…` selectors with `Error`, as it refuses `at:put:`; its
+`copyReplaceFrom:to:with:` answers an `OrderedCollection`):
 
 - The range is inside the receiver: `1 <= i <= size + 1` and
   `i - 1 <= j <= size`. `j = i - 1` is the empty range before element `i`:
@@ -3080,19 +3082,23 @@ The rules, for the three:
   signals `SubscriptOutOfBounds`.
 - With `startingAt: k`, the elements `k`..`k + j - i` lie inside the
   replacement, or `SubscriptOutOfBounds` is signalled.
+- The range is checked before the replacement is read, so a call with both a
+  bad range and a replacement of the wrong size signals
+  `SubscriptOutOfBounds` (Pharo checks the size first).
 - A replacement of the wrong size for `replaceFrom:to:with:` signals `Error`.
   An index that is not an `Integer` signals `Error`.
-- The replacement is any built-in collection: `Array`, `OrderedCollection`,
-  `Bag`, `Set`, `Dictionary` or `ValueMap` (their values, in an unspecified
-  order), `ValueSequence`, `ValueSet` or `Interval`. A class object, a
-  `String`, a `ByteArray`, any other object and a user `Collection` subclass
-  without a built-in store signal `Error` (send it `asArray` first).
+- The replacement is a sequence: an `Array` or `OrderedCollection` (or a
+  subclass), a `ValueSequence` or an `Interval`. Any other collection (`Set`,
+  `Bag`, `Dictionary`, `ValueMap`, `ValueSet`, a `String`, a `ByteArray`, a
+  user collection) signals `InvalidArgument`, whose text ends
+  `send it asArray first`: it has no order of its own to write. Anything that
+  is no collection, a class object included, signals `InvalidArgument` too.
 - The replacement is read before anything is written, so the receiver may be
   its own replacement. A refused or failed replacement writes nothing.
-- Each send builds one new list from protoCore slices: the elements outside
+- Each send builds one new store from protoCore slices: the elements outside
   the range are shared, not copied, and reading the replacement creates no
-  mutable object. When the replacement is an `Array`, `OrderedCollection`,
-  `Bag` or `ValueSequence` the cost is O(log n).
+  mutable object. When the replacement is an `Array`, `OrderedCollection`
+  or `ValueSequence` the cost is O(log n).
 
 A literal `Array` refuses both `replaceFrom:…` selectors (§2.9); its
 `copyReplaceFrom:to:with:` answers a writable `Array`. A `ValueSequence`

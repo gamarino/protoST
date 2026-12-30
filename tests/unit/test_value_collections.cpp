@@ -273,7 +273,8 @@ TEST_CASE("Collections: replaceFrom:to:with: cells and mutables", "[.][collectio
     REQUIRE(h.ctx()->space->maxAllocatedCellsPerContext == UINT_MAX);
     h.run("Smalltalk at: #A put: (1 to: 10000) asArray.\n"
           "Smalltalk at: #Small put: #(7 8 9).\n"
-          "Smalltalk at: #Big put: (1 to: 5000) asArray.\n");
+          "Smalltalk at: #Big put: (1 to: 5000) asArray.\n"
+          "Smalltalk at: #Seq put: A asValueSequence.\n");
     proto::ProtoContext* ctx = h.ctx();
     auto num = [ctx](long long v) { return ctx->fromLong(v); };
     const proto::ProtoObject* a = h.global("A");
@@ -287,6 +288,12 @@ TEST_CASE("Collections: replaceFrom:to:with: cells and mutables", "[.][collectio
                                    {num(10), num(1009), big, num(100)}, true);
     CHECK(static_cast<long long>(protoST::mutableBirthCount(ctx)) - births == 0);
     const long long copied = cellsOf(h, a, "copyReplaceFrom:to:with:", {num(5000), num(4999), small}, true);
+    const long long arrayBirths = static_cast<long long>(protoST::mutableBirthCount(ctx));
+    const long long valueCopy =
+        cellsOf(h, h.global("Seq"), "copyReplaceFrom:to:with:", {num(5000), num(5002), small}, true);
+    // A ValueSequence copy is a value: no mutable (an Array copy is one).
+    CHECK(static_cast<long long>(protoST::mutableBirthCount(ctx)) - arrayBirths == 0);
+    CHECK(valueCopy <= 256);
     WARN("cells: replaceFrom: 3 elements " << inPlace << ", 5000 elements " << wide
          << ", startingAt: 1000 elements " << from << ", copyReplaceFrom: insert " << copied);
     CHECK(inPlace <= 256);

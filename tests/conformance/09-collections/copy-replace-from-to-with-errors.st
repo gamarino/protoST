@@ -1,4 +1,4 @@
-"EXPECT: #('SubscriptOutOfBounds' 'SubscriptOutOfBounds' 'SubscriptOutOfBounds' 'Error' 'Error' 'SequenceableCollection>>copyReplaceFrom:to:with: range 1 to 4 out of bounds (size 3)' 'MessageNotUnderstood')"
+"EXPECT: #('SubscriptOutOfBounds' 'SubscriptOutOfBounds' 'SubscriptOutOfBounds' 'InvalidArgument' 'InvalidArgument' 'SequenceableCollection>>copyReplaceFrom:to:with: range 1 to 4 out of bounds (size 3)' 'MessageNotUnderstood')"
 "The errors of copyReplaceFrom:to:with: (a range outside the receiver, a class
  object or a non-collection as replacement). An Interval does not understand
  it."

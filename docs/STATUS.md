@@ -647,8 +647,9 @@ are noted where useful.
 - [x] Range replacement on `Array` and `OrderedCollection`:
       `replaceFrom:to:with:`, `replaceFrom:to:with:startingAt:` and
       `copyReplaceFrom:to:with:`, built from protoCore list slices (O(log n),
-      no per-element write, no mutable for the replacement); a literal `Array`
-      and a `ValueSequence` refuse the writers, and a `ValueSequence` answers
+      no per-element write, no mutable for the replacement, which must be a
+      sequence); a literal `Array`, a `SortedCollection` and a `ValueSequence`
+      refuse the writers, and a `ValueSequence` answers
       a new one to `copyReplaceFrom:to:with:` (LANGUAGE.md §9.4.1)
       *(unreleased)*
 

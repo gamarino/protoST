@@ -499,6 +499,12 @@ SortedCollection >> addLast: anObject
 SortedCollection >> add: anObject beforeIndex: anIndex
   ^ self shouldNotImplement.
 
+SortedCollection >> replaceFrom: start to: stop with: replacement
+  ^ self shouldNotImplement.
+
+SortedCollection >> replaceFrom: start to: stop with: replacement startingAt: repStart
+  ^ self shouldNotImplement.
+
 "--- equality ----------------------------------------------------------------
  Sequences are equal when they are of the same species and hold equal
  elements in the same order (so an Interval equals the Array of its

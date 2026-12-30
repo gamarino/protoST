@@ -10,8 +10,9 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 - **Range replacement on sequenceable collections** (`docs/LANGUAGE.md`
   §9.4.1): `replaceFrom:to:with:` and `replaceFrom:to:with:startingAt:` on
   `Array` and `OrderedCollection`, and `copyReplaceFrom:to:with:` on those and
-  on `ValueSequence`. Each send builds one new list from protoCore slices.
-  Literal arrays and `ValueSequence`s refuse the two writers.
+  on `ValueSequence`. Each send builds one new store from protoCore slices; the
+  replacement must be a sequence. Literal arrays, `SortedCollection`s and
+  `ValueSequence`s refuse the two writers.
 - **Private diagnostics that count mutables**, for tests and benchmarks:
   `Smalltalk __mutableBirthCount` (mutable births, written or not) and
   `Smalltalk __mutableHandleCount` (entries in protoCore's mutable table; -1

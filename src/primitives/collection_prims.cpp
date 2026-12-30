@@ -2675,7 +2675,7 @@ const proto::ProtoObject* prim_Seq_sort(STRuntime& rt, proto::ProtoContext* ctx,
 // =====================  Range replacement  ================================
 //
 // replaceFrom:to:with: (and its startingAt: variant) and
-// copyReplaceFrom:to:with: build one new list per call out of protoCore
+// copyReplaceFrom:to:with: build one new store per call out of protoCore
 // slices: getSlice of the elements before the range, the replacement, and
 // getSlice of the elements after it, joined with extend. The kept elements are
 // shared, never copied one by one.
@@ -2697,28 +2697,46 @@ void replaceRange(proto::ProtoContext* ctx, const proto::ProtoObject* startArg,
 }
 
 // The elements of a replacement as a list, read without creating a mutable.
-// A list-backed collection answers the list it holds (no per-element work);
-// any other kernel collection is read as collectionElementsWithoutMutable
-// reads it. A class object or a non-collection is refused. The answer is
-// unpinned: the caller pins it before allocating.
+// Only a sequence has an order to write: an Array or OrderedCollection (or a
+// subclass of either) and a ValueSequence answer the list they hold (no
+// per-element work), and an Interval is read as
+// collectionElementsWithoutMutable reads it. Any other collection (Set, Bag,
+// Dictionary, the hashed values, a String, a ByteArray, a user collection) is
+// refused with a hint to send it asArray, and so is anything that is no
+// collection at all. The answer is unpinned: the caller pins it before
+// allocating.
 const proto::ProtoList* replacementList(STRuntime& rt, proto::ProtoContext* ctx,
                                         const proto::ProtoObject* replacement, const std::string& who) {
+    const Bootstrap& b = rt.bootstrap();
     if (replacement && replacement != PROTO_NONE && !isClassObject(rt, ctx, replacement)) {
-        if (isListBacked(rt, ctx, replacement)) return arrayData(rt, ctx, replacement);
-        std::vector<const proto::ProtoObject*> elements;
-        const proto::ProtoObject* snapshot = nullptr;
-        if (collectionElementsWithoutMutable(rt, ctx, replacement, elements, snapshot)) {
-            TransientPin pinSnapshot(ctx, snapshot);
-            const proto::ProtoList* list = ctx->newList();
-            TransientPin pinList(ctx, reinterpret_cast<const proto::ProtoObject*>(list));
-            for (const proto::ProtoObject* e : elements) {
-                list = list->appendLast(ctx, e);
-                pinList.reset(reinterpret_cast<const proto::ProtoObject*>(list));
+        if (isArrayOrOrdered(rt, ctx, replacement) || isValueSequence(rt, ctx, replacement))
+            return arrayData(rt, ctx, replacement);
+        if (isIntervalBacked(rt, ctx, replacement)) {
+            std::vector<const proto::ProtoObject*> elements;
+            const proto::ProtoObject* snapshot = nullptr;
+            if (collectionElementsWithoutMutable(rt, ctx, replacement, elements, snapshot)) {
+                TransientPin pinSnapshot(ctx, snapshot);
+                const proto::ProtoList* list = ctx->newList();
+                TransientPin pinList(ctx, reinterpret_cast<const proto::ProtoObject*>(list));
+                for (const proto::ProtoObject* e : elements) {
+                    list = list->appendLast(ctx, e);
+                    pinList.reset(reinterpret_cast<const proto::ProtoObject*>(list));
+                }
+                return list;
             }
-            return list;
         }
+        if (proto::ProtoObject::isStringTagFast(replacement)
+            || descendsFrom(ctx, replacement, b.byteArrayProto, b.objectProto)
+            || descendsFrom(ctx, replacement, b.collectionProto, b.objectProto))
+            throw ClassedErrorSignal("InvalidArgument",
+                who + " the replacement is not a sequence; send it asArray first");
     }
-    throw NativeError(who + " the replacement: a collection was expected");
+    throw ClassedErrorSignal("InvalidArgument", who + " the replacement: a sequence was expected");
+}
+
+// "1 element", "2 elements".
+std::string elementCount(long long n) {
+    return std::to_string(n) + (n == 1 ? " element" : " elements");
 }
 
 // `data` with the elements start..stop (1-based, already checked) replaced by
@@ -2762,14 +2780,14 @@ const proto::ProtoObject* prim_Seq_replaceFromTo(STRuntime& rt, proto::ProtoCont
         const IndexArg repStart = indexArg(ctx, a[3], who.c_str());
         if (repStart.value < 1 || repStart.value - 1 > size - count)
             throw ClassedErrorSignal("SubscriptOutOfBounds",
-                who + " " + std::to_string(count) + " elements from " + repStart.text(ctx) +
+                who + " " + elementCount(count) + " from " + repStart.text(ctx) +
                 " out of bounds (replacement size " + std::to_string(size) + ")");
         replacement = replacement->getSlice(ctx, listIndex(repStart.value - 1),
                                             listIndex(repStart.value - 1 + count));
         pinReplacement.reset(reinterpret_cast<const proto::ProtoObject*>(replacement));
     } else if (size != count) {
-        throw NativeError(who + " the replacement has " + std::to_string(size) +
-                          " elements but the range " + std::to_string(start) + " to " +
+        throw NativeError(who + " the replacement has " + elementCount(size) +
+                          " but the range " + std::to_string(start) + " to " +
                           std::to_string(stop) + " holds " + std::to_string(count));
     }
     setData(rt, ctx, r, spliceList(ctx, data, start, stop, replacement), selector);
