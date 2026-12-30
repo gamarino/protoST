@@ -552,6 +552,34 @@ static bool chainHasAddedBehavior(
     return false;
 }
 
+// The selector of the generated constructor of the value class `className`
+// (explicit-state spec §5.2: every non-derived field, the root value class's
+// first), or "" when it is not a value class or the compiler does not see its
+// whole chain of value classes (an expression superclass or `uses:`, or a
+// class it does not know): the install-time check judges those.
+static std::string valueConstructorInView(
+        const std::unordered_map<std::string, Compiler::ClassInfo>& classes,
+        const std::string& className) {
+    std::vector<const Compiler::ClassInfo*> chain;
+    std::unordered_set<std::string> seen;
+    for (std::string cur = className;;) {
+        auto it = classes.find(cur);
+        if (it == classes.end() || !seen.insert(cur).second) return {};
+        const Compiler::ClassInfo& info = it->second;
+        if (!info.isValue) {
+            if (chain.empty()) return {};
+            break;   // a superclass without fields (V1)
+        }
+        if (info.mixinsUnknown) return {};
+        chain.push_back(&info);
+        cur = info.superclassName;
+    }
+    std::vector<std::string> fields;
+    for (auto k = chain.rbegin(); k != chain.rend(); ++k)
+        fields.insert(fields.end(), (*k)->valueFields.begin(), (*k)->valueFields.end());
+    return fields.empty() ? std::string("new") : constructorSelectorFor(fields);
+}
+
 IvarModifier Compiler::modifierThroughChain(const std::string& cls, const std::string& name) const {
     IvarModifier out = IvarModifier::Plain;
     std::unordered_set<std::string> seen;
@@ -1030,6 +1058,12 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
                 error(constructorRedefinitionText(n.stringList[0], n.text)
                       + " (line " + std::to_string(headerLine) + ")");
         }
+        // V8 (explicit-state spec §5.2, §12): nor that of a value class's
+        // generated constructor.
+        if (n.boolFlag && !currentMethodLate_ && !n.stringList.empty()
+            && n.stringList[0] == valueConstructorInView(classes_, n.text))
+            error(valueConstructorRedefinitionText(n.stringList[0], n.text)
+                  + " (line " + std::to_string(headerLine) + ")");
         currentMethodDebugName_     = n.text + ">>" + (n.stringList.empty() ? std::string("<method>") : n.stringList[0]);
         reportDuplicateNames(n.stringList, 1,
                              n.text + ">>" + (n.stringList.empty() ? std::string() : n.stringList[0]));

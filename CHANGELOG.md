@@ -23,8 +23,16 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `subclass:` on a value class (V3), a modifier clause (V4, compile error),
   a field whose generated selector collides or hides an `Object` selector
   (V7), `derivedNames:` on `subclass:` (V19, compile error) and a
-  redeclaration that changes the kind of a class (V20). The constructor,
-  readers and updates come with the rest of 0.20.0.
+  redeclaration that changes the kind of a class (V20).
+- **Values are born from their generated constructor** (`docs/LANGUAGE.md`
+  §4.14.2): `Pt x: 1 y: 2` answers one immutable object, made in one step on
+  the class's instance template, with no mutable object created. Each field
+  has a reader, which a method on the class overrides. `new` (unless it is
+  the constructor of a class without non-derived fields), `new:`,
+  `basicNew`, `basicNew:` and `newChild` are refused (V5), an inherited
+  constructor sent to a value subclass is refused (V6), and the constructor
+  cannot be redefined (V8). Updates (`withX:`, `withAll:`), equality and
+  pre-birth `initialize` come with the rest of 0.20.0.
 
 ### Changed
 

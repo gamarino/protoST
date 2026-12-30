@@ -77,3 +77,20 @@ TEST_CASE("Values: a truncated scan is an error, never a smaller count",
     // A budget of one cell cannot cover the table.
     CHECK_THROWS_AS(protoST::mutableHandleCount(h.ctx(), 1), protoST::NativeError);
 }
+
+// Explicit-state spec §5.3, addendum A3: a value is born from the generated
+// constructor as one immutable object, so 10 000 births make no mutable. The
+// values are held in one pre-sized Array (one mutable) until ValueSequence
+// exists.
+TEST_CASE("Values: value-class births add no mutable-table entry", "[values][handles]") {
+    const char* setup = "Object valueSubclass: #Pt instanceVariableNames: 'x y'.";
+    const char* body =
+        "| acc | acc := Array new: 10000. 1 to: 10000 do: [:i | acc at: i put: (Pt x: i y: i)]. acc.";
+    Host births;
+    const long long born = birthDelta(births, setup, body);
+    Host handles;
+    const long long entries = handleDelta(handles, setup, body);
+    WARN("value births: births " << born << ", table entries " << entries);
+    CHECK(born <= kHandleSlack);
+    CHECK(entries <= kHandleSlack);
+}

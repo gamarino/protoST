@@ -47,6 +47,7 @@
 #include "runtime/InstanceTemplate.h"
 #include "runtime/ConstantConstructor.h"
 #include "runtime/TransientPin.h"
+#include "runtime/ValueClass.h"
 #include "modules/STModuleProvider.h"
 #include "protoCore.h"
 
@@ -114,6 +115,10 @@ const proto::ProtoObject* instantiateAs(STRuntime& rt, proto::ProtoContext* ctx,
     const proto::ProtoObject* own =
         cls->getOwnAttributeDirect(ctx, rt.bootstrap().sym.className);
     if (!own || own == PROTO_NONE) return inst;
+    // A value class is made only by its generated constructor (V5, addendum
+    // A8), never by a kernel class-side constructor it reaches.
+    if (isValueClass(rt, ctx, cls))
+        throw ClassedErrorSignal("Error", valueInstantiationRefusalText(rt, ctx, cls));
     TransientPin pinInst(ctx, inst);
     // An instance of the user subclass, from its instance template
     // (InstanceTemplate.h), carrying the built-in instance's attributes.

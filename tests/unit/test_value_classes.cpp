@@ -11,6 +11,7 @@
 #include "ValuesTestSupport.h"
 #include "frontend/Compiler.h"
 #include "frontend/Parser.h"
+#include "runtime/InstanceTemplate.h"
 #include "runtime/ValueClass.h"
 
 using protoST::ast::NodeKind;
@@ -153,4 +154,49 @@ TEST_CASE("ValueClasses: the records give the layout and the constructor, root f
     const proto::ProtoObject* names = pt3->getOwnAttributeDirect(ctx, h.sym("__instvar_names__"));
     REQUIRE(names);
     CHECK(names->asString(ctx)->toStdString(ctx) == "z q");
+}
+
+namespace {
+// The cells one construction through constructValue allocates, once the
+// class's caches and template are built.
+long long birthCells(protoSTTest::Host& h, const proto::ProtoObject* cls, int argc) {
+    proto::ProtoContext* c = h.ctx();
+    std::vector<const proto::ProtoObject*> args;
+    for (int i = 0; i < argc; ++i) args.push_back(c->fromLong(i + 1));
+    REQUIRE(protoST::constructValue(h.rt, c, cls, args.data(), argc) != nullptr);   // warm
+    const proto::proto_ulong before = c->allocatedCellsCount;
+    const proto::ProtoObject* v = protoST::constructValue(h.rt, c, cls, args.data(), argc);
+    const proto::proto_ulong after = c->allocatedCellsCount;
+    REQUIRE(v != nullptr);
+    return static_cast<long long>(after - before);
+}
+} // namespace
+
+TEST_CASE("ValueClasses: a value is an immutable object sharing the template shape",
+          "[value_classes][cells]") {
+    protoSTTest::Host h;
+    h.run("Object valueSubclass: #Pt instanceVariableNames: 'x y'.\n"
+          "Object valueSubclass: #P6 instanceVariableNames: 'a b c d e f'.");
+    proto::ProtoContext* ctx = h.ctx();
+    const proto::ProtoObject* pt = h.global("Pt");
+    const proto::ProtoObject* v1 = h.run("Pt x: 1 y: 2");
+    protoST::TransientPin pin1(ctx, v1);
+    const proto::ProtoObject* v2 = h.run("Pt x: 3 y: 4");
+    protoST::TransientPin pin2(ctx, v2);
+    REQUIRE(v1 != v2);
+    // Immutable: a write answers another object and leaves the value as it was.
+    const proto::ProtoString* xKey = h.sym("_iv_x");
+    const proto::ProtoObject* written = v1->setAttribute(ctx, xKey, ctx->fromLong(9));
+    protoST::TransientPin pinW(ctx, written);
+    CHECK(written != v1);
+    CHECK(v1->getOwnAttributeDirect(ctx, xKey) == ctx->fromLong(1));
+    // Both are born from the class's template: they share its parent, the
+    // class. (A birth that shares the template's shape costs one or two cells,
+    // shown below; one that extended a shape would cost more.)
+    CHECK(v1->getFirstParent(ctx) == pt);
+    CHECK(v2->getFirstParent(ctx) == pt);
+    CHECK(protoST::instanceTemplate(h.rt, ctx, pt)->getFirstParent(ctx) == pt);
+    CHECK(v2->getOwnAttributeDirect(ctx, h.sym("_iv_y")) == ctx->fromLong(4));
+    WARN("cells per birth: 2 fields " << birthCells(h, pt, 2) << ", 6 fields "
+                                      << birthCells(h, h.global("P6"), 6));
 }

@@ -71,13 +71,90 @@ void checkValueDeclaration(STRuntime& rt, proto::ProtoContext* ctx, const proto:
 void checkValueClassMixin(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
                           const proto::ProtoObject* mixin);
 
-// Records `cls` as a value class with these own fields (addendum A1), and
-// advances the instance-layout epoch so that templates and caches built from
-// the old records are rebuilt. The caller has run checkValueDeclaration and
-// declared the instance-variable names (`__instvar_names__`) first, so a
-// refused declaration records nothing.
+// Records `cls` as a value class with these own fields (addendum A1),
+// installs its generated protocol (installValueProtocol), and advances the
+// instance-layout epoch so that templates and caches built from the old
+// records are rebuilt. The caller has run checkValueDeclaration and declared
+// the instance-variable names (`__instvar_names__`) first, so a refused
+// declaration records nothing.
 void declareValueClass(STRuntime&, proto::ProtoContext*, const proto::ProtoObject* cls,
                        const std::vector<std::string>& ownFields,
                        const std::vector<std::string>& ownDerived);
+
+// The generated protocol of the value class `cls` (spec §5.2, addendum A4,
+// A5, A8; plan decisions D-c, D-d), installed from its records:
+//
+// - on its metaclass, the generated constructor: the shared primitive
+//   prim_Value_construct bound under the constructor selector (`x:y:`, or
+//   `new` for a class without non-derived fields);
+// - on its metaclass, the V5 refusals: `new` (unless it is the constructor),
+//   `new:`, `basicNew`, `basicNew:` and `newChild`, each a shared primitive
+//   that signals `Pt is a value class: make one with x:y:`. A user class-side
+//   method under one of these selectors is kept: only a generated method is
+//   ever replaced or removed;
+// - on its hidden protocol parent (D-c), one reader per own field, derived
+//   included: hand-built `PUSH_OWN_INSTVAR f; RETURN_TOP`.
+//
+// The hidden parent is an unnamed mutable child of the class's superclass,
+// recorded on the class under `__value_protocol__` and owning
+// `__value_protocol_of__` (the class), placed first in the class's parents.
+// So a user method on the class overrides a reader whatever the order of
+// definition and declaration, a REPL redeclaration never overwrites a user
+// method, and `superclass` (which walks first parents to the first named
+// class) still answers the declared superclass. Idempotent: a redeclaration
+// with the same fields changes nothing; one with other fields replaces the
+// generated methods; a class rebuilt by addBehavior: (which copies the
+// records and keeps the hidden parent in its chain) adopts it.
+// declareValueClass calls it, and so does addBehavior: after a rebuild
+// (spec §5.7).
+void installValueProtocol(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// V8 before a declaration changes anything: the constructor the value class
+// `cls` would answer with `fields` (every non-derived field, root first) must
+// not take a selector its metaclass holds for a user method. Throws a
+// ClassedErrorSignal (Error) with V8's text when it would.
+void checkValueConstructorFree(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                               const std::vector<std::string>& fields);
+
+// The selector of the generated constructor `cls` records itself (its own
+// `__value_constructor__`), or "" when `cls` is not a value class.
+std::string ownValueConstructorOf(STRuntime& rt, proto::ProtoContext* ctx,
+                                  const proto::ProtoObject* cls);
+
+// The construction path of every value (plan decision D-d), from the
+// receiver class's records, cached per class and instance-layout epoch:
+//   1. V6: `argc` is the number of non-derived fields of `cls`; otherwise an
+//      ancestor's constructor was sent to it, and the Error names both
+//      selectors (`Pt3 is made with x:y:z:, not x:y:`). A constructor left
+//      stale by the redeclaration of a value superclass signals an Error
+//      naming the class to redeclare (addendum A11);
+//   2. the pending fields: the received values, then nil for the derived
+//      fields, in layout order (addendum A2);
+//   4. birth: one setAttributes on the class's immutable instance template
+//      with the non-nil fields (a distinct immutable sibling of the template
+//      when there are none, A3);
+//   5. the answer.
+// Step 3, running the pre-birth initializers root first, goes between steps 2
+// and 4 once a value class can declare an initialize.
+// No mutable object is created. Throws a ClassedErrorSignal (Error) for V6
+// and the stale constructor.
+const proto::ProtoObject* constructValue(STRuntime& rt, proto::ProtoContext* ctx,
+                                         const proto::ProtoObject* cls,
+                                         const proto::ProtoObject* const* args, int argc);
+
+// The first parent of a value class past its own hidden protocol parent: the
+// object it was declared on (its superclass at declaration). For any other
+// object, its first parent.
+const proto::ProtoObject* firstParentPastValueProtocol(proto::ProtoContext* ctx,
+                                                       const proto::ProtoObject* cls);
+
+// The class a hidden protocol parent was built for, else `holder` itself
+// (lookupSelector: answers the class, never the hidden parent).
+const proto::ProtoObject* valueProtocolHolder(proto::ProtoContext* ctx,
+                                              const proto::ProtoObject* holder);
+
+// The V5 text for `cls`: `Pt is a value class: make one with x:y:`.
+std::string valueInstantiationRefusalText(STRuntime& rt, proto::ProtoContext* ctx,
+                                          const proto::ProtoObject* cls);
 
 } // namespace protoST

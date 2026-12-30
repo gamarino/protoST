@@ -772,6 +772,12 @@ the receiver and, like `basicNew`, does not send `initialize`. All three are
 class-side messages (defined on `Behavior`, §4.7): an instance does not
 understand them, so `Account new new` is a `MessageNotUnderstood`.
 
+A value class (§4.14) is the exception: its values are made only by its
+generated constructor (`Point x: 1 y: 2`). `new` (unless it is the
+constructor, for a value class without non-derived fields), `new:`,
+`basicNew`, `basicNew:` and `newChild` signal an `Error`, `Point is a value
+class: make one with x:y:` (§4.14.2).
+
 ### 4.5 Instance variables
 
 Instance variables are named in the class declaration. Within an instance-side
@@ -1721,7 +1727,8 @@ complete at birth and never change afterwards: every instance variable of a
 value, its **fields**, is fixed when the value is born. A value can be held,
 shared and sent between actors and threads without a lock or a proxy, and a
 change answers a new value. This section grows with the release; 0.20.0's
-declaration and its checks are described here.
+declaration and its checks, the generated constructor and the readers are
+described here.
 
 #### 4.14.1 Declaration
 
@@ -1811,6 +1818,71 @@ declaration runs, except V4 and V19, which are compile errors and append
 | V18 | a superclass with a native representation | `the value class Ids cannot inherit from Array: its instances have a native representation; hold one in a field instead` |
 | V19 | `derivedNames:` on `subclass:` | `derivedNames: is a clause of valueSubclass: only; Account is declared with subclass:` |
 | V20 | a redeclaration with the other kind | `P is already declared as a value class; a class keeps the kind it was declared with` (or `… as a mutable class; …`) |
+
+#### 4.14.2 The generated protocol
+
+Declaring a value class installs its protocol when the declaration runs (late
+binding), not when it is compiled (spec §5.2):
+
+| Side | Selector | Meaning |
+|---|---|---|
+| class | the **constructor**: the non-derived fields as keywords, inherited fields first (root value class down), then the class's own in declaration order: `Point x:y:`, `Point3D x:y:z:`. With no non-derived field it is `new`. | Builds the value. |
+| instance | one **reader** per field, derived fields included: `x`, `y`, `area` | Answers the field. |
+
+<!-- snippet-group: value-protocol -->
+```smalltalk
+Object valueSubclass: #Pt
+  instanceVariableNames: 'x y'.
+
+Pt valueSubclass: #Pt3
+  instanceVariableNames: 'z'.
+
+Pt class >> origin
+  ^ self x: 0 y: 0
+
+(Pt x: 1 y: 2) y.                  "=> 2"
+(Pt3 x: 1 y: 2 z: 3) z.            "=> 3"
+Pt origin x.                       "=> 0"
+(Pt x: 1 y: 2) == (Pt x: 1 y: 2).  "=> false"
+```
+
+- **Birth.** The constructor answers one immutable object whose parent is the
+  class, with every non-nil field set, made in one step on the class's
+  instance template (§4.4): every value of a class shares one parent link and
+  one protoCore shape, and a birth creates no mutable object. Two
+  constructions with equal fields are two objects. A value class without
+  fields answers a new value from `new` each time.
+- **The constructor cannot be redefined.** A class-side method under the
+  constructor's selector is a compile error for a class the compiler can see,
+  and an install error for any other (a module that defines it for a class it
+  imports). A class adds constructors under other names, which call the
+  generated one (`Pt origin` above). A user class-side method under another
+  selector, `new` included on a class with fields, is the user's.
+- **The constructor is bound to its class.** A value subclass is made with
+  its own constructor: `Pt3 x: 1 y: 2` reaches `Pt`'s constructor and signals
+  an `Error`, `Pt3 is made with x:y:z:, not x:y:`.
+- **Readers can be overridden.** They live on a hidden parent of the class,
+  between the class and its superclass, so a method on the class wins
+  whatever the order: defined after the declaration, or before a declaration
+  that runs again (a REPL session). The hidden parent is never shown:
+  `superclass` answers the declared superclass, `lookupSelector: #x` answers
+  the class, and `selectors` lists only the methods defined on the class.
+- **No other way makes an instance** (§4.4): `new` (on a class with
+  non-derived fields), `new:`, `basicNew`, `basicNew:` and `newChild` signal
+  an `Error`, `Pt is a value class: make one with x:y:`, as does a kernel
+  class-side constructor that would make one. The 0.19.3 frame-free `new`
+  never runs for a value class: the refusals are found first.
+- **A redeclaration with other fields** replaces the generated methods: the
+  constructor takes the new fields and a removed field's reader goes. Values
+  born before keep their fields. A value subclass whose constructor is left
+  out of date signals an `Error` naming the class to redeclare when it is
+  called.
+
+| Id | When | Class | Text |
+|---|---|---|---|
+| V5 | `new` (with non-derived fields), `new:`, `basicNew`, `basicNew:` or `newChild` on a value class | `Error` | `Pt is a value class: make one with x:y:` |
+| V6 | an inherited constructor sent to a value subclass | `Error` | `Pt3 is made with x:y:z:, not x:y:` |
+| V8 | a class-side method under the generated constructor's selector | compile/install error | `x:y: is the generated constructor of the value class Pt and cannot be redefined; give your constructor another name (line N)` |
 
 ---
 

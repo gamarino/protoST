@@ -115,6 +115,16 @@ inline std::string constructorRedefinitionText(const std::string& selector,
            + " and cannot be redefined; give your constructor another name";
 }
 
+// V8's text for the generated constructor of a value class (explicit-state
+// spec §12), without the line: `x:y: is the generated constructor of the value
+// class Pt and cannot be redefined; give your constructor another name`. The
+// compiler and the install-time check share it.
+inline std::string valueConstructorRedefinitionText(const std::string& selector,
+                                                    const std::string& className) {
+    return selector + " is the generated constructor of the value class " + className
+           + " and cannot be redefined; give your constructor another name";
+}
+
 // Why `:=` to a modified instance variable is refused (explicit-state spec
 // §12): M1, M2 and M4.
 enum class AssignmentRefusal : uint8_t {

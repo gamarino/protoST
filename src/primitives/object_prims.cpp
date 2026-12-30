@@ -877,8 +877,9 @@ void declareInstVarNames(STRuntime& rt, proto::ProtoContext* ctx,
 // (a BlockClosure-shaped object) to a class proto under its selector symbol.
 // M9 (explicit-state spec §6.2, §12): a class-side method of `cls` cannot
 // take the selector of its generated constructor, its own or the one it
-// inherits (read through the chain, pre-flight ruling C9). The compiler
-// refuses it for a class it can see; this refuses it at install time for
+// inherits (read through the chain, pre-flight ruling C9). V8 (spec §5.2) is
+// the same rule for the generated constructor of a value class, its own. The
+// compiler refuses it for a class it can see; this refuses it at install time for
 // every other class, on both install paths (__installClassMethod:as: on the
 // class, __installMethod:as: on its metaclass), so no install bypasses it.
 // (A user class-side new is allowed: the generated new lives in a hidden
@@ -887,8 +888,14 @@ static void refuseGeneratedSelector(STRuntime& rt, proto::ProtoContext* ctx,
                                     const proto::ProtoObject* cls, const std::string& selector,
                                     const proto::ProtoObject* methodObj) {
     const Bootstrap& b = rt.bootstrap();
-    if (selector.empty() || selector != constantConstructorOf(rt, ctx, cls)) return;
-    std::string text = constructorRedefinitionText(selector, ownClassName(b, ctx, cls));
+    if (selector.empty()) return;
+    std::string text;
+    if (selector == constantConstructorOf(rt, ctx, cls))
+        text = constructorRedefinitionText(selector, ownClassName(b, ctx, cls));
+    else if (selector == ownValueConstructorOf(rt, ctx, cls))   // V8 (spec §5.2)
+        text = valueConstructorRedefinitionText(selector, ownClassName(b, ctx, cls));
+    else
+        return;
     const BytecodeModule* code = blockCodeOf(ctx, methodObj->getOwnAttributeDirect(ctx, b.sym.bcPtr));
     if (code) text += " (line " + std::to_string(code->methodLine()) + ")";
     throw ClassedErrorSignal("Error", text);
@@ -1375,6 +1382,9 @@ const proto::ProtoObject* addBehaviorToClass(STRuntime& rt,
     // The rebuilt class carries copies of the old one's per-epoch caches
     // (instance template, constant cache), which a new epoch invalidates.
     installConstantConstructor(rt, ctx, newCls);
+    // A value class's generated protocol, on the rebuilt class (spec §5.7):
+    // it keeps its hidden parent, which the rebuilt chain still holds.
+    installValueProtocol(rt, ctx, newCls);
     noteInstanceLayoutChanged();
 
     // Rebind the class's global name to the rebuilt object so subsequent
@@ -2234,7 +2244,7 @@ const proto::ProtoObject* prim_Behavior_valueSubclassNamed(STRuntime& rt, proto:
         && existing->getOwnAttributeDirect(ctx, userKey) == PROTO_TRUE
         && existing->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__value_class__"))
                == PROTO_TRUE
-        && existing->getFirstParent(ctx) == r)
+        && firstParentPastValueProtocol(ctx, existing) == r)
         return existing;
     const proto::ProtoObject* cls = makeSubclass(rt, ctx, r, a[0], /*bind=*/false, DeclaredKind::Value);
     TransientPin pinCls(ctx, cls);
@@ -2721,9 +2731,10 @@ const proto::ProtoObject* prim_Behavior_lookupSelector(STRuntime& rt, proto::Pro
         for (proto::proto_ulong i = 0; i < n; ++i) {
             const proto::ProtoObject* p = chain->getAt(ctx, listIndex(i));
             if (p && p != PROTO_NONE && p->getOwnAttributeDirect(ctx, sel) == m)
-                // The generated new's hidden parent is not a behavior of its
-                // own: it answers as the metaclass it was built for.
-                return visibleHolder(ctx, p);
+                // The hidden parents of the generated new and of a value
+                // class's protocol are not behaviors of their own: each
+                // answers as the metaclass or class it was built for.
+                return valueProtocolHolder(ctx, visibleHolder(ctx, p));
         }
     }
     return PROTO_NONE;
