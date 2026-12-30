@@ -198,7 +198,7 @@ unsigned int BytecodeModule::computeMaxOperandDepth() const {
             case Op::BIN_INT_AND: case Op::BIN_INT_OR:
                 pushes(-1);
                 break;
-            case Op::MAKE_ARRAY:
+            case Op::MAKE_ARRAY: case Op::MAKE_LITERAL_ARRAY:
                 pushes(1 - static_cast<long>(arg));
                 break;
             case Op::IVAR_GROUP_END:

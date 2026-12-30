@@ -73,7 +73,7 @@ module main.0: Span>>initialize
      21  POP
      22  PUSH_CONST         3     ; 1
      23  PUSH_CONST         4     ; 2
-     24  MAKE_ARRAY         2     ; 2 elements
+     24  MAKE_LITERAL_ARRAY 2     ; 2 elements
      25  PUSH_BLOCK         1     ; main.0.1 ([] in Span>>initialize)
      26  SEND_KEYWORD       5     ; #do:, 1 arg
      27  POP

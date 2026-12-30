@@ -114,6 +114,21 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   subclassed; hold one in a field of a value class instead` (`ValueMap` and
   `ValueSet` alike). Rename the class.
 
+- **Literal arrays are read-only** (D76, `docs/LANGUAGE.md` §2.9, approved
+  by the maintainer). `#( ... )`, nested literals included, now answers an
+  `Array` born immutable (new opcode `MAKE_LITERAL_ARRAY`, 68), which makes no
+  mutable object; `at:put:`, `sort` and `sort:` on it signal
+  `ModificationForbidden`: `a literal Array is read-only: at:put: cannot
+  change it; send copy for a writable Array`. Before, each evaluation built a
+  fresh mutable `Array` and a write into it was silently lost at the next
+  evaluation. Every read, `=`, `hash`, printing and `class` are unchanged,
+  and `copy`, `collect:`, `select:`, `,`, `asArray` and `sorted` answer
+  writable `Array`s. **Breaking** for code that writes into a literal
+  (`buf := #(0 0 0). buf at: 1 put: x`): write `#(0 0 0) copy` or a brace
+  `{0. 0. 0}`. Every collection write site now compares the answer of its
+  write with the receiver (one pointer comparison; reads unchanged), so no
+  write into an immutable collection is lost silently.
+
 - `derivedNames:` and `valueSubclass:` in a class declaration are no longer
   parse errors (`unknown keyword in class declaration`), and a top-level
   statement whose receiver is followed by `valueSubclass:` starts a class
@@ -178,6 +193,17 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
   per commit), captured environments fall from 1,895 (0.19.3) to 345, and
   all references from 5,621 to 4,027 (repeat runs: 1,894 to 369, 5,619 to
   4,290).
+
+### Follow-up
+
+- **protoBaseST and read-only literals (D76).** The literal-array refusal was
+  run against protoBaseST's own programs (commit 43d9427, from a copy): 594
+  `.st` files of `tests/` (less `tests/audit` and `tests/interop`) and
+  `examples/`, sequentially, with a per-file timeout (90 s, then 20 s).
+  None signalled `a literal Array is read-only`; 45 files did not finish in
+  the timeout and the `.sh` tests (the Python interop, the ERP and model
+  database runners) were not run, so a write into a literal on those paths
+  is not excluded. protoBaseST is not changed by this release.
 
 ## 0.19.3 — 2026-12-28
 

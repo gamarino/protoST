@@ -178,6 +178,11 @@ const proto::ProtoObject* sendDynamic(STRuntime& rt, proto::ProtoContext* ctx,
 const proto::ProtoObject* makeArrayInstance(STRuntime& rt,
                                             proto::ProtoContext* ctx,
                                             const proto::ProtoList* data);
+// Explicit state II (addendum §5.3, C2): the read-only Array of a literal
+// `#(...)`, used by the MAKE_LITERAL_ARRAY handler (CollectionSupport.h).
+const proto::ProtoObject* makeImmutableArrayInstance(STRuntime& rt,
+                                                     proto::ProtoContext* ctx,
+                                                     const proto::ProtoList* data);
 
 namespace {
 
@@ -1302,7 +1307,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
         &&L_BAD_OP, &&L_BIN_INT_AND, &&L_BIN_INT_OR, &&L_PUSH_SHARED_LOCAL,   // 56-59
         &&L_STORE_SHARED_LOCAL, &&L_BAD_OP, &&L_BAD_OP, &&L_STORE_CONST_INSTVAR,   // 60-63
         &&L_STORE_ONCE_INSTVAR, &&L_PUSH_CONST_INSTVAR, &&L_RETURN_FIELDS, &&L_SEAL_CAPTURED,   // 64-67
-        &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 68-71
+        &&L_MAKE_LITERAL_ARRAY, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 68-71
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 72-75
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 76-79
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 80-83
@@ -1392,6 +1397,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
     check[static_cast<unsigned int>(Op::RETURN_TOP)]       = &&L_RETURN_TOP;
     check[static_cast<unsigned int>(Op::RETURN_FIELDS)]    = &&L_RETURN_FIELDS;
     check[static_cast<unsigned int>(Op::SEAL_CAPTURED)]    = &&L_SEAL_CAPTURED;
+    check[static_cast<unsigned int>(Op::MAKE_LITERAL_ARRAY)] = &&L_MAKE_LITERAL_ARRAY;
     check[static_cast<unsigned int>(Op::JUMP_BACK)]        = &&L_JUMP_BACK;
     check[static_cast<unsigned int>(Op::BIN_INT_ADD)]      = &&L_BIN_INT_ADD;
     check[static_cast<unsigned int>(Op::BIN_INT_SUB)]      = &&L_BIN_INT_SUB;
@@ -3376,6 +3382,31 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 for (unsigned int i = 0; i < arg; ++i) pop(f);
                 const proto::ProtoObject* arr =
                     makeArrayInstance(rt_, ctx, data);
+                push(f, arr ? arr : PROTO_NONE);
+                DISPATCH_SCOPED();
+                break;
+            }
+            case Op::MAKE_LITERAL_ARRAY: L_MAKE_LITERAL_ARRAY: {
+                SPILL_FRAME();
+                Frame& f = *fp;
+                // Explicit state II (addendum §5.3, C2): a literal `#(...)`.
+                // The elements are gathered exactly as MAKE_ARRAY gathers
+                // them; the answer is the read-only Array (one immutable
+                // object, no mutable), so a write into it signals VC4.
+                if (f.sp < arg)
+                    throw NativeError("MAKE_LITERAL_ARRAY with insufficient stack");
+                const proto::ProtoList* data = ctx->newList();
+                TransientPin pinData(
+                    ctx, reinterpret_cast<const proto::ProtoObject*>(data));
+                for (unsigned int i = 0; i < arg; ++i) {
+                    const proto::ProtoObject* v = opAt(f, arg - 1 - i);
+                    data = data->appendLast(ctx, v ? v : PROTO_NONE);
+                    pinData.reset(
+                        reinterpret_cast<const proto::ProtoObject*>(data));
+                }
+                for (unsigned int i = 0; i < arg; ++i) pop(f);
+                const proto::ProtoObject* arr =
+                    makeImmutableArrayInstance(rt_, ctx, data);
                 push(f, arr ? arr : PROTO_NONE);
                 DISPATCH_SCOPED();
                 break;

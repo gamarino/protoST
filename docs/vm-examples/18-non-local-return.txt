@@ -37,7 +37,7 @@ module main: <module>
      17  PUSH_CONST         11    ; 2
      18  PUSH_CONST         12    ; 4
      19  PUSH_CONST         13    ; 8
-     20  MAKE_ARRAY         4     ; 4 elements
+     20  MAKE_LITERAL_ARRAY 4     ; 4 elements
      21  SEND_KEYWORD       6     ; #firstOver:in:, 2 args
      22  SEND_UNARY         14    ; #printNl
      23  RETURN_TOP

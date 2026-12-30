@@ -34,7 +34,7 @@ module main: <module>
      15  PUSH_CONST         9     ; 1
      16  PUSH_CONST         10    ; 2
      17  PUSH_CONST         11    ; 3
-     18  MAKE_ARRAY         3     ; 3 elements
+     18  MAKE_LITERAL_ARRAY 3     ; 3 elements
      19  PUSH_CONST         12    ; 2
      20  SEND_KEYWORD       6     ; #scale:by:, 2 args
      21  SEND_UNARY         13    ; #printNl

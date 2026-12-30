@@ -236,6 +236,12 @@ enum class Op : uint8_t {
     // setAttributes of the listed locals, and installs it in that local and
     // in frame slot 0; later executions do nothing. No stack effect.
     SEAL_CAPTURED       = 67, // arg = k, an index into the module's seal table (wide)
+    // Explicit state II (0.20.0, addendum §5.3, C2): a literal array `#(…)`.
+    // Pops n values as MAKE_ARRAY does and pushes a read-only Array over
+    // them (makeImmutableArrayInstance): an immutable object, no mutable.
+    // Its writers signal ModificationForbidden (VC4). A brace `{…}` keeps
+    // MAKE_ARRAY.
+    MAKE_LITERAL_ARRAY  = 68, // arg = n, the number of elements (wide)
     // Prefix carrying the next-higher byte of the following instruction's
     // operand, for operands above 255 (constant indices, slots, jumps).
     EXTEND          = 254,

@@ -28,7 +28,7 @@ module main: <module>
      12  PUSH_CONST         3     ; 1
      13  PUSH_CONST         4     ; 2
      14  PUSH_CONST         5     ; 3
-     15  MAKE_ARRAY         3     ; 3 elements
+     15  MAKE_LITERAL_ARRAY 3     ; 3 elements
      16  STORE_LOCAL        1     ; __dy_coll_1
      17  PUSH_BLOCK         1     ; main.1 (<block>)
      18  STORE_LOCAL        2     ; __dy_blk_1

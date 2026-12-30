@@ -69,6 +69,7 @@ const char* opName(Op op) {
         case Op::PUSH_CONST_INSTVAR: return "PUSH_CONST_INSTVAR";
         case Op::RETURN_FIELDS:      return "RETURN_FIELDS";
         case Op::SEAL_CAPTURED:      return "SEAL_CAPTURED";
+        case Op::MAKE_LITERAL_ARRAY: return "MAKE_LITERAL_ARRAY";
         case Op::JUMP_IF_NIL:        return "JUMP_IF_NIL";
         case Op::JUMP_IF_NOT_NIL:    return "JUMP_IF_NOT_NIL";
         case Op::IDENTICAL:          return "IDENTICAL";
@@ -315,6 +316,7 @@ void listModule(const BytecodeModule& m, const std::string& path, std::string& o
                 }
                 break;
             case Op::MAKE_ARRAY:
+            case Op::MAKE_LITERAL_ARRAY:
                 withOperand(std::to_string(in.arg) + (in.arg == 1 ? " element" : " elements"));
                 break;
             case Op::RETURN_FIELDS:

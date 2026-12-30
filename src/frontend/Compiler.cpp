@@ -2172,10 +2172,15 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             //            emitExpr emits a single PUSH_CONST for it.
             //   {...}  — each child is an arbitrary expression evaluated at
             //            runtime; emitExpr emits whatever it needs.
+            //
+            // Explicit state II (addendum §5.3, C2): a literal `#(...)` ends
+            // with MAKE_LITERAL_ARRAY N instead, a read-only Array that
+            // creates no mutable; a nested literal is an ArrayLit child, so
+            // it is read-only too. A brace keeps MAKE_ARRAY (a mutable Array).
             for (const auto& child : n.children) {
                 if (child) emitExpr(m, *child);
             }
-            m.emitWide(Op::MAKE_ARRAY,
+            m.emitWide(n.kind == NodeKind::ArrayLit ? Op::MAKE_LITERAL_ARRAY : Op::MAKE_ARRAY,
                        static_cast<unsigned int>(n.children.size()),
                        currentLine_);
             return;

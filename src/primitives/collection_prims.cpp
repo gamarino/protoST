@@ -360,7 +360,7 @@ long long hashedSize(STRuntime& rt, proto::ProtoContext* ctx, const proto::Proto
 } // namespace (the definitions below are exported through CollectionSupport.h)
 
 void setHashedData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
-                   const proto::ProtoMap* updated, long long size) {
+                   const proto::ProtoMap* updated, long long size, const char* selector) {
     TransientPin pinUpdated(
         ctx, reinterpret_cast<const proto::ProtoObject*>(updated));
     const proto::ProtoObject* sizeVal = ctx->fromLong(size);
@@ -369,7 +369,10 @@ void setHashedData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoOb
     // sees the new map with the old count (#40).
     const proto::ProtoString* names[2] = {dataKey(rt), sizeKey(rt)};
     const proto::ProtoObject* values[2] = {updated->asObject(ctx), sizeVal};
-    coll->setAttributes(ctx, 2, names, values);
+    // An immutable receiver answers another object: the write is refused,
+    // never lost silently (addendum §5.3, D-m).
+    if (coll->setAttributes(ctx, 2, names, values) != coll)
+        refuseImmutableCollectionWrite(rt, ctx, coll, selector);
 }
 
 namespace {
@@ -497,11 +500,14 @@ bool isListBacked(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObj
 // mutator (`add:`, `at:put:`, `removeFirst`, …) ends here. The new list is
 // pinned across the key interning + setAttribute, both of which allocate.
 void setData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
-             const proto::ProtoList* updated) {
+             const proto::ProtoList* updated, const char* selector) {
     TransientPin pinUpdated(
         ctx, reinterpret_cast<const proto::ProtoObject*>(updated));
-    const_cast<proto::ProtoObject*>(coll)->setAttribute(
-        ctx, dataKey(rt), updated->asObject(ctx));
+    // An immutable receiver answers another object: the write is refused,
+    // never lost silently (addendum §5.3, D-m).
+    if (const_cast<proto::ProtoObject*>(coll)->setAttribute(
+            ctx, dataKey(rt), updated->asObject(ctx)) != coll)
+        refuseImmutableCollectionWrite(rt, ctx, coll, selector);
 }
 
 namespace {
@@ -651,10 +657,58 @@ const proto::ProtoObject* makeArrayInstance(STRuntime& rt,
     // immutable version is the Array template (Bootstrap.h) with `__data__`
     // replaced, so every Array shares the template's parent link and shape;
     // the clone is its sibling: same parents, same attributes.
-    const proto::ProtoObject* born =
-        rt.bootstrap().arrayTemplate->setAttribute(ctx, rt.bootstrap().sym.data, data->asObject(ctx));
+    const proto::ProtoObject* born = makeImmutableArrayInstance(rt, ctx, data);
     TransientPin pinBorn(ctx, born);
     return born->clone(ctx, /*isMutable=*/true);
+}
+
+// --- makeImmutableArrayInstance — a read-only Array (addendum §5.3, C2) -----
+//
+// The immutable `born` object above, without the clone: an Array (same
+// template, so the same parent link and shape) that creates no mutable. The
+// MAKE_LITERAL_ARRAY opcode builds every literal array `#(…)` with it. Its
+// readers are the Array ones; its writers (at:put:, sort, sort:, any write of
+// `__data__`) are refused by the write sites, which compare the answer of the
+// write with the receiver (refuseImmutableCollectionWrite).
+const proto::ProtoObject* makeImmutableArrayInstance(STRuntime& rt, proto::ProtoContext* ctx,
+                                                     const proto::ProtoList* data) {
+    if (!data) data = ctx->newList();
+    // Pin the backing list across the setAttribute, which allocates.
+    TransientPin pinData(ctx, reinterpret_cast<const proto::ProtoObject*>(data));
+    return rt.bootstrap().arrayTemplate->setAttribute(ctx, rt.bootstrap().sym.data, data->asObject(ctx));
+}
+
+// --- refuseImmutableCollectionWrite — a write the receiver refused ----------
+//
+// Cold: reached only after a write site saw protoCore's setAttribute /
+// setAttributes answer another object than the receiver (an immutable
+// receiver). The text is chosen by the receiver's kind on this path only
+// (plan D-m, pre-flight D6): VC4 for an Array (a read-only literal), the
+// generic VC1 for a value collection, VC5 for an Association (addendum §7).
+// No class test sits on the write path itself, so a mutable instance of any
+// subclass keeps writing.
+[[noreturn]] void refuseImmutableCollectionWrite(STRuntime& rt, proto::ProtoContext* ctx,
+                                                 const proto::ProtoObject* receiver, const char* selector) {
+    const Bootstrap& b = rt.bootstrap();
+    const std::string sel = selector ? selector : "a write";
+    if (descendsFrom(ctx, receiver, b.arrayProto, b.objectProto))
+        throw ClassedErrorSignal("ModificationForbidden",
+            "a literal Array is read-only: " + sel + " cannot change it; send copy for a writable Array");
+    const char* valueClass = isValueSequence(rt, ctx, receiver) ? "ValueSequence"
+                           : isValueMap(rt, ctx, receiver)      ? "ValueMap"
+                           : isValueSet(rt, ctx, receiver)      ? "ValueSet"
+                           : nullptr;
+    if (valueClass)
+        throw ClassedErrorSignal("ModificationForbidden",
+            std::string("a ") + valueClass + " is a value: " + sel
+            + " cannot change it; build a new one with the with\u2026 messages");
+    if (isAssociation(rt, ctx, receiver)) {
+        const std::string alternative = sel == "key:" ? "withKey:" : sel == "value:" ? "withValue:" : "->";
+        throw ClassedErrorSignal("ModificationForbidden",
+            "an Association is a value: " + sel + " cannot change it; answer a new one with " + alternative);
+    }
+    throw ClassedErrorSignal("ModificationForbidden",
+        "this collection is read-only: " + sel + " cannot change it; send copy for a writable one");
 }
 
 // --- makeValueSequence — the canonical ValueSequence constructor -----------
@@ -813,7 +867,7 @@ const proto::ProtoObject* makeInstanceOfSpecies(STRuntime& rt,
         TransientPin pinInst(ctx, inst);
         long long size = 0;
         const proto::ProtoMap* set = dedupIntoMap(ctx, nullptr, data, size);
-        setHashedData(rt, ctx, inst, set, size);
+        setHashedData(rt, ctx, inst, set, size, "new");
         return inst;
     }
 
@@ -822,8 +876,9 @@ const proto::ProtoObject* makeInstanceOfSpecies(STRuntime& rt,
         const_cast<proto::ProtoObject*>(classProto)
             ->newChild(ctx, /*isMutable=*/true);
     TransientPin pinInst(ctx, inst);
-    const_cast<proto::ProtoObject*>(inst)->setAttribute(
-        ctx, dataKey(rt), data->asObject(ctx));
+    if (const_cast<proto::ProtoObject*>(inst)->setAttribute(
+            ctx, dataKey(rt), data->asObject(ctx)) != inst)
+        refuseImmutableCollectionWrite(rt, ctx, inst, "new");
     return inst;
 }
 
@@ -1088,8 +1143,9 @@ const proto::ProtoObject* prim_Array_atPut(STRuntime& rt, proto::ProtoContext* c
     // `updated` is a fresh list held across setAttribute, which allocates.
     TransientPin pinUpdated(
         ctx, reinterpret_cast<const proto::ProtoObject*>(updated));
-    const_cast<proto::ProtoObject*>(r)->setAttribute(
-        ctx, rt.bootstrap().sym.data, updated->asObject(ctx));
+    if (const_cast<proto::ProtoObject*>(r)->setAttribute(
+            ctx, rt.bootstrap().sym.data, updated->asObject(ctx)) != r)
+        refuseImmutableCollectionWrite(rt, ctx, r, "at:put:");
     return value;
 }
 
@@ -1336,7 +1392,7 @@ const proto::ProtoObject* prim_OC_atPut(STRuntime& rt, proto::ProtoContext* ctx,
             " out of range 1.." + std::to_string(n));
     }
     const proto::ProtoObject* value = a[1] ? a[1] : PROTO_NONE;
-    setData(rt, ctx, r, data->setAt(ctx, listIndex(idx1 - 1), value));
+    setData(rt, ctx, r, data->setAt(ctx, listIndex(idx1 - 1), value), "at:put:");
     return value;
 }
 
@@ -1347,7 +1403,7 @@ const proto::ProtoObject* prim_OC_add(STRuntime& rt, proto::ProtoContext* ctx,
                                       const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("add: expects 1 arg (element)");
     const proto::ProtoObject* e = a[0] ? a[0] : PROTO_NONE;
-    setData(rt, ctx, r, listData(rt, ctx, r)->appendLast(ctx, e));
+    setData(rt, ctx, r, listData(rt, ctx, r)->appendLast(ctx, e), "add:");
     return e;
 }
 
@@ -1357,7 +1413,7 @@ const proto::ProtoObject* prim_OC_addFirst(STRuntime& rt, proto::ProtoContext* c
                                            const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("addFirst: expects 1 arg (element)");
     const proto::ProtoObject* e = a[0] ? a[0] : PROTO_NONE;
-    setData(rt, ctx, r, listData(rt, ctx, r)->appendFirst(ctx, e));
+    setData(rt, ctx, r, listData(rt, ctx, r)->appendFirst(ctx, e), "addFirst:");
     return e;
 }
 
@@ -1380,7 +1436,7 @@ const proto::ProtoObject* prim_OC_addBeforeIndex(STRuntime& rt, proto::ProtoCont
             " out of range 1.." + std::to_string(n + 1));
     }
     const proto::ProtoObject* e = a[0] ? a[0] : PROTO_NONE;
-    setData(rt, ctx, r, data->insertAt(ctx, listIndex(idx1 - 1), e));
+    setData(rt, ctx, r, data->insertAt(ctx, listIndex(idx1 - 1), e), "add:beforeIndex:");
     return e;
 }
 
@@ -1401,7 +1457,7 @@ const proto::ProtoObject* prim_OC_removeAt(STRuntime& rt, proto::ProtoContext* c
             " out of range 1.." + std::to_string(n));
     }
     const proto::ProtoObject* e = data->getAt(ctx, listIndex(idx1 - 1));
-    setData(rt, ctx, r, data->removeAt(ctx, listIndex(idx1 - 1)));
+    setData(rt, ctx, r, data->removeAt(ctx, listIndex(idx1 - 1)), "removeAt:");
     return e ? e : PROTO_NONE;
 }
 
@@ -1419,7 +1475,7 @@ const proto::ProtoObject* prim_OC_addAll(STRuntime& rt, proto::ProtoContext* ctx
         pinData.reset(reinterpret_cast<const proto::ProtoObject*>(data));
         return true;
     });
-    setData(rt, ctx, r, data);
+    setData(rt, ctx, r, data, "addAll:");
     return a[0] ? a[0] : PROTO_NONE;
 }
 
@@ -1432,7 +1488,7 @@ const proto::ProtoObject* prim_OC_removeFirst(STRuntime& rt, proto::ProtoContext
     if (data->getSize(ctx) == 0)
         throw NativeError("OrderedCollection>>removeFirst: collection is empty");
     const proto::ProtoObject* e = data->getFirst(ctx);
-    setData(rt, ctx, r, data->removeFirst(ctx));
+    setData(rt, ctx, r, data->removeFirst(ctx), "removeFirst");
     return e ? e : PROTO_NONE;
 }
 
@@ -1445,7 +1501,7 @@ const proto::ProtoObject* prim_OC_removeLast(STRuntime& rt, proto::ProtoContext*
     if (data->getSize(ctx) == 0)
         throw NativeError("OrderedCollection>>removeLast: collection is empty");
     const proto::ProtoObject* e = data->getLast(ctx);
-    setData(rt, ctx, r, data->removeLast(ctx));
+    setData(rt, ctx, r, data->removeLast(ctx), "removeLast");
     return e ? e : PROTO_NONE;
 }
 
@@ -1477,7 +1533,7 @@ const proto::ProtoObject* prim_OC_remove(STRuntime& rt, proto::ProtoContext* ctx
     int idx = indexOfEqual(ctx, data, value);
     if (idx < 0)
         throw ClassedErrorSignal("NotFound", "OrderedCollection>>remove: element not found");
-    setData(rt, ctx, r, data->removeAt(ctx, idx));
+    setData(rt, ctx, r, data->removeAt(ctx, idx), "remove:");
     return value;
 }
 
@@ -1496,7 +1552,7 @@ const proto::ProtoObject* prim_OC_removeIfAbsent(STRuntime& rt, proto::ProtoCont
         const proto::ProtoObject* fallback = invokeBlock(rt, ctx, a[1], nullptr, 0);
         return fallback ? fallback : PROTO_NONE;
     }
-    setData(rt, ctx, r, data->removeAt(ctx, idx));
+    setData(rt, ctx, r, data->removeAt(ctx, idx), "remove:ifAbsent:");
     return value;
 }
 
@@ -1589,7 +1645,7 @@ const proto::ProtoObject* makeSetInstance(STRuntime& rt, proto::ProtoContext* ct
         const_cast<proto::ProtoObject*>(rt.bootstrap().setProto)
             ->newChild(ctx, /*isMutable=*/true);
     TransientPin pinS(ctx, s);
-    setHashedData(rt, ctx, s, data, size);
+    setHashedData(rt, ctx, s, data, size, "new");
     return s;
 }
 
@@ -1606,7 +1662,7 @@ const proto::ProtoObject* prim_Set_add(STRuntime& rt, proto::ProtoContext* ctx,
     if (proto::hashedGet(ctx, data, stKeySemantics(), e) == nullptr) {
         setHashedData(rt, ctx, r,
                       proto::hashedPut(ctx, data, stKeySemantics(), e, e),
-                      hashedSize(rt, ctx, r) + 1);
+                      hashedSize(rt, ctx, r) + 1, "add:");
     }
     return e;
 }
@@ -1624,7 +1680,7 @@ const proto::ProtoObject* prim_Set_remove(STRuntime& rt, proto::ProtoContext* ct
         throw ClassedErrorSignal("NotFound", "Set>>remove: element not found");
     setHashedData(rt, ctx, r,
                   proto::hashedRemove(ctx, data, stKeySemantics(), e),
-                  hashedSize(rt, ctx, r) - 1);
+                  hashedSize(rt, ctx, r) - 1, "remove:");
     return e;
 }
 
@@ -1645,7 +1701,7 @@ const proto::ProtoObject* prim_Set_removeIfAbsent(STRuntime& rt, proto::ProtoCon
     }
     setHashedData(rt, ctx, r,
                   proto::hashedRemove(ctx, data, stKeySemantics(), e),
-                  hashedSize(rt, ctx, r) - 1);
+                  hashedSize(rt, ctx, r) - 1, "remove:ifAbsent:");
     return e;
 }
 
@@ -1751,7 +1807,7 @@ const proto::ProtoObject* prim_Bag_add(STRuntime& rt, proto::ProtoContext* ctx,
                                        const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("add: expects 1 arg (element)");
     const proto::ProtoObject* e = a[0] ? a[0] : PROTO_NONE;
-    setData(rt, ctx, r, listData(rt, ctx, r)->appendLast(ctx, e));
+    setData(rt, ctx, r, listData(rt, ctx, r)->appendLast(ctx, e), "add:");
     return e;
 }
 
@@ -1771,7 +1827,7 @@ const proto::ProtoObject* prim_Bag_addWithOccurrences(STRuntime& rt, proto::Prot
         data = data->appendLast(ctx, e);
         pinData.reset(reinterpret_cast<const proto::ProtoObject*>(data));
     }
-    setData(rt, ctx, r, data);
+    setData(rt, ctx, r, data, "add:withOccurrences:");
     return e;
 }
 
@@ -1786,7 +1842,7 @@ const proto::ProtoObject* prim_Bag_remove(STRuntime& rt, proto::ProtoContext* ct
     int idx = indexOfEqual(ctx, data, e);
     if (idx < 0)
         throw ClassedErrorSignal("NotFound", "Bag>>remove: element not found");
-    setData(rt, ctx, r, data->removeAt(ctx, idx));
+    setData(rt, ctx, r, data->removeAt(ctx, idx), "remove:");
     return e;
 }
 
@@ -1805,7 +1861,7 @@ const proto::ProtoObject* prim_Bag_removeIfAbsent(STRuntime& rt, proto::ProtoCon
         const proto::ProtoObject* fallback = invokeBlock(rt, ctx, a[1], nullptr, 0);
         return fallback ? fallback : PROTO_NONE;
     }
-    setData(rt, ctx, r, data->removeAt(ctx, idx));
+    setData(rt, ctx, r, data->removeAt(ctx, idx), "remove:ifAbsent:");
     return e;
 }
 
@@ -2024,14 +2080,14 @@ const proto::ProtoObject* makeDictInstance(STRuntime& rt, proto::ProtoContext* c
         const_cast<proto::ProtoObject*>(rt.bootstrap().dictionaryProto)
             ->newChild(ctx, /*isMutable=*/true);
     TransientPin pinD(ctx, d);
-    setHashedData(rt, ctx, d, data, size);
+    setHashedData(rt, ctx, d, data, size, "new");
     return d;
 }
 
 // Store `key -> value` on `coll`, replacing the value when the key is already
 // there (and keeping the key already stored, not the equal one just offered).
 void dictStore(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
-               const proto::ProtoObject* key, const proto::ProtoObject* value) {
+               const proto::ProtoObject* key, const proto::ProtoObject* value, const char* selector) {
     if (!key)   key   = PROTO_NONE;
     if (!value) value = PROTO_NONE;
     const proto::ProtoMap* data = mapData(rt, ctx, coll);
@@ -2040,14 +2096,14 @@ void dictStore(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject
         proto::hashedGet(ctx, data, stKeySemantics(), key) == nullptr;
     setHashedData(rt, ctx, coll,
                   proto::hashedPut(ctx, data, stKeySemantics(), key, value),
-                  hashedSize(rt, ctx, coll) + (fresh ? 1 : 0));
+                  hashedSize(rt, ctx, coll) + (fresh ? 1 : 0), selector);
 }
 
 // Remove `key` from `coll`. On a hit returns the value it held; on a miss
 // returns nullptr and leaves `coll` untouched.
 const proto::ProtoObject* dictRemove(STRuntime& rt, proto::ProtoContext* ctx,
                                      const proto::ProtoObject* coll,
-                                     const proto::ProtoObject* key) {
+                                     const proto::ProtoObject* key, const char* selector) {
     if (!key) key = PROTO_NONE;
     const proto::ProtoMap* data = mapData(rt, ctx, coll);
     TransientPin pinData(ctx, reinterpret_cast<const proto::ProtoObject*>(data));
@@ -2057,7 +2113,7 @@ const proto::ProtoObject* dictRemove(STRuntime& rt, proto::ProtoContext* ctx,
     TransientPin pinValue(ctx, v);
     setHashedData(rt, ctx, coll,
                   proto::hashedRemove(ctx, data, stKeySemantics(), key),
-                  hashedSize(rt, ctx, coll) - 1);
+                  hashedSize(rt, ctx, coll) - 1, selector);
     return v;
 }
 
@@ -2100,7 +2156,7 @@ const proto::ProtoObject* prim_Dict_atIfAbsentPut(STRuntime& rt, proto::ProtoCon
     TransientPin pinFresh(ctx, fresh);
     // The map is re-read after the block ran: the block is user code and may
     // have stored into this very dictionary.
-    dictStore(rt, ctx, r, a[0], fresh);
+    dictStore(rt, ctx, r, a[0], fresh, "at:ifAbsentPut:");
     return fresh;
 }
 
@@ -2111,7 +2167,7 @@ const proto::ProtoObject* prim_Dict_atPut(STRuntime& rt, proto::ProtoContext* ct
     if (argc != 2)
         throw NativeError("at:put: expects 2 args (key, value)");
     const proto::ProtoObject* value = a[1] ? a[1] : PROTO_NONE;
-    dictStore(rt, ctx, r, a[0], value);
+    dictStore(rt, ctx, r, a[0], value, "at:put:");
     return value;
 }
 
@@ -2121,7 +2177,7 @@ const proto::ProtoObject* prim_Dict_removeKey(STRuntime& rt, proto::ProtoContext
                                               const proto::ProtoObject* r,
                                               const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("removeKey: expects 1 arg (key)");
-    const proto::ProtoObject* removed = dictRemove(rt, ctx, r, a[0]);
+    const proto::ProtoObject* removed = dictRemove(rt, ctx, r, a[0], "removeKey:");
     if (!removed) throw ClassedErrorSignal("KeyNotFound", "Dictionary>>removeKey: key not found");
     return removed;
 }
@@ -2134,7 +2190,7 @@ const proto::ProtoObject* prim_Dict_removeKeyIfAbsent(STRuntime& rt, proto::Prot
                                                       int argc) {
     if (argc != 2)
         throw NativeError("removeKey:ifAbsent: expects 2 args (key, block)");
-    const proto::ProtoObject* removed = dictRemove(rt, ctx, r, a[0]);
+    const proto::ProtoObject* removed = dictRemove(rt, ctx, r, a[0], "removeKey:ifAbsent:");
     if (!removed) {
         const proto::ProtoObject* fallback = invokeBlock(rt, ctx, a[1], nullptr, 0);
         return fallback ? fallback : PROTO_NONE;
@@ -2599,7 +2655,8 @@ const proto::ProtoObject* prim_Seq_sort(STRuntime& rt, proto::ProtoContext* ctx,
         sorted = sorted->appendLast(ctx, e);
         pinSorted.reset(reinterpret_cast<const proto::ProtoObject*>(sorted));
     }
-    const_cast<proto::ProtoObject*>(r)->setAttribute(ctx, dataKey(rt), sorted->asObject(ctx));
+    if (const_cast<proto::ProtoObject*>(r)->setAttribute(ctx, dataKey(rt), sorted->asObject(ctx)) != r)
+        refuseImmutableCollectionWrite(rt, ctx, r, block ? "sort:" : "sort");
     return r;
 }
 
@@ -3172,7 +3229,7 @@ const proto::ProtoObject* makeEmptyDictionary(STRuntime& rt, proto::ProtoContext
 
 void dictionaryPut(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* dict,
                    const proto::ProtoObject* key, const proto::ProtoObject* value) {
-    dictStore(rt, ctx, dict, key, value);
+    dictStore(rt, ctx, dict, key, value, "at:put:");
 }
 
 bool collectionElementsWithoutMutable(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,

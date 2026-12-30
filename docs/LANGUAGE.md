@@ -275,7 +275,25 @@ Two bracketed forms produce arrays:
 #()                      "the empty literal array"
 ```
 
-Both forms produce an `Array` (see [§9](#9-collections)).
+Both forms produce an `Array` (see [§9](#9-collections)), built afresh on
+every evaluation. They differ in one way (0.20.0, deviation D76): **a literal
+array is read-only**, as in Pharo. `#( ... )` answers an `Array` that refuses
+every write: `at:put:`, `sort` and `sort:` signal `ModificationForbidden`
+with the text `a literal Array is read-only: at:put: cannot change it; send
+copy for a writable Array`, and nothing is written. A nested literal is
+read-only too. Every read, `class`, `=`, `hash`, printing and iteration are
+those of any `Array`, and a literal creates no mutable object. `copy` (and
+`collect:`, `select:`, `,`, `asArray`, `sorted`) answers a new, writable
+`Array`; a brace `{ ... }` is writable from the start.
+
+```smalltalk
+#(1 2) = {1. 2}                                     "=> true"
+#(3 1 2) sorted                                     "=> #(1 2 3)"
+(#(1 2 3) copy at: 1 put: 9; yourself)              "=> #(9 2 3)"
+[#(1 2 3) at: 1 put: 9]
+  on: ModificationForbidden
+  do: [:e | e messageText]                          "=> 'a literal Array is read-only: at:put: cannot change it; send copy for a writable Array'"
+```
 
 ### 2.10 Operators and punctuation
 
@@ -3170,7 +3188,9 @@ old (structural sharing, O(log n) per change). protoST offers two kinds of
 collection over them.
 
 A **mutable wrapper** (`Array`, `OrderedCollection`, `Set`, `Bag`,
-`Dictionary`) is a mutable object that holds an immutable snapshot. A
+`Dictionary`) is a mutable object that holds an immutable snapshot (a literal
+array `#( ... )` is the exception: an immutable `Array` that refuses writes,
+§2.9). A
 mutating operation (`add:`, `at:put:`, `removeFirst`, …) replaces the
 wrapped snapshot with the new one protoCore answers: copy-on-write, no full
 rewrite. The wrapper's identity is stable across mutations, and every holder
@@ -3198,6 +3218,21 @@ a := Array withAll: #(1 2 3).
 v := a asValueSequence.
 a at: 1 put: 99.
 v first                                          "=> 1"
+```
+
+A **literal array** `#( ... )` is an `Array` born immutable (D76, §2.9): it
+holds its snapshot as a value does and makes no entry in the mutable table,
+but it is still an `Array` (`#(1 2) class == Array`), not a value
+collection. Its writers `at:put:`, `sort` and `sort:` signal
+`ModificationForbidden` (`a literal Array is read-only: … ; send copy for a
+writable Array`); `copy` answers a mutable wrapper with the same snapshot.
+
+```smalltalk
+| a |
+a := #(3 1 2) copy.
+a sort.
+a                                                "=> #(1 2 3)"
+#(3 1 2) asValueSequence first                   "=> 3"
 ```
 
 A `String` is not wrapped either: strings are immutable values (D34), and

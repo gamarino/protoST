@@ -16,7 +16,7 @@ module main: <module>
       4  PUSH_CONST         0     ; 10
       5  PUSH_CONST         1     ; 20
       6  PUSH_CONST         2     ; 30
-      7  MAKE_ARRAY         3     ; 3 elements
+      7  MAKE_LITERAL_ARRAY 3     ; 3 elements
       8  DUP
       9  STORE_LOCAL        0     ; xs
      10  POP

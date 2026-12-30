@@ -755,7 +755,8 @@ class is a C++ `std::runtime_error`, impossible in compiler output.
 | `PUSH_TRUE` | 9 | — | `-> true` | | `true`; the value of an inlined `or:` whose receiver is true |
 | `PUSH_FALSE` | 10 | — | `-> false` | | `false`; the value of an inlined `and:` whose receiver is false |
 | `PUSH_SELF` | 6 | — | `-> self` | Pushes the frame's header `self` (the receiver in a method, `__block_self__` in a block). | `self` |
-| `MAKE_ARRAY` | 29 | element count (wide) | `v1..vn -> array` | Pops the n values (the first pushed is element 1) and pushes a new `Array` (allocates; the elements stay in their slots until the array exists). | `#( ... )` and `{ ... }`; both build a fresh array on every evaluation |
+| `MAKE_ARRAY` | 29 | element count (wide) | `v1..vn -> array` | Pops the n values (the first pushed is element 1) and pushes a new, mutable `Array` (allocates; the elements stay in their slots until the array exists). | `{ ... }`; a fresh array on every evaluation |
+| `MAKE_LITERAL_ARRAY` | 68 | element count (wide) | `v1..vn -> array` | As `MAKE_ARRAY`, but the `Array` pushed is read-only (explicit state II, addendum §5.3): one immutable object (`makeImmutableArrayInstance`, the Array template with `__data__` set), no mutable reference. Its readers are the `Array` ones; `at:put:`, `sort` and `sort:` signal `ModificationForbidden` (`a literal Array is read-only: at:put: cannot change it; send copy for a writable Array`), because every collection write site compares the answer of its write with the receiver. | `#( ... )`, nested literals included; a fresh read-only array on every evaluation |
 
 ### 2.2 Locals and the operand stack
 
@@ -882,7 +883,8 @@ each against the send.
 
 ### 2.10 Collections and exceptions
 
-There are no collection opcodes besides `MAKE_ARRAY`: `Dictionary`,
+There are no collection opcodes besides `MAKE_ARRAY` and
+`MAKE_LITERAL_ARRAY`: `Dictionary`,
 `OrderedCollection`, `Set` and the rest are kernel classes and primitives
 reached by sends (examples 10, 11). There are no exception opcodes (1.7).
 
@@ -1831,7 +1833,7 @@ module main: <module>
      34  PUSH_CONST         9     ; 'str'
      35  PUSH_CONST         10    ; #sym
      36  PUSH_CONST         11    ; 2.5
-     37  MAKE_ARRAY         5     ; 5 elements
+     37  MAKE_LITERAL_ARRAY 5     ; 5 elements
      38  SEND_UNARY         12    ; #size
      39  SEND_UNARY         13    ; #printNl
      40  POP
@@ -1850,8 +1852,11 @@ module main: <module>
 - `12`-`16`: a brace array evaluates its elements (`3 + 4` with the fast
   path) and `MAKE_ARRAY 2` collects them. The header's `deepest 5` is the
   largest array in the module, whose five elements are on the stack at once.
-- `32`-`37`: a literal array `#(...)` compiles the same way, from constants;
-  it is a fresh array on every evaluation, not a shared literal.
+- `32`-`37`: a literal array `#(...)` compiles the same way, from constants,
+  but ends with `MAKE_LITERAL_ARRAY 5`: a fresh read-only `Array` on every
+  evaluation (an immutable object, no mutable), not a shared literal. A
+  write into it signals `ModificationForbidden`; `copy` answers a writable
+  one.
 - `22`, `28`: `at:` is an ordinary keyword send to a primitive.
 
 ### Example 10: keyed lookup, `Dictionary at:`
@@ -1950,7 +1955,7 @@ module main: <module>
       4  PUSH_CONST         0     ; 10
       5  PUSH_CONST         1     ; 20
       6  PUSH_CONST         2     ; 30
-      7  MAKE_ARRAY         3     ; 3 elements
+      7  MAKE_LITERAL_ARRAY 3     ; 3 elements
       8  DUP
       9  STORE_LOCAL        0     ; xs
      10  POP
@@ -1994,7 +1999,7 @@ module main: <module>
       1  PUSH_CONST         1     ; 2
       2  PUSH_CONST         2     ; 3
       3  PUSH_CONST         3     ; 4
-      4  MAKE_ARRAY         4     ; 4 elements
+      4  MAKE_LITERAL_ARRAY 4     ; 4 elements
       5  PUSH_CONST         4     ; 0
       6  PUSH_BLOCK         0     ; main.0 (<block>)
       7  SEND_KEYWORD       5     ; #inject:into:, 2 args
@@ -2256,7 +2261,7 @@ module main: <module>
      12  PUSH_CONST         3     ; 1
      13  PUSH_CONST         4     ; 2
      14  PUSH_CONST         5     ; 3
-     15  MAKE_ARRAY         3     ; 3 elements
+     15  MAKE_LITERAL_ARRAY 3     ; 3 elements
      16  STORE_LOCAL        1     ; __dy_coll_1
      17  PUSH_BLOCK         1     ; main.1 (<block>)
      18  STORE_LOCAL        2     ; __dy_blk_1
@@ -2621,7 +2626,7 @@ module main: <module>
      17  PUSH_CONST         11    ; 2
      18  PUSH_CONST         12    ; 4
      19  PUSH_CONST         13    ; 8
-     20  MAKE_ARRAY         4     ; 4 elements
+     20  MAKE_LITERAL_ARRAY 4     ; 4 elements
      21  SEND_KEYWORD       6     ; #firstOver:in:, 2 args
      22  SEND_UNARY         14    ; #printNl
      23  RETURN_TOP
@@ -3073,7 +3078,7 @@ module main.0: Span>>initialize
      21  POP
      22  PUSH_CONST         3     ; 1
      23  PUSH_CONST         4     ; 2
-     24  MAKE_ARRAY         2     ; 2 elements
+     24  MAKE_LITERAL_ARRAY 2     ; 2 elements
      25  PUSH_BLOCK         1     ; main.0.1 ([] in Span>>initialize)
      26  SEND_KEYWORD       5     ; #do:, 1 arg
      27  POP
@@ -3118,6 +3123,10 @@ module main.0.1: [] in Span>>initialize
   the epilogue: `PUSH_LOCAL 1` (low), `PUSH_CAPTURED` (high, through its
   binding, not the stale slot 2) and `RETURN_FIELDS 2`, which answers the
   two fields to the construction.
+- `22`-`24`: the literal `#(1 2)` the block walks is `MAKE_LITERAL_ARRAY 2`,
+  a read-only `Array` (addendum §5.3), so it adds no mutable to the
+  construction. The captured dictionary of `high` stays a mutable: the block
+  assigns `high`, so its environment is not sealed (example 22).
 - `main.0.0`: the de-optimised copy of the `ifTrue:` arm, run when the
   receiver is not a Boolean. Its `^ nil` is a `RETURN` from a block, a
   non-local return whose home is the pre-birth frame: the engine continues
@@ -3178,7 +3187,7 @@ module main: <module>
      15  PUSH_CONST         9     ; 1
      16  PUSH_CONST         10    ; 2
      17  PUSH_CONST         11    ; 3
-     18  MAKE_ARRAY         3     ; 3 elements
+     18  MAKE_LITERAL_ARRAY 3     ; 3 elements
      19  PUSH_CONST         12    ; 2
      20  SEND_KEYWORD       6     ; #scale:by:, 2 args
      21  SEND_UNARY         13    ; #printNl
@@ -3241,7 +3250,7 @@ module main.0.0: [] in Scaler>>scale:by:
 The model is `ASSERT_LOOP_BOOL` (value 38), the guard of an inlined loop
 condition. Every place to touch, in order:
 
-1. **The enum,** `src/runtime/Opcodes.h`: the next free value (68 today),
+1. **The enum,** `src/runtime/Opcodes.h`: the next free value (69 today),
    with a comment giving its operand and stack effect. Never renumber an
    existing opcode: the value is the encoding.
    ```cpp

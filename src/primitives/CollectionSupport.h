@@ -30,6 +30,17 @@ bool inheritsFromProto(proto::ProtoContext* ctx, const proto::ProtoObject* obj,
 // A new Array holding `data`.
 const proto::ProtoObject* makeArrayInstance(STRuntime& rt, proto::ProtoContext* ctx,
                                             const proto::ProtoList* data);
+// A new read-only Array holding `data` (a literal array, addendum §5.3): the
+// immutable object makeArrayInstance clones, never a mutable. Its writers are
+// refused by the write sites below.
+const proto::ProtoObject* makeImmutableArrayInstance(STRuntime& rt, proto::ProtoContext* ctx,
+                                                     const proto::ProtoList* data);
+// Signals ModificationForbidden for a write of `selector` that `receiver`
+// refused (protoCore answered another object than the receiver): VC4 for an
+// Array, the generic VC1 for a value collection, VC5 for an Association
+// (addendum §7). Never returns.
+[[noreturn]] void refuseImmutableCollectionWrite(STRuntime& rt, proto::ProtoContext* ctx,
+                                                 const proto::ProtoObject* receiver, const char* selector);
 
 // A new, empty Dictionary; dictionaryPut adds (or replaces) an entry.
 const proto::ProtoObject* makeEmptyDictionary(STRuntime& rt, proto::ProtoContext* ctx);
@@ -150,11 +161,13 @@ const proto::ProtoObject* makeInstanceOfSpecies(STRuntime& rt, proto::ProtoConte
 // Error naming `who`, such as "Array new:") when no heap could hold them.
 const proto::ProtoList* newFilledList(proto::ProtoContext* ctx, long long n, const proto::ProtoObject* element,
                                       const char* who);
-// The write points of a mutable list-backed / hashed collection.
+// The write points of a mutable list-backed / hashed collection. An
+// immutable receiver refuses the write: `selector` names the message that
+// wrote, for refuseImmutableCollectionWrite's text.
 void setData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
-             const proto::ProtoList* updated);
+             const proto::ProtoList* updated, const char* selector);
 void setHashedData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
-                   const proto::ProtoMap* updated, long long size);
+                   const proto::ProtoMap* updated, long long size, const char* selector);
 // The key semantics of every hashed collection: identity, then `=`, with a
 // numeric-aware hash (LANGUAGE.md §9.6).
 const proto::KeySemantics& stKeySemantics();

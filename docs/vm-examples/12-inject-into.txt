@@ -13,7 +13,7 @@ module main: <module>
       1  PUSH_CONST         1     ; 2
       2  PUSH_CONST         2     ; 3
       3  PUSH_CONST         3     ; 4
-      4  MAKE_ARRAY         4     ; 4 elements
+      4  MAKE_LITERAL_ARRAY 4     ; 4 elements
       5  PUSH_CONST         4     ; 0
       6  PUSH_BLOCK         0     ; main.0 (<block>)
       7  SEND_KEYWORD       5     ; #inject:into:, 2 args
