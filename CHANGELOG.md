@@ -11,6 +11,27 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `Smalltalk __mutableBirthCount` (mutable births, written or not) and
   `Smalltalk __mutableHandleCount` (entries in protoCore's mutable table; -1
   when the scan was truncated). See `docs/debugging.md`, Counting mutables.
+- **Value-class declarations** (`docs/LANGUAGE.md` §4.14.1, STATUS D74):
+  `Object valueSubclass: #Span instanceVariableNames: 'low high'`, with
+  `derivedNames:` for the fields `initialize` computes, in the textual form
+  and as messages (`valueSubclass:`, `…instanceVariableNames:`,
+  `…instanceVariableNames:derivedNames:`, `…instanceVariableNames:uses:`).
+  `isValueClass` answers whether a class is one, and `instVarModifierOf:`
+  answers `#field` for its fields. The declaration is checked before
+  anything is recorded: a superclass with instance variables (V1) or a
+  native representation (V18), a mixin with instance variables (V2),
+  `subclass:` on a value class (V3), a modifier clause (V4, compile error),
+  a field whose generated selector collides or hides an `Object` selector
+  (V7), `derivedNames:` on `subclass:` (V19, compile error) and a
+  redeclaration that changes the kind of a class (V20). The constructor,
+  readers and updates come with the rest of 0.20.0.
+
+### Changed
+
+- `derivedNames:` and `valueSubclass:` in a class declaration are no longer
+  parse errors (`unknown keyword in class declaration`), and a top-level
+  statement whose receiver is followed by `valueSubclass:` starts a class
+  declaration, as `subclass:` does. A method body ends at such a line.
 
 ## 0.19.3 — 2026-12-28
 

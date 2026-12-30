@@ -26,6 +26,18 @@ inline const char* modifierName(IvarModifier m) {
     return "plain";
 }
 
+// The declaration clause that declares a variable with `m`:
+// "instanceVariableNames:", "constantNames:", "writeOnceNames:", "atomicNames:".
+inline const char* modifierClauseName(IvarModifier m) {
+    switch (m) {
+    case IvarModifier::Plain:     return "instanceVariableNames:";
+    case IvarModifier::Constant:  return "constantNames:";
+    case IvarModifier::WriteOnce: return "writeOnceNames:";
+    case IvarModifier::Atomic:    return "atomicNames:";
+    }
+    return "instanceVariableNames:";
+}
+
 // The inverse of modifierName; false for any other text.
 inline bool parseModifierName(std::string_view text, IvarModifier& out) {
     for (IvarModifier m : {IvarModifier::Plain, IvarModifier::Constant, IvarModifier::WriteOnce,

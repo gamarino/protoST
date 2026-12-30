@@ -582,12 +582,73 @@ void Compiler::publishNativeClasses(const std::vector<std::string>& names) {
     }
 }
 
+// Explicit-state spec §5.1 (Proposed there), addendum A7: a top-level
+// message-form statement whose selector starts with `valueSubclass:` and whose
+// class name is a literal symbol declares a value class the compiler knows.
+// The name, or nullptr for any other statement.
+static const std::string* valueMessageFormName(const Node& n) {
+    if (n.kind != NodeKind::KeywordSend || n.text.rfind("valueSubclass:", 0) != 0
+        || n.children.size() < 2 || !n.children[1] || n.children[1]->kind != NodeKind::SymbolLit)
+        return nullptr;
+    return &n.children[1]->text;
+}
+
+// The ClassInfo of a message-form value-class declaration (valueMessageFormName).
+static Compiler::ClassInfo valueMessageFormInfo(const Node& n) {
+    Compiler::ClassInfo info;
+    info.name = n.children[1]->text;
+    info.isValue = true;
+    const Node* recv = n.children[0].get();
+    if (recv && recv->kind == NodeKind::Identifier) {
+        info.superclassName = recv->text;
+    } else {
+        // The superclass is an expression: the fields it gives the class are
+        // unknown here, so the class's methods resolve them when installed
+        // (S37), as for a class whose mixins are unknown.
+        info.mixinsUnknown = true;
+    }
+    // The keywords after valueSubclass:, each with its argument.
+    std::vector<std::string> keywords;
+    std::string kw;
+    for (char c : n.text) {
+        kw += c;
+        if (c == ':') { keywords.push_back(kw); kw.clear(); }
+    }
+    for (size_t k = 1; k < keywords.size() && k + 1 < n.children.size(); ++k) {
+        const Node* arg = n.children[k + 1].get();
+        if (!arg) continue;
+        if (keywords[k] == "instanceVariableNames:" || keywords[k] == "derivedNames:") {
+            if (arg->kind != NodeKind::StringLit) { info.mixinsUnknown = true; continue; }
+            auto& out = keywords[k] == "derivedNames:" ? info.valueDerived : info.valueFields;
+            for (auto& name : splitNames(arg->text)) out.push_back(std::move(name));
+        } else if (keywords[k] == "uses:") {
+            if (arg->kind != NodeKind::DynArrayLit && arg->kind != NodeKind::ArrayLit) {
+                info.mixinsUnknown = true;
+                continue;
+            }
+            for (const auto& el : arg->children) {
+                if (el && (el->kind == NodeKind::Identifier || el->kind == NodeKind::SymbolLit))
+                    info.mixinNames.push_back(el->text);
+                else
+                    info.mixinsUnknown = true;
+            }
+        }
+    }
+    info.instVarNames = info.valueFields;
+    info.instVarNames.insert(info.instVarNames.end(), info.valueDerived.begin(),
+                             info.valueDerived.end());
+    return info;
+}
+
 void Compiler::publishToSharedClassRegistry(const Node& module) {
     if (module.kind != NodeKind::Module) return;
     std::lock_guard<std::mutex> lock(g_classRegistryMutex);
     for (const auto& topPtr : module.children) {
-        if (!topPtr || topPtr->kind != NodeKind::ClassDecl) continue;
-        auto it = classes_.find(topPtr->text);
+        if (!topPtr) continue;
+        const std::string* name = topPtr->kind == NodeKind::ClassDecl ? &topPtr->text
+                                                                     : valueMessageFormName(*topPtr);
+        if (!name) continue;
+        auto it = classes_.find(*name);
         if (it != classes_.end()) classRegistry()[it->first] = it->second;
     }
     // A class of another module that this one composes keeps the mark.
@@ -630,6 +691,32 @@ void Compiler::collectClasses(const Node& module) {
             if (i - 1 < cd.ivarModifiers.size() && cd.ivarModifiers[i - 1] != IvarModifier::Plain)
                 info.modifiers.emplace(iv, cd.ivarModifiers[i - 1]);
         }
+        const std::string atLine = " (line " + std::to_string(cd.line) + ")";
+        if (cd.isValueDecl) {
+            // Explicit-state spec §5.1: the fields of a value class, its
+            // non-derived ones first, then its derived ones (addendum A2).
+            info.isValue = true;
+            info.valueFields = info.instVarNames;
+            for (const std::string& d : cd.derivedNames) {
+                if (std::find(info.instVarNames.begin(), info.instVarNames.end(), d)
+                    != info.instVarNames.end())
+                    error("instance variable '" + d + "' is declared twice in " + info.name);
+                info.instVarNames.push_back(d);
+                info.valueDerived.push_back(d);
+            }
+            // V4: every field of a value is fixed at birth, so a value class
+            // takes no modifier clause (the first one written is named).
+            for (IvarModifier mod : cd.ivarModifiers) {
+                if (mod == IvarModifier::Plain) continue;
+                error("the value class " + info.name + " cannot declare " + modifierClauseName(mod)
+                      + ": every field of a value is fixed at birth" + atLine);
+                break;
+            }
+        } else if (!cd.derivedNames.empty()) {
+            // V19 (addendum A10).
+            error("derivedNames: is a clause of valueSubclass: only; " + info.name
+                  + " is declared with subclass:" + atLine);
+        }
         for (size_t i = ivEnd; i < cd.stringList.size(); ++i) {
             info.classVarNames.push_back(cd.stringList[i]);
         }
@@ -646,6 +733,13 @@ void Compiler::collectClasses(const Node& module) {
             info.mixinsUnknown = true;
         }
         classes_[info.name] = std::move(info);
+    }
+    // Message-form value-class declarations with a literal name (§5.1).
+    for (const auto& topPtr : module.children) {
+        if (topPtr && valueMessageFormName(*topPtr)) {
+            ClassInfo info = valueMessageFormInfo(*topPtr);
+            classes_[info.name] = std::move(info);
+        }
     }
     // Class-instance variables: `Name class instanceVariableNames: 'a b'.`
     for (const auto& topPtr : module.children) {
@@ -750,6 +844,10 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
         if (!n.children.empty()) emitExpr(m, *n.children[0]);
         else                     m.emit(Op::PUSH_NIL, 0, currentLine_);
         m.emit(Op::RETURN, 0, currentLine_);
+        return;
+    }
+    if (n.kind == NodeKind::ClassDecl && n.isValueDecl) {
+        emitValueClassDecl(m, n);
         return;
     }
     if (n.kind == NodeKind::ClassDecl) {
@@ -1926,6 +2024,53 @@ Op Compiler::instVarStoreOp(const std::string& name) {
 void Compiler::emitLateVar(BytecodeModule& m, Op op, const std::string& name) {
     auto sym = m.internSymbol(name);
     m.emitWide(op, static_cast<unsigned int>(sym), currentLine_);
+}
+
+// Explicit-state spec §5.1, plan decision D-a: a textual valueSubclass:
+// declaration builds the class (`__valueSubclassNamed:`, which reuses a value
+// class of that name and superclass, or `__valueSubclass:uses:`), then declares
+// it with ONE `__declareValueClass:fields:derived:` send, which records the
+// fields and applies the declaration checks before anything is recorded, then
+// initializes the class variables and binds the class. A refused declaration
+// stops before the STORE_GLOBAL, so no half-built class is bound. The stack
+// holds the class throughout, as in the plain form.
+void Compiler::emitValueClassDecl(BytecodeModule& m, const Node& n) {
+    const std::string superName = n.stringList.empty() ? std::string("Object") : n.stringList[0];
+    const size_t ivCount = static_cast<size_t>(n.intValue);
+    auto joined = [](auto first, auto last) {
+        std::string out;
+        for (auto it = first; it != last; ++it) {
+            if (!out.empty()) out += ' ';
+            out += *it;
+        }
+        return out;
+    };
+    auto pushString = [&](const std::string& text) {
+        m.emitWide(Op::PUSH_CONST, static_cast<unsigned int>(m.addString(text)), currentLine_);
+    };
+    auto send = [&](const char* selector) {
+        m.emitWide(Op::SEND_KEYWORD, static_cast<unsigned int>(m.internSymbol(selector)),
+                   currentLine_);
+    };
+    m.emitWide(Op::PUSH_GLOBAL, static_cast<unsigned int>(m.internSymbol(superName)), currentLine_);
+    if (!n.children.empty() && n.children[0]) {
+        m.emitWide(Op::PUSH_CONST, static_cast<unsigned int>(m.internSymbol(n.text)), currentLine_);
+        emitExpr(m, *n.children[0]);
+        send("__valueSubclass:uses:");
+    } else {
+        pushString(n.text);
+        send("__valueSubclassNamed:");
+    }
+    m.emitWide(Op::PUSH_GLOBAL, static_cast<unsigned int>(m.internSymbol(superName)), currentLine_);
+    pushString(joined(n.stringList.begin() + 1, n.stringList.begin() + 1 + static_cast<long>(ivCount)));
+    pushString(joined(n.derivedNames.begin(), n.derivedNames.end()));
+    send("__declareValueClass:fields:derived:");
+    if (n.stringList.size() > 1 + ivCount) {
+        pushString(joined(n.stringList.begin() + 1 + static_cast<long>(ivCount), n.stringList.end()));
+        send("__initClassVars:");
+    }
+    m.emit(Op::DUP, 0, currentLine_);
+    m.emitWide(Op::STORE_GLOBAL, static_cast<unsigned int>(m.internSymbol(n.text)), currentLine_);
 }
 
 bool Compiler::hasIvarModifiers(const Node& classDecl) {

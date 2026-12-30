@@ -77,7 +77,7 @@ private:
     ast::NodePtr parseLiteralArray(int openLine, int openCol);
     ast::NodePtr parseLiteralArrayElement();
     ast::NodePtr parseByteArrayLiteral(int openLine, int openCol);
-    ast::NodePtr parseClassDecl(Token classIdent);
+    ast::NodePtr parseClassDecl(Token classIdent, bool isValue);
     void checkBlankLineContinuation(const ast::Node* method);
     ast::NodePtr parseMethodDecl(Token classIdent, bool classSide);
     // Call-form support (protoCore-style positional + named args).

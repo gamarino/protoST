@@ -48,29 +48,6 @@ bool isClassObject(const Bootstrap& b, proto::ProtoContext* ctx, const proto::Pr
     return n && n != PROTO_NONE && !isMetaclass(b, ctx, o);
 }
 
-// The direct parent classes of `cls`, in resolution order: the primary
-// superclass, then each mixin in listed order. getParents is the flattened
-// chain [primary, its ancestors…, mixin0, its ancestors…, …]; a class that is
-// an ancestor of a parent already taken is that parent's, not a direct one.
-std::vector<const proto::ProtoObject*> directParentClasses(const Bootstrap& b,
-                                                           proto::ProtoContext* ctx,
-                                                           const proto::ProtoObject* cls) {
-    std::vector<const proto::ProtoObject*> directs;
-    if (const proto::ProtoList* chain = cls->getParents(ctx)) {
-        TransientPin pinChain(ctx, reinterpret_cast<const proto::ProtoObject*>(chain));
-        const proto::proto_ulong n = chain->getSize(ctx);
-        for (proto::proto_ulong i = 0; i < n; ++i) {
-            const proto::ProtoObject* p = chain->getAt(ctx, listIndex(i));
-            if (!isClassObject(b, ctx, p)) continue;
-            bool covered = false;
-            for (const proto::ProtoObject* d : directs)
-                if (d->hasParent(ctx, p) != 0) { covered = true; break; }
-            if (!covered) directs.push_back(p);
-        }
-    }
-    return directs;
-}
-
 void collectConstants(const Bootstrap& b, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
                       std::vector<std::string>& out, std::unordered_set<std::string>& seen,
                       const std::vector<std::string>* ownConstants = nullptr) {
@@ -95,6 +72,29 @@ void collectInstVarNames(const Bootstrap& b, proto::ProtoContext* ctx,
 }
 
 } // namespace
+
+// The direct parent classes of `cls`, in resolution order: the primary
+// superclass, then each mixin in listed order. getParents is the flattened
+// chain [primary, its ancestors…, mixin0, its ancestors…, …]; a class that is
+// an ancestor of a parent already taken is that parent's, not a direct one.
+std::vector<const proto::ProtoObject*> directParentClasses(const Bootstrap& b,
+                                                           proto::ProtoContext* ctx,
+                                                           const proto::ProtoObject* cls) {
+    std::vector<const proto::ProtoObject*> directs;
+    if (const proto::ProtoList* chain = cls->getParents(ctx)) {
+        TransientPin pinChain(ctx, reinterpret_cast<const proto::ProtoObject*>(chain));
+        const proto::proto_ulong n = chain->getSize(ctx);
+        for (proto::proto_ulong i = 0; i < n; ++i) {
+            const proto::ProtoObject* p = chain->getAt(ctx, listIndex(i));
+            if (!isClassObject(b, ctx, p)) continue;
+            bool covered = false;
+            for (const proto::ProtoObject* d : directs)
+                if (d->hasParent(ctx, p) != 0) { covered = true; break; }
+            if (!covered) directs.push_back(p);
+        }
+    }
+    return directs;
+}
 
 std::vector<std::string> allInstVarNamesOf(STRuntime& rt, proto::ProtoContext* ctx,
                                            const proto::ProtoObject* cls) {

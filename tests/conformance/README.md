@@ -33,7 +33,8 @@ Tests are organised by language-reference section:
 15-binary/            §12.12 bytes, binary files and encodings
 16-explicit-state/    §4.13 instance-variable modifiers (0.17.0): constants,
                       write-once and atomic variables, the generated
-                      constructor, UnsetConstantError, instVarIsSet:
+                      constructor, UnsetConstantError, instVarIsSet:;
+                      §4.14 value classes (0.20.0, the value-* programs)
 17-scoped-values/     §8.8 ScopedValue: the extent of a binding, every exit
                       path, handler blocks, actors and Future callbacks
 18-value-collections/ explicit state II (0.20.0): the value collections and
@@ -42,7 +43,7 @@ Tests are organised by language-reference section:
 
 `16-explicit-state/` follows the numbering of the explicit-state spec's
 conformance list (`docs/superpowers/specs/2026-11-23-explicit-state-design.md`
-§14.2, 0.17.0 rows): each program cites, in its header comment, the spec
+§14.2, 0.17.0 rows, and the value-class rows of 0.20.0): each program cites, in its header comment, the spec
 section it checks and, for a program of that list, its number; the others
 pin review findings and rulings. Files whose name starts with `_` are helper modules that
 the programs import, not tests. The `t1-` ... `t5-` programs are the

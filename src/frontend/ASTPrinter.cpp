@@ -104,9 +104,16 @@ void emit(std::ostringstream& os, const Node& n, int depth) {
             os << ")"; return;
         }
         case NodeKind::ClassDecl: {
-            os << "(class-decl " << n.text << " " << n.stringList[0] << " (inst-vars";
+            os << (n.isValueDecl ? "(value-class-decl " : "(class-decl ") << n.text << " "
+               << n.stringList[0] << " (inst-vars";
             for (size_t i = 1; i < n.stringList.size(); ++i) os << " " << n.stringList[i];
-            os << "))"; return;
+            os << ")";
+            if (!n.derivedNames.empty()) {
+                os << " (derived";
+                for (const auto& d : n.derivedNames) os << " " << d;
+                os << ")";
+            }
+            os << ")"; return;
         }
     }
 }

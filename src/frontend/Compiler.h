@@ -82,6 +82,14 @@ public:
         // compiler does not see. The compile-time M9 skips it; the
         // install-time check judges it (Task 6 ruling m1).
         bool behaviorAdded = false;
+        // Explicit-state spec §5.1, addendum A7: declared with valueSubclass:
+        // (the textual form, or the message form with a literal name). Its
+        // OWN non-derived fields (instanceVariableNames:) and derived fields
+        // (derivedNames:), each in source order; instVarNames holds both, the
+        // non-derived first (the layout of addendum A2).
+        bool isValue = false;
+        std::vector<std::string> valueFields;
+        std::vector<std::string> valueDerived;
     };
 
     // S37: classes the runtime builds in C++ (Object, Error, Collection, ...).
@@ -166,6 +174,8 @@ private:
     void reportDuplicateNames(const std::vector<std::string>& names, size_t from,
                               const std::string& where);
     void emitSetInstVarNames(BytecodeModule& m, const ast::Node& classDecl);
+    // A textual valueSubclass: declaration (explicit-state spec §5.1).
+    void emitValueClassDecl(BytecodeModule& m, const ast::Node& classDecl);
     // Whether a ClassDecl declares any non-plain instance variable.
     static bool hasIvarModifiers(const ast::Node& classDecl);
     // Arguments of the blocks being inlined (a to:do: loop variable, an

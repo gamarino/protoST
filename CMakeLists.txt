@@ -243,6 +243,7 @@ add_library(protost_runtime STATIC
     src/runtime/ConstantConstructor.cpp
     src/runtime/InstanceTemplate.cpp
     src/runtime/IvarModifiers.cpp
+    src/runtime/ValueClass.cpp
     src/runtime/HandlerStack.cpp
     src/runtime/ScopedBindings.cpp
     src/runtime/ValueFormat.cpp

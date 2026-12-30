@@ -53,6 +53,13 @@ enum class NodeKind : uint8_t {
     //                                           stringList[1..1+intValue]
     //   children[0]                           = optional mixin expression
     //                                           (only present when `uses:`)
+    //   isValueDecl                           = declared with valueSubclass:
+    //                                           (explicit-state spec §5.1)
+    //   derivedNames                          = the derivedNames: names, in
+    //                                           source order (the fields
+    //                                           initialize computes); they
+    //                                           follow the inst-var names in
+    //                                           the class's layout (A2)
     ClassDecl,
     Module,
 };
@@ -78,6 +85,11 @@ struct Node {
     // ClassDecl: the modifier of each instance variable, aligned with the
     // names in stringList[1..1+intValue] (explicit-state spec §6.1).
     std::vector<IvarModifier> ivarModifiers;
+    // ClassDecl: declared with `valueSubclass:`, and its `derivedNames:`
+    // (explicit-state spec §5.1; the parser accepts derivedNames: on either
+    // form and the compiler refuses it on subclass:, V19).
+    bool isValueDecl = false;
+    std::vector<std::string> derivedNames;
 
     explicit Node(NodeKind k) : kind(k) {}
 };

@@ -53,6 +53,15 @@ void forClassAndAncestors(proto::ProtoContext* ctx, const proto::ProtoObject* cl
 
 // The entries of `cls`'s OWN `__ivar_modifiers__`, in source order (empty
 // when the class records none). Throws NativeError on a malformed record.
+struct Bootstrap;
+
+// The direct parent classes of `cls`, in resolution order: the primary
+// superclass, then each mixin in listed order (getParents is the flattened
+// chain [primary, its ancestors…, mixin0, its ancestors…, …]).
+std::vector<const proto::ProtoObject*> directParentClasses(const Bootstrap& b,
+                                                           proto::ProtoContext* ctx,
+                                                           const proto::ProtoObject* cls);
+
 std::vector<ModifiedIvar> ownModifiersOf(proto::ProtoContext* ctx, const proto::ProtoObject* cls);
 
 // The instance side. `obj` is a class or an instance; its class chain is

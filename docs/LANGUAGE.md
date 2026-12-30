@@ -334,22 +334,28 @@ class object and install the method); see [§4](#4-the-object-model).
 ### 3.2 Class declarations
 
 ```
-classDecl  ::=  Identifier 'subclass:' SymbolLit
-                  ( 'instanceVariableNames:' StringLit )?
-                  ( 'classVariableNames:'    StringLit )?
-                  ( 'constantNames:'         StringLit )?
-                  ( 'writeOnceNames:'        StringLit )?
-                  ( 'atomicNames:'           StringLit )?
-                  ( 'uses:'                  Expression )?
-                  '.'?
+classDecl  ::=  Identifier ('subclass:' | 'valueSubclass:') SymbolLit clause* '.'?
+clause     ::=  'instanceVariableNames:' StringLit
+             |  'classVariableNames:'    StringLit
+             |  'uses:'                  Expression
+             |  'derivedNames:'          StringLit      "valueSubclass: only"
+             |  'constantNames:'         StringLit      "subclass: only"
+             |  'writeOnceNames:'        StringLit      "subclass: only"
+             |  'atomicNames:'           StringLit      "subclass: only"
+             |  'package:' | 'category:' | 'poolDictionaries:' | 'tag:'   "ignored"
 ```
 
 The leading `Identifier` is the **superclass** name; the symbol after
-`subclass:` is the **new class name**. `instanceVariableNames:` takes a string
-of space-separated instance-variable names. `constantNames:`,
-`writeOnceNames:` and `atomicNames:` (0.17.0) declare instance variables with
-a modifier ([§4.13](#413-instance-variable-modifiers)); each clause may be
-left out.
+`subclass:` is the **new class name**. Clauses may come in any order, and
+each may be left out. `instanceVariableNames:` takes a string of
+space-separated instance-variable names. `constantNames:`, `writeOnceNames:`
+and `atomicNames:` (0.17.0) declare instance variables with a modifier
+([§4.13](#413-instance-variable-modifiers)). `valueSubclass:` declares a
+**value class**, whose instances are fixed at birth, and `derivedNames:`
+declares the fields its `initialize` computes
+([§4.14](#414-value-classes)); a modifier clause on `valueSubclass:`, or
+`derivedNames:` on `subclass:`, is a compile error. Pharo's `package:`,
+`category:`, `poolDictionaries:` and `tag:` are accepted and ignored.
 
 ```smalltalk
 Object subclass: #Point
@@ -1707,6 +1713,104 @@ What a program sees when it gets the state rules wrong:
 - Any refused write at run time: `ModificationForbidden`, never a silent
   no-op, and never `false` from a compare-and-swap that can never succeed.
   This includes an instance-variable assignment to an immutable receiver.
+
+### 4.14 Value classes
+
+*(0.20.0, in progress.)* A **value class** declares objects that are
+complete at birth and never change afterwards: every instance variable of a
+value, its **fields**, is fixed when the value is born. A value can be held,
+shared and sent between actors and threads without a lock or a proxy, and a
+change answers a new value. This section grows with the release; 0.20.0's
+declaration and its checks are described here.
+
+#### 4.14.1 Declaration
+
+<!-- snippet-group: value-classes -->
+```smalltalk
+Object valueSubclass: #Span
+  instanceVariableNames: 'low high'.
+
+Object valueSubclass: #Rect
+  instanceVariableNames: 'width height'
+  derivedNames: 'area'.
+
+Span valueSubclass: #Span3
+  instanceVariableNames: 'step'.
+```
+
+- `instanceVariableNames:` declares the fields the value's constructor
+  receives; `derivedNames:` declares fields that its `initialize` computes
+  before birth, which the constructor does not receive. The clauses may come
+  in any order.
+- The fields of a class are its superclass's fields followed by its own:
+  per class, the `instanceVariableNames:` fields, then the `derivedNames:`
+  fields. `instVarNames` and `allInstVarNames` list them in that order.
+- `classVariableNames:` and class-instance variables are allowed: they are
+  state of the class, not of its values, and stay mutable.
+- The message forms `valueSubclass:`, `valueSubclass:instanceVariableNames:`,
+  `valueSubclass:instanceVariableNames:derivedNames:` and
+  `valueSubclass:instanceVariableNames:uses:` are understood by every class,
+  for a superclass reached through an expression. A top-level statement that
+  sends one of them with a literal class name (`#Span`) is known to the
+  compiler as a value-class declaration, as the textual form is.
+
+Reflection tells a value class apart (spec §11):
+
+<!-- snippet-group: value-classes -->
+```smalltalk
+Span isValueClass.                         "=> true"
+Object isValueClass.                       "=> false"
+(Rect instVarModifierOf: #area) == #field. "=> true"
+Span3 allInstVarNames.                     "=> #('low' 'high' 'step')"
+```
+
+`instVarModifierOf:` answers `#field` for every field of a value class,
+non-derived and derived alike.
+
+**Where a value class may sit in the hierarchy.** Each rule is checked when
+the declaration runs, before anything is recorded, so a refused declaration
+leaves no class bound and a refused redeclaration leaves the class as it was.
+
+- Its superclass is a value class, or a class that declares and inherits no
+  instance variables (`Object`, a stateless abstract class). A kernel class
+  whose instances have a native representation (`Array`,
+  `OrderedCollection`, `Set`, `Dictionary`, `Bag`, `Interval`, `String`,
+  `Symbol`, `ByteArray`, `Number` and its subclasses, `Character`, `Boolean`,
+  `UndefinedObject`, `BlockClosure`, `Future`, `Atom`, `ScopedValue`,
+  `Exception` and its subclasses, `Actor`) declares none, yet cannot be one:
+  hold such an object in a field instead.
+- Its `uses:` mixins, and the mixins `addBehavior:` adds later, declare and
+  inherit no instance variables.
+- A value class is subclassed only with `valueSubclass:`. `subclass:` on a
+  value class, or a mutable class that uses one as a mixin, is refused: a
+  mutable "kind of `Span`" would break what every `Span` client relies on.
+- `constantNames:`, `writeOnceNames:` and `atomicNames:` are refused on a
+  value class (every field is fixed at birth), and `derivedNames:` on
+  `subclass:`; both are compile errors.
+- A class keeps the kind it was declared with: redeclaring a value class
+  with `subclass:`, or a mutable class with `valueSubclass:`, is refused.
+  Redeclaring a value class with other fields is allowed.
+- A field may not be named after a unary selector that `Object` understands
+  (`class`, `hash`, `value`, `printString`, `yourself`…), because the
+  field's reader would hide it. Two fields may not generate the same
+  one-field update selector (`x` and `X` both give `withX:`), and no field
+  is named `all`, whose `withAll:` would be the generated several-fields
+  update.
+
+**Errors** (spec §12, addendum §7). Each is an `Error` signalled when the
+declaration runs, except V4 and V19, which are compile errors and append
+` (line N)`.
+
+| Id | When | Text |
+|---|---|---|
+| V1 | the superclass has instance variables and is not a value class | `the value class P3 needs a value class or a class without instance variables as its superclass; Base declares 'a'` |
+| V2 | a `uses:` / `addBehavior:` mixin has instance variables | `the value class P cannot use Tagged: it declares instance variables ('tag')` |
+| V3 | `subclass:` on a value class (or a value class as a mixin of a mutable class) | `P is a value class: subclass it with valueSubclass:` |
+| V4 | a modifier clause on `valueSubclass:` | `the value class P cannot declare atomicNames:: every field of a value is fixed at birth` |
+| V7 | a field hides an `Object` selector, two fields generate one selector, or a field is named `all` | `the value class P cannot name a field 'hash': its reader would hide Object>>hash`; `the value class P cannot name the fields 'x' and 'X': both generate withX:`; `the value class P cannot name a field 'all': its withAll: would collide with the generated withAll:` |
+| V18 | a superclass with a native representation | `the value class Ids cannot inherit from Array: its instances have a native representation; hold one in a field instead` |
+| V19 | `derivedNames:` on `subclass:` | `derivedNames: is a clause of valueSubclass: only; Account is declared with subclass:` |
+| V20 | a redeclaration with the other kind | `P is already declared as a value class; a class keeps the kind it was declared with` (or `… as a mutable class; …`) |
 
 ---
 

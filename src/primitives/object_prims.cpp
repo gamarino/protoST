@@ -15,6 +15,7 @@
 #include "runtime/InstanceTemplate.h"
 #include "runtime/IvarModifiers.h"
 #include "runtime/TransientPin.h"
+#include "runtime/ValueClass.h"
 #include "runtime/ValueFormat.h"
 #include "runtime/ExecutionEngine.h"
 #include "protoCore.h"
@@ -507,6 +508,59 @@ const proto::ProtoObject* previousDeclaration(STRuntime& rt, proto::ProtoContext
     return existing;
 }
 
+// V20 (addendum A11): a class keeps the kind it was declared with.
+[[noreturn]] void refuseKindChange(const std::string& name, bool wasValue) {
+    throw ClassedErrorSignal("Error", name + " is already declared as "
+                                      + (wasValue ? "a value class" : "a mutable class")
+                                      + "; a class keeps the kind it was declared with");
+}
+
+// The kind a class declaration gives the class it builds.
+enum class DeclaredKind { Mutable, Value };
+
+// The guard every class-creation path calls before it builds anything
+// (pre-flight ruling C5), with the superclass, the declared name and the
+// `uses:` mixins (nullptr for none):
+// - V3 (explicit-state spec §5.1): a mutable class may not inherit from a
+//   value class, as its superclass or as a mixin, because a mutable "kind of
+//   Point" would break what every Point client relies on;
+// - V20 (addendum A11): the user-declared class still bound under the name
+//   keeps its kind, value or mutable.
+// The checks a value class's own parents and fields pass are the declaration's
+// (checkValueDeclaration, ValueClass.h), made once its parents are in place.
+void refuseClassCreation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* superCls,
+                         const proto::ProtoObject* nameArg, DeclaredKind kind,
+                         const proto::ProtoList* mixins) {
+    const Bootstrap& b = rt.bootstrap();
+    if (kind == DeclaredKind::Mutable) {
+        auto refuseValueParent = [&](const proto::ProtoObject* parent) {
+            if (isValueClass(rt, ctx, parent))
+                throw ClassedErrorSignal("Error", ownClassName(b, ctx, parent)
+                                                  + " is a value class: subclass it with valueSubclass:");
+        };
+        refuseValueParent(superCls);
+        if (mixins) {
+            TransientPin pinMixins(ctx, reinterpret_cast<const proto::ProtoObject*>(mixins));
+            const proto::proto_ulong n = mixins->getSize(ctx);
+            for (proto::proto_ulong i = 0; i < n; ++i) refuseValueParent(mixins->getAt(ctx, listIndex(i)));
+        }
+    }
+    const proto::ProtoString* nameStr = nameArg ? nameArg->asString(ctx) : nullptr;
+    const proto::ProtoObject* g = rt.globals();
+    if (!nameStr || !g) return;
+    const std::string name = nameStr->toStdString(ctx);
+    const proto::ProtoObject* existing = g->getAttribute(ctx, proto::ProtoString::createSymbol(ctx, name.c_str()));
+    if (!existing || existing == PROTO_NONE || existing->isInteger(ctx) || existing->isFloat(ctx)
+        || existing->asString(ctx) || !proto::ProtoObject::isCellPointer(existing)
+        || existing->getOwnAttributeDirect(ctx, userDeclaredKey(ctx)) != PROTO_TRUE
+        || ownClassName(b, ctx, existing) != name)
+        return;
+    const bool wasValue = existing->getOwnAttributeDirect(
+                              ctx, proto::ProtoString::createSymbol(ctx, "__value_class__"))
+                          == PROTO_TRUE;
+    if (wasValue != (kind == DeclaredKind::Value)) refuseKindChange(name, wasValue);
+}
+
 // Final review m3: a redeclaration that reuses the class object `cls` (the
 // textual path re-running into it) keeps every method installed on the class
 // and on the classes whose chain holds it. M11 compares the declaration with
@@ -687,7 +741,8 @@ void refuseStaleAncestorMethods(STRuntime& rt, proto::ProtoContext* ctx,
 // reports `modifiers` not matching the names.
 void declareInstVarNames(STRuntime& rt, proto::ProtoContext* ctx,
                          const proto::ProtoObject* cls, const proto::ProtoObject* names,
-                         const std::vector<IvarModifier>& modifiers, std::string_view selector) {
+                         const std::vector<IvarModifier>& modifiers, std::string_view selector,
+                         DeclaredKind kind = DeclaredKind::Mutable) {
     const Bootstrap& b = rt.bootstrap();
     const proto::ProtoString* ivKey = proto::ProtoString::createSymbol(ctx, "__instvar_names__");
     const proto::ProtoString* modKey = proto::ProtoString::createSymbol(ctx, "__ivar_modifiers__");
@@ -731,6 +786,14 @@ void declareInstVarNames(STRuntime& rt, proto::ProtoContext* ctx,
         // M11: a redeclaration keeps the modifier of every variable it
         // declares again, whichever path declares it.
         if (const proto::ProtoObject* prev = previousDeclaration(rt, ctx, cls, name, ivKey)) {
+            // V20, next to M11: the declaration keeps the kind of the one it
+            // repeats, whichever path declares it (the creation paths refuse
+            // it first, refuseClassCreation; this covers a direct
+            // __setInstVarNames: on a value class).
+            const bool wasValue =
+                prev->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__value_class__"))
+                == PROTO_TRUE;
+            if (wasValue != (kind == DeclaredKind::Value)) refuseKindChange(name, wasValue);
             std::unordered_set<std::string> before;
             addDeclaredNames(ctx, prev, ivKey, before);
             // m3: the methods a reused class object keeps must fit the
@@ -985,13 +1048,15 @@ void bindClassGlobal(STRuntime& rt, proto::ProtoContext* ctx, const proto::Proto
 // nothing and M11 still sees the class the name was bound to.
 const proto::ProtoObject* makeSubclass(STRuntime& rt, proto::ProtoContext* ctx,
                                        const proto::ProtoObject* superCls,
-                                       const proto::ProtoObject* nameArg, bool bind = true) {
+                                       const proto::ProtoObject* nameArg, bool bind = true,
+                                       DeclaredKind kind = DeclaredKind::Mutable) {
     if (!superCls || superCls == PROTO_NONE)
         throw NativeError("subclass:: superclass is nil");
     auto* nameStr = nameArg ? nameArg->asString(ctx) : nullptr;
     if (!nameStr)
         throw NativeError(
             "subclass:: class name must be a symbol or string");
+    refuseClassCreation(rt, ctx, superCls, nameArg, kind, nullptr);
     auto* sub = superCls->newChild(ctx, /*isMutable=*/true);
     TransientPin pinSub(ctx, sub);
     const proto::ProtoString* nameKey =
@@ -1060,7 +1125,8 @@ const proto::ProtoList* mixinList(proto::ProtoContext* ctx,
 // class as a global, mirroring `makeSubclass`.
 const proto::ProtoObject* makeSubclassWithMixins(
     STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* superCls,
-    const proto::ProtoObject* nameArg, const proto::ProtoObject* mixinColl, bool bind = true) {
+    const proto::ProtoObject* nameArg, const proto::ProtoObject* mixinColl, bool bind = true,
+    DeclaredKind kind = DeclaredKind::Mutable) {
     if (!superCls || superCls == PROTO_NONE)
         throw NativeError("subclass:uses:: superclass is nil");
     auto* nameStr = nameArg ? nameArg->asString(ctx) : nullptr;
@@ -1068,6 +1134,7 @@ const proto::ProtoObject* makeSubclassWithMixins(
         throw NativeError(
             "subclass:uses:: class name must be a symbol or string");
     const proto::ProtoList* mixins = mixinList(ctx, mixinColl);
+    refuseClassCreation(rt, ctx, superCls, nameArg, kind, mixins);
 
     // Build the immutable "shape" carrying the full linearised parent chain.
     // `addParent` PREPENDS the new parent (and its flattened, de-duplicated
@@ -1238,6 +1305,13 @@ const proto::ProtoObject* addBehaviorToClass(STRuntime& rt,
                 return refused;
         }
     }
+    // Explicit-state spec §5.1: a value class gains only mixins without
+    // instance variables (V2), and a mutable class never gains a value class
+    // as a parent (V3). Checked before anything changes.
+    if (isValueClass(rt, ctx, oldCls))
+        checkValueClassMixin(rt, ctx, oldCls, mixin);
+    else
+        refuseClassCreation(rt, ctx, mixin, nullptr, DeclaredKind::Mutable, nullptr);
 
     // Build the immutable shape carrying [old parents…, mixin]. `addParent`
     // PREPENDS at the chain head, so to leave the head-first walk order
@@ -1997,6 +2071,7 @@ const proto::ProtoObject* prim_Object_subclassNamed(STRuntime& rt, proto::ProtoC
     if (argc != 1) throw NativeError("__subclassNamed: expects 1 arg");
     if (const proto::ProtoObject* refused = refuseReservedClassName(rt, ctx, a[0]))
         return refused;
+    refuseClassCreation(rt, ctx, r, a[0], DeclaredKind::Mutable, nullptr);
     const proto::ProtoString* name = a[0] ? a[0]->asString(ctx) : nullptr;
     if (name) {
         const proto::ProtoObject* g = rt.globals();
@@ -2029,6 +2104,181 @@ const proto::ProtoObject* prim_Object_subclassNamed(STRuntime& rt, proto::ProtoC
         ensureMetaclass(rt.bootstrap(), ctx, cls);
     }
     return cls;
+}
+
+// ------------------------------------------------------------ value classes
+//
+// Explicit-state spec §5.1, plan decision D-a. A value class is built by the
+// class-creation paths above, with DeclaredKind::Value (so V3 does not refuse
+// a value subclass of a value class, and V20 refuses a mutable class of the
+// name), then declared by declareValue: the declaration checks (V1, V2, V7,
+// V18), the instance-variable names (every field, non-derived first), and the
+// value records (ValueClass.h). The class is bound only once it is declared,
+// so a refused declaration binds nothing.
+
+namespace {
+// The names of a declaration argument: a String (or nil for none).
+std::vector<std::string> declaredNames(STRuntime& rt, proto::ProtoContext* ctx,
+                                       const proto::ProtoObject* arg, std::string_view selector,
+                                       std::string_view clause) {
+    if (!arg || arg == PROTO_NONE) return {};
+    const proto::ProtoString* str = arg->asString(ctx);
+    if (!str)
+        throw ClassedErrorSignal("Error", std::string(selector) + " expects a String for "
+                                          + std::string(clause) + ", not " + formatValue(rt, ctx, arg));
+    return splitNames(str->toStdString(ctx));
+}
+
+void declareValue(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                  const proto::ProtoObject* superCls, const proto::ProtoObject* fieldsArg,
+                  const proto::ProtoObject* derivedArg, std::string_view selector) {
+    const std::vector<std::string> fields =
+        declaredNames(rt, ctx, fieldsArg, selector, "instanceVariableNames:");
+    const std::vector<std::string> derived = declaredNames(rt, ctx, derivedArg, selector, "derivedNames:");
+    checkValueDeclaration(rt, ctx, cls, superCls, fields, derived);
+    std::string names;
+    for (const std::vector<std::string>* list : {&fields, &derived})
+        for (const std::string& n : *list) {
+            if (!names.empty()) names += ' ';
+            names += n;
+        }
+    const proto::ProtoObject* namesObj = ctx->fromUTF8String(names.c_str());
+    TransientPin pinNames(ctx, namesObj);
+    declareInstVarNames(rt, ctx, cls, namesObj, {}, selector, DeclaredKind::Value);
+    declareValueClass(rt, ctx, cls, fields, derived);
+}
+
+// The message forms: `superCls valueSubclass: #Name [instanceVariableNames: f]
+// [derivedNames: d] [uses: m]`.
+const proto::ProtoObject* makeValueClass(STRuntime& rt, proto::ProtoContext* ctx,
+                                         const proto::ProtoObject* superCls,
+                                         const proto::ProtoObject* nameArg,
+                                         const proto::ProtoObject* fieldsArg,
+                                         const proto::ProtoObject* derivedArg,
+                                         const proto::ProtoObject* mixinColl, bool withMixins,
+                                         std::string_view selector) {
+    if (const proto::ProtoObject* refused = refuseReservedClassName(rt, ctx, nameArg))
+        return refused;
+    const proto::ProtoObject* sub =
+        withMixins ? makeSubclassWithMixins(rt, ctx, superCls, nameArg, mixinColl, /*bind=*/false,
+                                            DeclaredKind::Value)
+                   : makeSubclass(rt, ctx, superCls, nameArg, /*bind=*/false, DeclaredKind::Value);
+    TransientPin pinSub(ctx, sub);
+    declareValue(rt, ctx, sub, superCls, fieldsArg, derivedArg, selector);
+    bindClassGlobal(rt, ctx, sub);
+    return sub;
+}
+} // namespace
+
+// superClass valueSubclass: #Name
+const proto::ProtoObject* prim_Behavior_valueSubclass(STRuntime& rt, proto::ProtoContext* ctx,
+                                                      const proto::ProtoObject* r,
+                                                      const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("valueSubclass: expects 1 arg");
+    return makeValueClass(rt, ctx, r, a[0], nullptr, nullptr, nullptr, false, "valueSubclass:");
+}
+
+// superClass valueSubclass: #Name instanceVariableNames: 'x y'
+const proto::ProtoObject* prim_Behavior_valueSubclassIvars(STRuntime& rt, proto::ProtoContext* ctx,
+                                                           const proto::ProtoObject* r,
+                                                           const proto::ProtoObject* const* a,
+                                                           int argc) {
+    if (argc != 2) throw NativeError("valueSubclass:instanceVariableNames: expects 2 args");
+    return makeValueClass(rt, ctx, r, a[0], a[1], nullptr, nullptr, false,
+                          "valueSubclass:instanceVariableNames:");
+}
+
+// superClass valueSubclass: #Name instanceVariableNames: 'w h' derivedNames: 'area'
+const proto::ProtoObject* prim_Behavior_valueSubclassIvarsDerived(STRuntime& rt,
+                                                                  proto::ProtoContext* ctx,
+                                                                  const proto::ProtoObject* r,
+                                                                  const proto::ProtoObject* const* a,
+                                                                  int argc) {
+    if (argc != 3)
+        throw NativeError("valueSubclass:instanceVariableNames:derivedNames: expects 3 args");
+    return makeValueClass(rt, ctx, r, a[0], a[1], a[2], nullptr, false,
+                          "valueSubclass:instanceVariableNames:derivedNames:");
+}
+
+// superClass valueSubclass: #Name instanceVariableNames: 'x' uses: { Mixin }
+const proto::ProtoObject* prim_Behavior_valueSubclassIvarsUses(STRuntime& rt, proto::ProtoContext* ctx,
+                                                               const proto::ProtoObject* r,
+                                                               const proto::ProtoObject* const* a,
+                                                               int argc) {
+    if (argc != 3) throw NativeError("valueSubclass:instanceVariableNames:uses: expects 3 args");
+    return makeValueClass(rt, ctx, r, a[0], a[1], nullptr, a[2], true,
+                          "valueSubclass:instanceVariableNames:uses:");
+}
+
+// aSuperclass __valueSubclassNamed: aName   (compiler-emitted)
+//   The class a textual valueSubclass: declaration without uses: builds,
+//   unbound: the value class of that name and superclass when one exists (a
+//   REPL session, a file loaded twice), as __subclassNamed: reuses a class,
+//   else a new child of the superclass. The declaration follows with
+//   __declareValueClass:fields:derived:.
+const proto::ProtoObject* prim_Behavior_valueSubclassNamed(STRuntime& rt, proto::ProtoContext* ctx,
+                                                           const proto::ProtoObject* r,
+                                                           const proto::ProtoObject* const* a,
+                                                           int argc) {
+    if (argc != 1) throw NativeError("__valueSubclassNamed: expects 1 arg");
+    if (const proto::ProtoObject* refused = refuseReservedClassName(rt, ctx, a[0]))
+        return refused;
+    const proto::ProtoString* name = a[0] ? a[0]->asString(ctx) : nullptr;
+    if (!name) throw NativeError("__valueSubclassNamed: the class name must be a Symbol or String");
+    const proto::ProtoObject* g = rt.globals();
+    const proto::ProtoObject* existing =
+        g ? g->getAttribute(ctx, proto::ProtoString::createSymbol(ctx, name->toStdString(ctx).c_str()))
+          : nullptr;
+    const proto::ProtoString* userKey = proto::ProtoString::createSymbol(ctx, "__user_class__");
+    if (existing && existing != PROTO_NONE && !existing->isInteger(ctx) && !existing->asString(ctx)
+        && existing->getOwnAttributeDirect(ctx, userKey) == PROTO_TRUE
+        && existing->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__value_class__"))
+               == PROTO_TRUE
+        && existing->getFirstParent(ctx) == r)
+        return existing;
+    const proto::ProtoObject* cls = makeSubclass(rt, ctx, r, a[0], /*bind=*/false, DeclaredKind::Value);
+    TransientPin pinCls(ctx, cls);
+    if (g && g->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__kernel_loaded__"))
+                 == PROTO_TRUE)
+        cls->setAttribute(ctx, userKey, PROTO_TRUE);
+    return cls;
+}
+
+// aSuperclass __valueSubclass: #Name uses: aCollection   (compiler-emitted)
+//   The class a textual valueSubclass: declaration with uses: builds, unbound.
+const proto::ProtoObject* prim_Behavior_valueSubclassUses(STRuntime& rt, proto::ProtoContext* ctx,
+                                                          const proto::ProtoObject* r,
+                                                          const proto::ProtoObject* const* a,
+                                                          int argc) {
+    if (argc != 2) throw NativeError("__valueSubclass:uses: expects 2 args");
+    if (const proto::ProtoObject* refused = refuseReservedClassName(rt, ctx, a[0]))
+        return refused;
+    return makeSubclassWithMixins(rt, ctx, r, a[0], a[1], /*bind=*/false, DeclaredKind::Value);
+}
+
+// aClass __declareValueClass: aSuperclass fields: 'x y' derived: 'area'
+//   (compiler-emitted) declares the class a textual valueSubclass: built
+//   (plan decision D-a). `aSuperclass` is the superclass of the declaration,
+//   a parent of the receiver (the checks of V1 and V2 tell it apart from the
+//   mixins). Answers the class.
+const proto::ProtoObject* prim_Behavior_declareValueClass(STRuntime& rt, proto::ProtoContext* ctx,
+                                                          const proto::ProtoObject* r,
+                                                          const proto::ProtoObject* const* a,
+                                                          int argc) {
+    static const char* const kSelector = "__declareValueClass:fields:derived:";
+    if (argc != 3) throw NativeError(std::string(kSelector) + " expects 3 args");
+    if (!a[0] || a[0] == PROTO_NONE || a[0]->isInteger(ctx) || a[0]->asString(ctx)
+        || r->hasParent(ctx, a[0]) == 0)
+        throw NativeError(std::string(kSelector) + ": the superclass is not a parent of the receiver");
+    declareValue(rt, ctx, r, a[0], a[1], a[2], kSelector);
+    return r;
+}
+
+// aClass isValueClass → whether aClass is a value class (addendum A12).
+const proto::ProtoObject* prim_Behavior_isValueClass(STRuntime& rt, proto::ProtoContext* ctx,
+                                                     const proto::ProtoObject* r,
+                                                     const proto::ProtoObject* const*, int) {
+    return isValueClass(rt, ctx, r) ? PROTO_TRUE : PROTO_FALSE;
 }
 
 // ---------------------------------------------------------------- reflection
@@ -2353,6 +2603,8 @@ const proto::ProtoObject* prim_Behavior_instVarModifierOf(STRuntime& rt, proto::
     if (!declared)
         throw ClassedErrorSignal("Error",
             formatValue(rt, ctx, r) + " has no instance variable '" + name + "'");
+    // Spec §11: every field of a value class, non-derived or derived.
+    if (isValueClass(rt, ctx, r)) return internName(ctx, "field")->asObject(ctx);
     // A Symbol as `#atomic` reads: an interned name (createSymbol answers a
     // String for a name short enough to be stored inline).
     return internName(ctx, modifierName(m))->asObject(ctx);
@@ -2948,6 +3200,21 @@ void installObjectPrimitives(STRuntime& rt) {
                   "subclass:instanceVariableNames:constantNames:writeOnceNames:atomicNames:",
                   primitiveMethod<prim_Behavior_subclassModifiers>);
     bindPrimitive(rt, b.behaviorProto, "instVarModifierOf:", primitiveMethod<prim_Behavior_instVarModifierOf>);
+    // Value classes (explicit-state spec §5.1, §11).
+    bindPrimitive(rt, b.behaviorProto, "valueSubclass:", primitiveMethod<prim_Behavior_valueSubclass>);
+    bindPrimitive(rt, b.behaviorProto, "valueSubclass:instanceVariableNames:",
+                  primitiveMethod<prim_Behavior_valueSubclassIvars>);
+    bindPrimitive(rt, b.behaviorProto, "valueSubclass:instanceVariableNames:derivedNames:",
+                  primitiveMethod<prim_Behavior_valueSubclassIvarsDerived>);
+    bindPrimitive(rt, b.behaviorProto, "valueSubclass:instanceVariableNames:uses:",
+                  primitiveMethod<prim_Behavior_valueSubclassIvarsUses>);
+    bindPrimitive(rt, b.behaviorProto, "__valueSubclassNamed:",
+                  primitiveMethod<prim_Behavior_valueSubclassNamed>);
+    bindPrimitive(rt, b.behaviorProto, "__valueSubclass:uses:",
+                  primitiveMethod<prim_Behavior_valueSubclassUses>);
+    bindPrimitive(rt, b.behaviorProto, "__declareValueClass:fields:derived:",
+                  primitiveMethod<prim_Behavior_declareValueClass>);
+    bindPrimitive(rt, b.behaviorProto, "isValueClass", primitiveMethod<prim_Behavior_isValueClass>);
     bindPrimitive(rt, b.behaviorProto, "__constructConstants:selector:",
                   primitiveMethod<prim_Behavior_constructConstants>);
     bindPrimitive(rt, b.behaviorProto, "__checkConstructed:selector:",
