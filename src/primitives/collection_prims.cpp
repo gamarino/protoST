@@ -3068,7 +3068,7 @@ bool collectionElementsWithoutMutable(STRuntime& rt, proto::ProtoContext* ctx, c
 }
 
 bool isArrayOrOrdered(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o) {
-    if (!o || o == PROTO_NONE) return false;
+    if (!o || o == PROTO_NONE || isClassObject(rt, ctx, o)) return false;
     const Bootstrap& b = rt.bootstrap();
     return descendsFrom(ctx, o, b.arrayProto, b.objectProto)
         || descendsFrom(ctx, o, b.orderedCollectionProto, b.objectProto);

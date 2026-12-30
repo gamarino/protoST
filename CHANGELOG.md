@@ -107,8 +107,9 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   (STATUS S52). The class object `Interval` is refused as any other
   non-collection argument.
 - A collection class object is no longer read as an empty collection:
-  `#(1) , Array`, `ValueSequence withAll: Array` and a value's `withAll: Array`
-  signal their usual refusal. An interval whose `size` is not an Integer is
+  `#(1) , Array`, `ValueSequence withAll: Array`, a value's `withAll: Array`,
+  `Float fsum: Array` and `MessagePack encode: Array` signal their usual
+  refusal. An interval whose `size` is not an Integer is
   refused instead of recursing (STATUS S53).
 
 ## 0.19.3 — 2026-12-28

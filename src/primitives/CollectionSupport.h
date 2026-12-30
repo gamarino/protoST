@@ -36,7 +36,8 @@ const proto::ProtoObject* makeEmptyDictionary(STRuntime& rt, proto::ProtoContext
 void dictionaryPut(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* dict,
                    const proto::ProtoObject* key, const proto::ProtoObject* value);
 
-// True for an instance of Array or OrderedCollection (or a subclass of either).
+// True for an instance of Array or OrderedCollection (or a subclass of either),
+// not for a class object.
 bool isArrayOrOrdered(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o);
 // The elements of such an instance, as the immutable list it holds.
 const proto::ProtoList* arrayOrOrderedElements(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o);
