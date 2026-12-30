@@ -156,6 +156,21 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
   global mutable table, within a slack of 16 (measured 0; conformance
   `values-no-mutable-entries.st`), where ten thousand ordinary objects make
   ten thousand mutables and table entries.
+- **Closure environments of read-only captures are immutable** (addendum
+  §5.2, C1; `docs/VM.md` §1.4, example 22). A method or block whose captured
+  variables are never assigned once a block reads them (arguments, and
+  temporaries assigned only before the first such block, outside loops that
+  make it) keeps them in frame locals and builds one immutable environment
+  per activation with the new opcode `SEAL_CAPTURED` (67), instead of a
+  mutable dict and one write per variable (`MAKE_CAPTURED`,
+  `DEFINE_CAPTURED`). Any other scope compiles exactly as before. Ten
+  thousand calls of `m: x in: coll  ^ coll detect: [:e | e = x] ifNone:
+  [nil]` make no mutable, within a slack of 16 (conformance
+  `sealed-capture-no-mutable.st`). In the protoBaseST commit of addendum
+  §1.1 (`count_mutables.st`, 2 measured commits after 20, references drawn
+  per commit), captured environments fall from 1,895 (0.19.3) to 345, and
+  all references from 5,621 to 4,027 (repeat runs: 1,894 to 369, 5,619 to
+  4,290).
 
 ## 0.19.3 — 2026-12-28
 

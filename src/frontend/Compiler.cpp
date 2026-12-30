@@ -490,6 +490,204 @@ void walkBlockBody(const Node& blockNode, ScopeWalker& blockScope,
     }
 }
 
+// ---------------------------------------------------------------------------
+// Explicit state II (addendum §5.2, C1): sealed closure environments.
+//
+// A scope's captured environment can be one immutable object, built once per
+// activation right before the first block that needs it, when no assignment
+// to any of its names can run after that block exists. The check below is
+// conservative: whatever it cannot prove keeps today's mutable environment.
+// It walks the scope's code in emission order (children in order, which is
+// the order the compiler emits them), with the inlined sends exactly as the
+// analysis above decided them (inlinedSends).
+
+// Whether `n` names one of `names` (a read or an assignment) at any depth.
+// A nested declaration of the same name (shadowing) is ignored, which only
+// ever answers yes more often.
+bool namesAny(const Node& n, const std::unordered_set<std::string>& names) {
+    if ((n.kind == NodeKind::Identifier || n.kind == NodeKind::Assignment)
+        && names.count(n.text) != 0)
+        return true;
+    for (const auto& c : n.children)
+        if (c && namesAny(*c, names)) return true;
+    return false;
+}
+
+// Whether child `i` of the inlined send `send` is one of its inlined block
+// bodies (as walkNode and the emission treat them): every block argument, and
+// the receiver block of whileTrue: / whileFalse:; for to:do: only the body
+// (its bounds are ordinary expressions).
+bool isInlinedBody(const Node& send, std::size_t i) {
+    const Node* c = send.children[i].get();
+    if (!c || c->kind != NodeKind::Block) return false;
+    switch (Compiler::inlineShapeOf(send)) {
+        case Compiler::InlineShape::WhileTrue: return true;
+        case Compiler::InlineShape::ToDo:      return i == 2;
+        case Compiler::InlineShape::None:      return false;
+        default:                               return i >= 1;
+    }
+}
+
+class SealCheck {
+public:
+    SealCheck(const Compiler::ScopeAnalysis& an, const std::unordered_set<std::string>& names,
+              const std::unordered_set<std::string>& temps)
+        : an_(an), names_(names), temps_(temps) {}
+
+    // Walks the statements of the scope; answers whether it is sealable.
+    bool run(const std::vector<NodePtr>& body) {
+        for (const auto& st : body)
+            if (st && ok_) walk(*st);
+        return ok_;
+    }
+    // The real blocks the scope makes in its own frame that name a captured
+    // name: SEAL_CAPTURED precedes each.
+    const std::vector<const Node*>& points() const { return points_; }
+
+private:
+    void walk(const Node& n) {
+        if (!ok_) return;
+        switch (n.kind) {
+            case NodeKind::Assignment:
+                // The value is computed before the store.
+                if (!n.children.empty() && n.children[0]) walk(*n.children[0]);
+                if (temps_.count(n.text) != 0
+                    && (realDepth_ > 0          // rule 2a: in a real block
+                        || deoptArms_ > 0       // in an inlined block that may become real
+                        || sawCapture_          // rule 2b, scope-wide
+                        || capturingLoops_ > 0)) // rule 2c
+                    ok_ = false;
+                return;
+            case NodeKind::Block:
+                // A real block: inlined bodies are walked by walkInlinedSend.
+                if (realDepth_ == 0 && namesAny(n, names_)) {
+                    points_.push_back(&n);
+                    sawCapture_ = true;
+                }
+                ++realDepth_;
+                for (const auto& c : n.children)
+                    if (c) walk(*c);
+                --realDepth_;
+                return;
+            case NodeKind::KeywordSend:
+                if (an_.inlinedSends.count(&n) != 0) { walkInlinedSend(n); return; }
+                break;
+            case NodeKind::MethodDecl:
+            case NodeKind::CallMethodDecl:
+                return;   // never nested in a method or a block
+            default:
+                break;
+        }
+        for (const auto& c : n.children)
+            if (c) walk(*c);
+    }
+
+    void walkInlinedSend(const Node& send) {
+        const Compiler::InlineShape shape = Compiler::inlineShapeOf(send);
+        const bool loop = shape == Compiler::InlineShape::WhileTrue
+                       || shape == Compiler::InlineShape::ToDo;
+        // The arms of a value conditional are de-optimised copies when the
+        // receiver is not a Boolean (pre-flight ruling C10).
+        const bool valueConditional = shape == Compiler::InlineShape::IfTrue
+                                   || shape == Compiler::InlineShape::IfTrueIfFalse
+                                   || shape == Compiler::InlineShape::AndOr;
+        const bool capturing = loop && realDepth_ == 0 && makesCapturingBlock(send);
+        if (capturing) ++capturingLoops_;
+        for (std::size_t i = 0; i < send.children.size(); ++i) {
+            const Node* c = send.children[i].get();
+            if (!c) continue;
+            if (!isInlinedBody(send, i)) { walk(*c); continue; }
+            if (valueConditional) ++deoptArms_;
+            for (const auto& st : c->children)
+                if (st) walk(*st);
+            if (valueConditional) --deoptArms_;
+        }
+        if (capturing) --capturingLoops_;
+    }
+
+    // Whether `n`, read as code of the scope's own frame, makes a real block
+    // that names a captured name.
+    bool makesCapturingBlock(const Node& n) const {
+        if (n.kind == NodeKind::Block) return namesAny(n, names_);
+        const bool inlined = n.kind == NodeKind::KeywordSend && an_.inlinedSends.count(&n) != 0;
+        for (std::size_t i = 0; i < n.children.size(); ++i) {
+            const Node* c = n.children[i].get();
+            if (!c) continue;
+            if (inlined && isInlinedBody(n, i)) {
+                for (const auto& st : c->children)
+                    if (st && makesCapturingBlock(*st)) return true;
+            } else if (makesCapturingBlock(*c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    const Compiler::ScopeAnalysis&         an_;
+    const std::unordered_set<std::string>& names_;   // the scope's captured names
+    const std::unordered_set<std::string>& temps_;   // those that are not arguments
+    std::vector<const Node*> points_;
+    bool ok_          = true;
+    bool sawCapture_  = false;
+    int  realDepth_   = 0;
+    int  deoptArms_   = 0;
+    int  capturingLoops_ = 0;
+};
+
+// Decides sealableByScope and sealPoints for every method and real block
+// whose captured set is not empty. The module scope is never sealed (its
+// variables are the module dictionary's).
+void analyseSealing(Compiler::ScopeAnalysis& an, const ClassMap& classes) {
+    std::vector<std::pair<const Node*, const std::unordered_set<std::string>*>> scopes;
+    for (const auto& [node, captured] : an.capturedByScope)
+        if (node && !captured.empty()) scopes.emplace_back(node, &captured);
+    for (const auto& [node, captured] : scopes) {
+        const Node& n = *node;
+        // The scope's arguments, and every name it declares.
+        std::unordered_set<std::string> args, declared;
+        bool eligible = true;
+        switch (n.kind) {
+            case NodeKind::Block:
+                for (std::size_t i = 0; i < n.stringList.size(); ++i) {
+                    declared.insert(n.stringList[i]);
+                    if (static_cast<long long>(i) < n.intValue) args.insert(n.stringList[i]);
+                }
+                break;
+            case NodeKind::MethodDecl:
+            case NodeKind::CallMethodDecl:
+                // A call-form method with named parameters stores their
+                // defaults into argument slots in its prologue, around
+                // expressions that may make blocks: not sealed.
+                if (n.kind == NodeKind::CallMethodDecl && n.intValue2 != 0) eligible = false;
+                for (std::size_t i = 1; i < n.stringList.size(); ++i) {
+                    declared.insert(n.stringList[i]);
+                    if (static_cast<long long>(i) <= n.intValue) args.insert(n.stringList[i]);
+                }
+                // The fields of a pre-birth initialize are temporaries bound
+                // before the body runs (addendum §5.2, A6).
+                if (isPrebirthInitializeDecl(classes, n))
+                    for (const auto& f : prebirthLayoutOf(classes, n.text)) declared.insert(f);
+                break;
+            default:
+                eligible = false;
+                break;
+        }
+        std::unordered_set<std::string> temps;
+        for (const auto& name : *captured) {
+            if (declared.count(name) == 0) eligible = false;   // an undeclared name (a compile error)
+            if (args.count(name) == 0) temps.insert(name);
+        }
+        bool sealable = false;
+        if (eligible) {
+            SealCheck check(an, *captured, temps);
+            sealable = check.run(n.children);
+            if (sealable)
+                for (const Node* b : check.points()) an.sealPoints[b] = &n;
+        }
+        an.sealableByScope[&n] = sealable;
+    }
+}
+
 } // namespace
 
 void Compiler::analyseClosures(const Node& mod) {
@@ -514,6 +712,7 @@ void Compiler::analyseClosures(const Node& mod) {
     // (matches the documented contract on ScopeAnalysis::capturedByScope
     // for the module scope).
     analysis_.capturedByScope[nullptr] = analysis_.moduleCaptured;
+    analyseSealing(analysis_, classes_);
 }
 
 std::vector<std::string>
@@ -1194,10 +1393,7 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
             // of names that inner blocks capture from this method so that
             // isCaptured() routes those names to PUSH_CAPTURED/STORE_CAPTURED.
             s.astNode = &n;
-            auto it = analysis_.capturedByScope.find(&n);
-            if (it != analysis_.capturedByScope.end()) {
-                s.capturedNames = it->second;
-            }
+            loadCapturedNames(s, n);
         }
         int nArgs = static_cast<int>(n.intValue);
         declareLocal("self");                              // slot 0
@@ -1333,10 +1529,7 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
         {
             auto& s = scopes_.back();
             s.astNode = &n;
-            auto it = analysis_.capturedByScope.find(&n);
-            if (it != analysis_.capturedByScope.end()) {
-                s.capturedNames = it->second;
-            }
+            loadCapturedNames(s, n);
         }
         declareLocal("self");                              // slot 0
         for (int i = 0; i < nArgs; ++i) {
@@ -1995,6 +2188,17 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             auto sub = compileBlockModule(n, /*deoptBoundary=*/false, nullptr);
             size_t blkIdx = m.addBlockModule(std::move(sub));
             currentLine_ = blockLine;
+            // Explicit state II (addendum §5.2, C1): a block that reads a
+            // sealed name of the scope whose frame makes it is preceded by
+            // the seal of that scope's environment (only the first one an
+            // activation runs builds it). Never in a de-optimised copy: its
+            // analysis has no seal points, and its frame is not the scope's.
+            if (auto sp = analysis_.sealPoints.find(&n); sp != analysis_.sealPoints.end()) {
+                const Scope& fs = scopes_.back();
+                if (fs.sealEntry >= 0 && fs.astNode == sp->second)
+                    m.emitWide(Op::SEAL_CAPTURED, static_cast<unsigned int>(fs.sealEntry),
+                               currentLine_);
+            }
             m.emitWide(Op::PUSH_BLOCK, static_cast<unsigned int>(blkIdx), currentLine_);
             return;
         }
@@ -2027,10 +2231,7 @@ Compiler::compileBlockModule(const Node& n, bool deoptBoundary,
         auto& s = scopes_.back();
         s.astNode = &n;
         s.deoptBoundary = deoptBoundary;
-        auto it = analysis_.capturedByScope.find(&n);
-        if (it != analysis_.capturedByScope.end()) {
-            s.capturedNames = it->second;
-        }
+        loadCapturedNames(s, n);
     }
     reportDuplicateNames(n.stringList, 0, "a block");
     int nArgs = static_cast<int>(n.intValue);
@@ -2113,8 +2314,7 @@ Compiler::compilePrebirthInitialize(const Node& n, const std::vector<std::string
     {
         auto& s = scopes_.back();
         s.astNode = &n;
-        auto it = analysis_.capturedByScope.find(&n);
-        if (it != analysis_.capturedByScope.end()) s.capturedNames = it->second;
+        loadCapturedNames(s, n);
     }
     // Slot 0 = self (the class: no code reads it, V10, but a class
     // variable's lookup starts there); slots 1..n = the fields, received as
@@ -2444,10 +2644,19 @@ bool Compiler::isCaptured(const std::string& name) const {
     // slot of an enclosing scope belongs to another frame: the copy reaches
     // it through its box, as a captured name. It is recorded on the boundary
     // nearest the slot's scope.
+    //
+    // A sealed name (explicit state II, addendum §5.2) is a frame local of
+    // its scope: a local in the scope's own code, captured (read through the
+    // sealed environment) in a real block nested in it, and boxed like any
+    // frame local in a de-optimised copy made in the scope's frame (the copy
+    // may run before the environment is sealed).
     const Scope* boundary = nullptr;
+    const Scope* inner = nullptr;   // the scope visited just before `it`
     for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
         if (it->capturedNames.count(name) != 0) return true;
         if (auto f = it->slots.find(name); f != it->slots.end()) {
+            if (inner && !inner->deoptBoundary && it->sealedNames.count(name) != 0)
+                return true;
             if (!boundary) return false;
             bool known = false;
             for (const auto& [n, slot] : boundary->boxed) known = known || n == name;
@@ -2456,8 +2665,19 @@ bool Compiler::isCaptured(const std::string& name) const {
         }
         if (isMethodScope(*it)) break;
         if (it->deoptBoundary) boundary = &*it;
+        inner = &*it;
     }
     return false;
+}
+
+void Compiler::loadCapturedNames(Scope& s, const Node& n) const {
+    auto it = analysis_.capturedByScope.find(&n);
+    if (it == analysis_.capturedByScope.end()) return;
+    auto sealed = analysis_.sealableByScope.find(&n);
+    if (sealed != analysis_.sealableByScope.end() && sealed->second)
+        s.sealedNames = it->second;
+    else
+        s.capturedNames = it->second;
 }
 
 void Compiler::recordLocalNames(BytecodeModule& m) const {
@@ -2477,7 +2697,25 @@ void Compiler::recordLocalNames(BytecodeModule& m) const {
 void Compiler::emitCaptureProlog(BytecodeModule& m, bool isMethod,
                                  const std::vector<std::string>& argNames,
                                  int nArgs, int argNameOffset) {
-    const auto& s = scopes_.back();
+    auto& s = scopes_.back();
+    // Explicit state II (addendum §5.2, C1): a sealed scope has no prologue.
+    // Its captured names stay in their frame locals; its seal entry lists
+    // them, in declaration order, for the SEAL_CAPTURED emitted before each
+    // block that reads one (the Block case of emitExpr).
+    if (!s.sealedNames.empty()) {
+        BytecodeModule::SealEntry e;
+        e.rootParent = isMethod;
+        for (size_t i = static_cast<size_t>(argNameOffset); i < argNames.size(); ++i) {
+            if (s.sealedNames.count(argNames[i]) == 0) continue;
+            const int slot = resolveLocal(argNames[i]);
+            if (slot < 0) continue;   // defensive: the analysis saw it declared
+            e.names.emplace_back(static_cast<uint32_t>(m.internSymbol(argNames[i])),
+                                 static_cast<uint32_t>(slot));
+        }
+        e.sealedSlot = declareLocal("__sealed__");
+        s.sealEntry = static_cast<int>(m.addSealEntry(std::move(e)));
+        return;
+    }
     if (s.capturedNames.empty()) return;
     // The names this scope DECLARES (arguments and temporaries) that inner
     // blocks capture. Each activation needs its own binding for them.

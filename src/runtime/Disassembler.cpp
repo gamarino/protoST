@@ -68,6 +68,7 @@ const char* opName(Op op) {
         case Op::STORE_ONCE_INSTVAR: return "STORE_ONCE_INSTVAR";
         case Op::PUSH_CONST_INSTVAR: return "PUSH_CONST_INSTVAR";
         case Op::RETURN_FIELDS:      return "RETURN_FIELDS";
+        case Op::SEAL_CAPTURED:      return "SEAL_CAPTURED";
         case Op::JUMP_IF_NIL:        return "JUMP_IF_NIL";
         case Op::JUMP_IF_NOT_NIL:    return "JUMP_IF_NOT_NIL";
         case Op::IDENTICAL:          return "IDENTICAL";
@@ -321,6 +322,17 @@ void listModule(const BytecodeModule& m, const std::string& path, std::string& o
                 break;
             case Op::MAKE_CAPTURED:
                 withOperand(in.arg == 1 ? "child of the inherited dict" : "method root dict");
+                break;
+            case Op::SEAL_CAPTURED:
+                // The names sealed, in the operand column: "k (names: s, x)".
+                if (in.arg < m.numSealEntries()) {
+                    std::string names;
+                    for (const auto& [sym, slot] : m.sealEntry(in.arg).names)
+                        names += (names.empty() ? "" : ", ") + nameAt(m, sym);
+                    operand = std::to_string(in.arg) + " (names: " + names + ")";
+                } else {
+                    withOperand("<seal entry out of range>");
+                }
                 break;
             case Op::IVAR_GROUP:
             case Op::IVAR_GROUP_END:

@@ -1301,7 +1301,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
         &&L_IDENTICAL, &&L_BIN_INT_MUL, &&L_BIN_INT_MOD, &&L_BIN_INT_QUO,   // 52-55
         &&L_BAD_OP, &&L_BIN_INT_AND, &&L_BIN_INT_OR, &&L_PUSH_SHARED_LOCAL,   // 56-59
         &&L_STORE_SHARED_LOCAL, &&L_BAD_OP, &&L_BAD_OP, &&L_STORE_CONST_INSTVAR,   // 60-63
-        &&L_STORE_ONCE_INSTVAR, &&L_PUSH_CONST_INSTVAR, &&L_RETURN_FIELDS, &&L_BAD_OP,   // 64-67
+        &&L_STORE_ONCE_INSTVAR, &&L_PUSH_CONST_INSTVAR, &&L_RETURN_FIELDS, &&L_SEAL_CAPTURED,   // 64-67
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 68-71
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 72-75
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 76-79
@@ -1391,6 +1391,7 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
     check[static_cast<unsigned int>(Op::RETURN)]           = &&L_RETURN;
     check[static_cast<unsigned int>(Op::RETURN_TOP)]       = &&L_RETURN_TOP;
     check[static_cast<unsigned int>(Op::RETURN_FIELDS)]    = &&L_RETURN_FIELDS;
+    check[static_cast<unsigned int>(Op::SEAL_CAPTURED)]    = &&L_SEAL_CAPTURED;
     check[static_cast<unsigned int>(Op::JUMP_BACK)]        = &&L_JUMP_BACK;
     check[static_cast<unsigned int>(Op::BIN_INT_ADD)]      = &&L_BIN_INT_ADD;
     check[static_cast<unsigned int>(Op::BIN_INT_SUB)]      = &&L_BIN_INT_SUB;
@@ -3293,6 +3294,61 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 setCaptured(f, dict);
                 DISPATCH_SCOPED();
                 break;
+            }
+            case Op::SEAL_CAPTURED: L_SEAL_CAPTURED: {
+                // Explicit state II (addendum §5.2, C1): the sealed
+                // environment of a scope whose captured names are never
+                // assigned once a block reads them. The first seal of an
+                // activation builds it; every later one finds it made.
+                {
+                    const BytecodeModule::SealEntry& e = fp->m->sealEntry(arg);
+                    checkLocal(*fp, static_cast<unsigned int>(e.sealedSlot));
+                    const proto::ProtoObject* made = locals[e.sealedSlot];
+                    if (made && made != PROTO_NONE) DISPATCH_FAST();
+                }
+                SPILL_FRAME();
+                Frame& f = *fp;
+                const BytecodeModule::SealEntry& e = f.m->sealEntry(arg);
+                // The parent MAKE_CAPTURED would give: Object for a method,
+                // the inherited environment for a block.
+                const proto::ProtoObject* parent = bs_.objectProto;
+                if (!e.rootParent) {
+                    const proto::ProtoObject* inherited = getCaptured(f);
+                    if (inherited && inherited != PROTO_NONE) parent = inherited;
+                }
+                // One immutable child (no mutable reference, no table entry)
+                // and one version holding every name: setAttributes on an
+                // immutable object answers the new object. The values are
+                // frame values (rooted); a slot a de-optimised copy shares
+                // holds a forward, so each is read through it. The names are
+                // interned symbols (perennial).
+                const proto::ProtoObject* bare = parent->newChild(ctx, /*isMutable=*/false);
+                TransientPin pinBare(ctx, bare);
+                const std::size_t n = e.names.size();
+                constexpr std::size_t kInlineNames = 8;
+                const proto::ProtoString* keysInline[kInlineNames];
+                const proto::ProtoObject* valsInline[kInlineNames];
+                std::vector<const proto::ProtoString*> keysHeap;
+                std::vector<const proto::ProtoObject*> valsHeap;
+                const proto::ProtoString** keys = keysInline;
+                const proto::ProtoObject** vals = valsInline;
+                if (n > kInlineNames) {
+                    keysHeap.resize(n);
+                    valsHeap.resize(n);
+                    keys = keysHeap.data();
+                    vals = valsHeap.data();
+                }
+                for (std::size_t i = 0; i < n; ++i) {
+                    keys[i] = f.m->constSym(ctx, e.names[i].first);
+                    const proto::ProtoObject* v = readForwardedLocal(ctx, f, e.names[i].second);
+                    vals[i] = v ? v : PROTO_NONE;
+                }
+                const proto::ProtoObject* sealed =
+                    n == 0 ? bare
+                           : bare->setAttributes(ctx, static_cast<unsigned>(n), keys, vals);
+                setLocal(f, static_cast<unsigned int>(e.sealedSlot), sealed);
+                setCaptured(f, sealed);
+                DISPATCH_SCOPED();
             }
             case Op::MAKE_ARRAY: L_MAKE_ARRAY: {
                 SPILL_FRAME();

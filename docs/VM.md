@@ -246,6 +246,33 @@ the prototype chain:
 - the top level's captured variables live in a dict the runtime creates for
   the run (`runModuleTopLevel`), so the top level needs no `MAKE_CAPTURED`.
 
+**Sealed environments** (0.20.0, addendum §5.2). Most captured variables
+never change once a block that reads them exists: arguments are read-only,
+and many temporaries are assigned only before the first such block. For a
+method or block whose captured variables are all of that kind the compiler
+proves it from the source (`analyseSealing`: no assignment in a real block,
+none in an inlined block that may be de-optimised, none after the scope's
+first real block that names any of them, none in an inlined loop that also
+makes such a block), and the scope **seals** its environment:
+
+- there is no prologue: the variables stay ordinary frame locals, read and
+  assigned with `PUSH_LOCAL` / `STORE_LOCAL` in the scope's own code;
+- right before each `PUSH_BLOCK` of a real block that names one of them, the
+  compiler emits `SEAL_CAPTURED k`. The first one an activation runs builds
+  the environment in one step, an **immutable** child of `Object` (a method)
+  or of the inherited environment (a block) holding every listed variable
+  (one `setAttributes`), and installs it in the frame's header slot and in
+  the hidden local `__sealed__`; the later ones find it made;
+- inner blocks read the variables with `PUSH_CAPTURED` through the chain, as
+  before (example 22).
+
+Since nothing can assign a sealed variable once the environment exists, every
+block of the activation sees the values it must see, and the environment is
+not a mutable: no mutable reference, no table entry. A scope the rule cannot
+prove keeps the mutable dict above, unchanged; there is no partial sealing.
+A de-optimised copy of an inlined block reaches a sealed variable through its
+box, as it reaches any frame local (de-optimisation, below).
+
 Instance variables are never captured: they are attributes `_iv_<name>` of
 `self`, which a block reaches through its `__block_self__`.
 
@@ -764,8 +791,9 @@ the attribute `_iv_v` of the class that declares it.
 
 | Op | # | Operand | Stack | Semantics | Emitted by |
 |---|---|---|---|---|---|
-| `MAKE_CAPTURED` | 28 | 0 or 1 | `->` | Installs a new captured dict in the frame's header slot: 0, a root dict (child of `Object`); 1, a child of the dict the block inherited. Allocates. | the prologue of a method whose variables blocks capture (0); of a block that declares captured variables (1) (1.4) |
+| `MAKE_CAPTURED` | 28 | 0 or 1 | `->` | Installs a new captured dict in the frame's header slot: 0, a root dict (child of `Object`); 1, a child of the dict the block inherited. Allocates. | the prologue of a method whose variables blocks capture (0); of a block that declares captured variables (1) (1.4); not of a scope that seals its environment (`SEAL_CAPTURED`) |
 | `DEFINE_CAPTURED` | 40 | name constant (wide) | `v ->` | Pops and binds the name in the current activation's own dict (shadowing an enclosing one). Errors: `DEFINE_CAPTURED without captured dict`. | the capture prologue, once per captured argument or temporary |
+| `SEAL_CAPTURED` | 67 | seal-table index (wide) | `->` | The sealed environment of a scope whose captured variables are never assigned once a block reads them (0.20.0, section 1.4). When the entry's hidden `__sealed__` local is nil: builds one immutable child of `Object` (a method) or of the inherited environment (a block) and gives it every listed variable in one `setAttributes`, each read from its frame local (through the forward a de-optimised copy may have left); stores it in `__sealed__` and in the frame's header slot. Otherwise does nothing. Makes no mutable. The listing shows the names: `SEAL_CAPTURED 0 (names: factor, offset)`. | right before each `PUSH_BLOCK` of a real block that names a variable of a sealed scope (example 22) |
 | `PUSH_CAPTURED` | 22 | name constant (wide) | `-> v` | Pushes the variable, found up the dict chain; nil when absent or when the frame has no dict. | a read of a captured variable |
 | `STORE_CAPTURED` | 23 | name constant (wide) | `v ->` | Pops and writes the variable in the innermost dict that owns it (the current one if none does). Errors: `STORE_CAPTURED without captured dict`. | an assignment to a captured variable (after `DUP`) |
 
@@ -1476,16 +1504,14 @@ module main: <module>
      28  RETURN_TOP
 
 module main.0: Adders>>adderFor:
-  args 2, locals 2 (0 self, 1 n), stack 48 (deepest 1)
+  args 2, locals 3 (0 self, 1 n, 2 __sealed__), stack 48 (deepest 1)
   defining class Adders
   constants:
     #0   symbol    #n
   code:
-      0  MAKE_CAPTURED      0     ; method root dict
-      1  PUSH_LOCAL         1     ; n
-      2  DEFINE_CAPTURED    0     ; n
-      3  PUSH_BLOCK         0     ; main.0.0 ([] in Adders>>adderFor:)
-      4  RETURN
+      0  SEAL_CAPTURED      0 (names: n)
+      1  PUSH_BLOCK         0     ; main.0.0 ([] in Adders>>adderFor:)
+      2  RETURN
 
 module main.0.0: [] in Adders>>adderFor:
   args 1, locals 1 (0 x), stack 48 (deepest 2)
@@ -1502,13 +1528,19 @@ module main.0.0: [] in Adders>>adderFor:
 ```
 
 - `main.0` (`adderFor:`): the closure analysis finds that the inner block
-  uses `n`, so `n` is a captured variable. The prologue `MAKE_CAPTURED 0`
-  creates the method's dict and `PUSH_LOCAL 1`, `DEFINE_CAPTURED n` copies the
-  argument into it.
-- `3 PUSH_BLOCK 0` creates the closure over `main.0.0`; it records the dict,
-  so it can outlive the method's frame.
+  uses `n`, so `n` is a captured variable. An argument is never assigned, so
+  the method seals its environment (section 1.4): there is no prologue, `n`
+  stays in slot 1, and `0 SEAL_CAPTURED 0` builds the environment, an
+  immutable object holding `n`, in the frame's header slot (and in the
+  hidden local `__sealed__`, slot 2). Until 0.20.0 the method opened a
+  mutable dict (`MAKE_CAPTURED 0`) and copied the argument into it
+  (`PUSH_LOCAL 1`, `DEFINE_CAPTURED n`); a variable assigned after a block
+  reads it still does (example 18 shows a sealed one; example 21 a mutable
+  one).
+- `1 PUSH_BLOCK 0` creates the closure over `main.0.0`; it records the
+  environment, so it can outlive the method's frame.
 - `main.0.0`: `x` is the block's own argument (slot 0); `n` is read from the
-  captured dict with `PUSH_CAPTURED`. `RETURN_TOP` ends a block.
+  environment with `PUSH_CAPTURED`. `RETURN_TOP` ends a block.
 - `main` `24`-`26`: `add5 value: 10` is an ordinary keyword send. The engine
   sees a block receiver and a `value:` selector and pushes a block frame
   directly (1.5 step 2).
@@ -2595,21 +2627,19 @@ module main: <module>
      23  RETURN_TOP
 
 module main.0: Finder>>firstOver:in:
-  args 3, locals 3 (0 self, 1 limit, 2 aColl), stack 48 (deepest 2)
+  args 3, locals 4 (0 self, 1 limit, 2 aColl, 3 __sealed__), stack 48 (deepest 2)
   defining class Finder
   constants:
     #0   symbol    #limit
     #1   symbol    #do:
   code:
-      0  MAKE_CAPTURED      0     ; method root dict
-      1  PUSH_LOCAL         1     ; limit
-      2  DEFINE_CAPTURED    0     ; limit
-      3  PUSH_LOCAL         2     ; aColl
-      4  PUSH_BLOCK         0     ; main.0.0 ([] in Finder>>firstOver:in:)
-      5  SEND_KEYWORD       1     ; #do:, 1 arg
-      6  POP
-      7  PUSH_NIL
-      8  RETURN
+      0  PUSH_LOCAL         2     ; aColl
+      1  SEAL_CAPTURED      0 (names: limit)
+      2  PUSH_BLOCK         0     ; main.0.0 ([] in Finder>>firstOver:in:)
+      3  SEND_KEYWORD       1     ; #do:, 1 arg
+      4  POP
+      5  PUSH_NIL
+      6  RETURN
 
 module main.0.0: [] in Finder>>firstOver:in:
   args 1, locals 2 (0 x, 1 __deopt_box__), stack 48 (deepest 2)
@@ -2649,13 +2679,15 @@ module main.0.0.0: [] in Finder>>firstOver:in: (not inlined)
 4
 ```
 
-- `main.0`: `limit` is used by the block, so it is captured
-  (`MAKE_CAPTURED`, `DEFINE_CAPTURED`). `aColl` is not.
+- `main.0`: `limit` is used by the block, so it is captured; it is an
+  argument, so the method seals its environment (section 1.4): `limit` stays
+  in slot 1 and `1 SEAL_CAPTURED 0` makes the immutable environment the block
+  records. `aColl` is not captured.
 - `main.0.0` `6 RETURN`: `^ x` inside the block. The block runs in a nested
   engine started by the `do:` primitive, and its home (`firstOver:in:`) is in
   the outer engine, so the `RETURN` throws a C++ `NonLocalReturn`; the outer
   engine catches it, pops the method's frame and pushes `4` for the caller.
-  `^ nil` at `main.0` `7`-`8` is not reached.
+  `^ nil` at `main.0` `5`-`6` is not reached.
 
 ### Example 19: `==` and the nil tests
 
@@ -3092,12 +3124,124 @@ module main.0.1: [] in Span>>initialize
   that frame at its epilogue instead of returning from it (section 1.7).
 - The program prints 8: `high` is 5, plus 1 and 2 from the block.
 
+### Example 22: a sealed closure environment
+
+A block that reads a method's argument and a temporary assigned before the
+block is made (0.20.0, addendum §5.2; section 1.4).
+
+<!-- vm-example: 22-sealed-capture -->
+```smalltalk
+Object subclass: #Scaler.
+
+Scaler >> scale: aColl by: factor
+  | offset |
+  offset := factor * 10.
+  ^ aColl collect: [ :x | x * factor + offset ]
+
+(Scaler new scale: #(1 2 3) by: 2) printNl.
+```
+
+```text
+module main: <module>
+  args 0, locals 0, stack 48 (deepest 4)
+  constants:
+    #0   symbol    #Scaler
+    #1   symbol    #Object
+    #2   symbol    #__subclassNamed:
+    #3   string    'Scaler'
+    #4   symbol    #__setClassName:
+    #5   string    'Scaler'
+    #6   symbol    #scale:by:
+    #7   symbol    #__installMethod:as:
+    #8   symbol    #new
+    #9   integer   1
+    #10  integer   2
+    #11  integer   3
+    #12  integer   2
+    #13  symbol    #printNl
+  code:
+      0  PUSH_GLOBAL        1     ; Object
+      1  PUSH_CONST         3     ; 'Scaler'
+      2  SEND_KEYWORD       2     ; #__subclassNamed:, 1 arg
+      3  PUSH_CONST         5     ; 'Scaler'
+      4  SEND_KEYWORD       4     ; #__setClassName:, 1 arg
+      5  DUP
+      6  STORE_GLOBAL       0     ; Scaler
+      7  POP
+      8  PUSH_GLOBAL        0     ; Scaler
+      9  PUSH_BLOCK         0     ; main.0 (Scaler>>scale:by:)
+     10  PUSH_CONST         6     ; #scale:by:
+     11  SEND_KEYWORD       7     ; #__installMethod:as:, 2 args
+     12  POP
+     13  PUSH_GLOBAL        0     ; Scaler
+     14  SEND_UNARY         8     ; #new
+     15  PUSH_CONST         9     ; 1
+     16  PUSH_CONST         10    ; 2
+     17  PUSH_CONST         11    ; 3
+     18  MAKE_ARRAY         3     ; 3 elements
+     19  PUSH_CONST         12    ; 2
+     20  SEND_KEYWORD       6     ; #scale:by:, 2 args
+     21  SEND_UNARY         13    ; #printNl
+     22  RETURN_TOP
+
+module main.0: Scaler>>scale:by:
+  args 3, locals 5 (0 self, 1 aColl, 2 factor, 3 offset, 4 __sealed__), stack 48 (deepest 2)
+  defining class Scaler
+  constants:
+    #0   symbol    #factor
+    #1   symbol    #offset
+    #2   integer   10
+    #3   symbol    #*
+    #4   symbol    #collect:
+  code:
+      0  PUSH_LOCAL         2     ; factor
+      1  PUSH_CONST         2     ; 10
+      2  BIN_INT_MUL        3     ; #*
+      3  STORE_LOCAL        3     ; offset
+      4  PUSH_LOCAL         1     ; aColl
+      5  SEAL_CAPTURED      0 (names: factor, offset)
+      6  PUSH_BLOCK         0     ; main.0.0 ([] in Scaler>>scale:by:)
+      7  SEND_KEYWORD       4     ; #collect:, 1 arg
+      8  RETURN
+
+module main.0.0: [] in Scaler>>scale:by:
+  args 1, locals 1 (0 x), stack 48 (deepest 2)
+  defining class Scaler
+  constants:
+    #0   symbol    #factor
+    #1   symbol    #*
+    #2   symbol    #offset
+    #3   symbol    #+
+  code:
+      0  PUSH_LOCAL         0     ; x
+      1  PUSH_CAPTURED      0     ; factor
+      2  BIN_INT_MUL        1     ; #*
+      3  PUSH_CAPTURED      2     ; offset
+      4  BIN_INT_ADD        3     ; #+
+      5  RETURN_TOP
+#(22 24 26)
+```
+
+- `main.0` (`scale:by:`): the block uses the argument `factor` and the
+  temporary `offset`. `offset` is assigned once, before the block is made, and
+  an argument is never assigned, so the method seals its environment (section
+  1.4): no prologue, both stay frame locals (`0`-`3` compute `offset` with
+  `PUSH_LOCAL` / `STORE_LOCAL`), and `5 SEAL_CAPTURED 0` builds one immutable
+  object holding both, from slots 2 and 3, right before `6 PUSH_BLOCK 0`
+  records it. The hidden local `__sealed__` (slot 4) holds it, so a second
+  block of the same activation would share it.
+- `main.0.0`: the block reads both through its environment with
+  `PUSH_CAPTURED`, exactly as it reads a mutable dict.
+- Had the method assigned `offset` after the block is made, or inside it, it would
+  open a mutable dict instead (`MAKE_CAPTURED 0`, `DEFINE_CAPTURED`, as in
+  example 21), because a block made earlier must see the later value.
+
 ## 4. How to add an opcode
 
 The model is `ASSERT_LOOP_BOOL` (value 38), the guard of an inlined loop
 condition. Every place to touch, in order:
 
-1. **The enum,** `src/runtime/Opcodes.h`: the next free value (67 today),
+1. **The enum,** `src/runtime/Opcodes.h`: the next free value (68 today),
    with a comment giving its operand and stack effect. Never renumber an
    existing opcode: the value is the encoding.
    ```cpp

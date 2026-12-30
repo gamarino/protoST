@@ -225,6 +225,17 @@ enum class Op : uint8_t {
     // Smalltalk-visible value: only the construction path runs a pre-birth
     // method. Emitted only in pre-birth mode (BytecodeModule::isPrebirth).
     RETURN_FIELDS       = 66, // arg = n, the number of fields (wide)
+    // Explicit state II (0.20.0, addendum §5.2, C1): the sealed closure
+    // environment of a scope whose captured names are never assigned once a
+    // closure that reads them exists. Emitted right before each PUSH_BLOCK of
+    // a real block that references one of them; such a scope has no
+    // MAKE_CAPTURED / DEFINE_CAPTURED prologue and keeps the names in frame
+    // locals. The first execution in an activation (the entry's hidden
+    // `__sealed__` local still nil) builds ONE immutable child of the
+    // inherited environment (a block) or of Object (a method), with one
+    // setAttributes of the listed locals, and installs it in that local and
+    // in frame slot 0; later executions do nothing. No stack effect.
+    SEAL_CAPTURED       = 67, // arg = k, an index into the module's seal table (wide)
     // Prefix carrying the next-higher byte of the following instruction's
     // operand, for operands above 255 (constant indices, slots, jumps).
     EXTEND          = 254,

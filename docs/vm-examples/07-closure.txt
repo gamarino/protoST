@@ -46,16 +46,14 @@ module main: <module>
      28  RETURN_TOP
 
 module main.0: Adders>>adderFor:
-  args 2, locals 2 (0 self, 1 n), stack 48 (deepest 1)
+  args 2, locals 3 (0 self, 1 n, 2 __sealed__), stack 48 (deepest 1)
   defining class Adders
   constants:
     #0   symbol    #n
   code:
-      0  MAKE_CAPTURED      0     ; method root dict
-      1  PUSH_LOCAL         1     ; n
-      2  DEFINE_CAPTURED    0     ; n
-      3  PUSH_BLOCK         0     ; main.0.0 ([] in Adders>>adderFor:)
-      4  RETURN
+      0  SEAL_CAPTURED      0 (names: n)
+      1  PUSH_BLOCK         0     ; main.0.0 ([] in Adders>>adderFor:)
+      2  RETURN
 
 module main.0.0: [] in Adders>>adderFor:
   args 1, locals 1 (0 x), stack 48 (deepest 2)

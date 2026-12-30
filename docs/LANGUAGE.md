@@ -2356,6 +2356,16 @@ Foo >> sumUpTo: n
 A block that outlives the method that created it keeps the captured variables
 alive (a true closure).
 
+A captured variable that is never assigned after the first closure that reads
+it exists (an argument, or a temporary assigned only before that point) is
+copied, when that closure is made, into an immutable environment shared by
+every closure of the same activation, instead of living in a mutable one
+(0.20.0): making the closure creates no mutable object. The program cannot
+tell: no assignment could have reached those closures. A variable assigned
+later, by the method, by a block, or in a loop that also makes the block, is
+shared by reference exactly as above, and so are the other captured
+variables of its scope.
+
 `self` inside a block is the `self` of the enclosing method — a block does not
 have its own receiver. `super` is likewise inherited.
 

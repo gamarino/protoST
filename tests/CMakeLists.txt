@@ -34,6 +34,9 @@ target_sources(protost_unit_tests PRIVATE
     unit/test_value_collections.cpp
 )
 target_sources(protost_unit_tests PRIVATE
+    unit/test_sealed_captures.cpp
+)
+target_sources(protost_unit_tests PRIVATE
     unit/test_parser.cpp
 )
 target_sources(protost_unit_tests PRIVATE

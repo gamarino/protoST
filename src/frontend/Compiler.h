@@ -46,6 +46,23 @@ public:
         // a real block nested in them needs it. Emission inlines exactly
         // these sends (tryEmitInlinedControl), so the two cannot disagree.
         std::unordered_set<const ast::Node*> inlinedSends;
+        // Explicit state II (addendum §5.2, C1): for each method or real
+        // block whose captured set is not empty, whether every name in it is
+        // sealable: an argument; or a temporary whose every assignment is in
+        // the scope's own code (never in a real block, never in an inlined
+        // block that may be de-optimised), precedes the first real block of
+        // the scope that references any captured name of the scope (one
+        // environment is shared per activation, so the rule reads the whole
+        // scope), and is not in an inlined loop that also makes such a
+        // block. A sealed scope keeps its captured names in frame locals and
+        // builds one immutable environment (SEAL_CAPTURED); any other is
+        // exactly today's mutable environment.
+        std::unordered_map<const ast::Node*, bool> sealableByScope;
+        // The real blocks a sealed scope emits SEAL_CAPTURED before: each
+        // one that the scope creates in its own frame (directly, or inside
+        // the blocks it inlines) and whose code names a captured name of the
+        // scope, mapped to that scope.
+        std::unordered_map<const ast::Node*, const ast::Node*> sealPoints;
     };
 
     // The control-send shape the compiler inlines, decided from the AST alone.
@@ -129,6 +146,12 @@ private:
         // Names that should be stored in the captured dictionary instead of
         // local slots. Populated from ScopeAnalysis at scope-entry.
         std::unordered_set<std::string> capturedNames;
+        // A sealed scope (ScopeAnalysis::sealableByScope): its captured
+        // names, held in its frame locals and reached by its inner blocks
+        // through the sealed environment, and the index of its seal entry
+        // (BytecodeModule::SealEntry; -1 until the prologue makes it).
+        std::unordered_set<std::string> sealedNames;
+        int sealEntry = -1;
         // AST node pointer for this scope (nullptr for module, Block/MethodDecl
         // ast::Node* otherwise). Used to look up capturedByScope[node].
         const ast::Node* astNode = nullptr;
@@ -300,6 +323,9 @@ private:
     // (LANGUAGE.md §4.9).
     bool assignsReplGlobalInBlock(const std::string& name) const;
 
+    // Fills the captured or the sealed names of the scope just opened for
+    // the method or block `n`, from the closure analysis.
+    void   loadCapturedNames(Scope& s, const ast::Node& n) const;
     void   collectClasses(const ast::Node& module);
     void   markBehaviorAdded(const ast::Node& n);
     void   emitExpr(BytecodeModule& m, const ast::Node& n);
@@ -344,7 +370,9 @@ private:
     // ARGUMENT's incoming value from its local slot into the captured dict
     // (PUSH_LOCAL <slot> ; STORE_CAPTURED <nameSymbol>). `argNames` is the
     // scope's full args+locals name list; the first `nArgs` entries starting
-    // at `argNameOffset` are the argument names.
+    // at `argNameOffset` are the argument names. A sealed scope (explicit
+    // state II) emits nothing: it records its seal entry instead, for the
+    // SEAL_CAPTURED that precedes each of its capturing blocks.
     void   emitCaptureProlog(BytecodeModule& m, bool isMethod,
                              const std::vector<std::string>& argNames,
                              int nArgs, int argNameOffset);

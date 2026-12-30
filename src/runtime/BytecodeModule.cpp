@@ -66,6 +66,12 @@ unsigned int BytecodeModule::computeLocalCount(unsigned int argc) const {
         for (uint32_t d : e.scopeDictSlots) see(d);
         for (const DeoptLocal& l : e.locals) see(l.slot);
     }
+    // A seal entry's hidden `__sealed__` local is written only by
+    // SEAL_CAPTURED.
+    for (const SealEntry& e : sealEntries_) {
+        see(static_cast<unsigned int>(e.sealedSlot));
+        for (const auto& name : e.names) see(name.second);
+    }
     unsigned int needed = sawSlot ? (maxSlot + 1) : 0;
     needed = std::max(needed, argc);
     // The engine also enforces a kMinLocals floor (kSelfSlot + 1 + a few
@@ -219,7 +225,7 @@ unsigned int BytecodeModule::computeMaxOperandDepth() const {
                 pushes(-static_cast<long>(arg));
                 reachable = false;
                 break;
-            default:   // ASSERT_LOOP_BOOL, MAKE_CAPTURED, IVAR_GROUP,
+            default:   // ASSERT_LOOP_BOOL, MAKE_CAPTURED, SEAL_CAPTURED, IVAR_GROUP,
                        // DEOPT_ENTER/EXIT, RESET_LOCAL, PUSH_DEOPT_BLOCK: no change
                 break;
         }

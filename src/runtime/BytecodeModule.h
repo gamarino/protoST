@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace proto { class ProtoContext; class ProtoObject; class ProtoString; }
@@ -266,6 +267,31 @@ public:
     DeoptEntry&       deoptEntry(size_t i)       { return deoptEntries_.at(i); }
     const DeoptEntry& deoptEntry(size_t i) const { return deoptEntries_.at(i); }
     size_t numDeoptEntries() const { return deoptEntries_.size(); }
+
+    // Explicit state II (0.20.0, addendum §5.2, C1): the operands of
+    // SEAL_CAPTURED. A scope whose captured names are all sealable keeps them
+    // in frame locals; each entry names
+    //   sealedSlot  the scope's hidden local `__sealed__`: nil until the
+    //               activation's sealed environment is made, then that
+    //               environment, so repeated sealing sites share one;
+    //   names       each captured name (a constant-pool symbol) and the
+    //               local slot that holds its value;
+    //   rootParent  the environment's parent is Object (a method, as
+    //               MAKE_CAPTURED 0 makes it), not the inherited environment
+    //               (a block, as MAKE_CAPTURED 1).
+    // Like the de-optimisation entries, the table lives only in memory: no
+    // serialized bytecode exists.
+    struct SealEntry {
+        int32_t  sealedSlot = 0;
+        std::vector<std::pair<uint32_t, uint32_t>> names;   // (constant-pool symbol, local slot)
+        bool     rootParent = false;
+    };
+    size_t addSealEntry(SealEntry e) {
+        sealEntries_.push_back(std::move(e));
+        return sealEntries_.size() - 1;
+    }
+    const SealEntry& sealEntry(size_t k) const { return sealEntries_.at(k); }
+    size_t numSealEntries() const { return sealEntries_.size(); }
     // Turns every PUSH_LOCAL / STORE_LOCAL of a slot that a de-optimisation
     // entry may forward (a temporary it shares) into PUSH_SHARED_LOCAL /
     // STORE_SHARED_LOCAL. Called once the module's code is complete; the
@@ -564,6 +590,7 @@ private:
     std::vector<Const>                  consts_;
     std::vector<InstVarGroupEntry>      groupEntries_;  // IVAR_GROUP operands
     std::vector<DeoptEntry>             deoptEntries_;  // DEOPT_ENTER/EXIT operands
+    std::vector<SealEntry>              sealEntries_;   // SEAL_CAPTURED operands
     bool                                hasLateBinding_ = false;   // S37
     bool                                isDeoptCopy_ = false;
     bool                                isPrebirth_ = false;          // explicit state II
