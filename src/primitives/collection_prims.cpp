@@ -640,6 +640,18 @@ const proto::ProtoObject* makeIntervalInstance(STRuntime& rt,
 // class-side `new:` / `withAll:`, and every derived primitive that produces a
 // new collection all route through here.
 //
+// The immutable Array over `data`: the Array template with `__data__`
+// replaced. The caller pins `data` (setAttribute allocates) and keeps the
+// answer reachable. Shared by makeArrayInstance, which clones it, and
+// makeImmutableArrayInstance, which answers it; no check or pin of its own,
+// so the mutable Array birth keeps its pre-0.20.0 instruction sequence.
+namespace {
+inline const proto::ProtoObject* arrayFromTemplate(STRuntime& rt, proto::ProtoContext* ctx,
+                                                   const proto::ProtoList* data) {
+    return rt.bootstrap().arrayTemplate->setAttribute(ctx, rt.bootstrap().sym.data, data->asObject(ctx));
+}
+} // namespace
+
 // Exposed (non-anonymous, declared in ExecutionEngine.cpp) so the MAKE_ARRAY
 // opcode handler can call it.
 const proto::ProtoObject* makeArrayInstance(STRuntime& rt,
@@ -657,7 +669,7 @@ const proto::ProtoObject* makeArrayInstance(STRuntime& rt,
     // immutable version is the Array template (Bootstrap.h) with `__data__`
     // replaced, so every Array shares the template's parent link and shape;
     // the clone is its sibling: same parents, same attributes.
-    const proto::ProtoObject* born = makeImmutableArrayInstance(rt, ctx, data);
+    const proto::ProtoObject* born = arrayFromTemplate(rt, ctx, data);
     TransientPin pinBorn(ctx, born);
     return born->clone(ctx, /*isMutable=*/true);
 }
@@ -675,7 +687,7 @@ const proto::ProtoObject* makeImmutableArrayInstance(STRuntime& rt, proto::Proto
     if (!data) data = ctx->newList();
     // Pin the backing list across the setAttribute, which allocates.
     TransientPin pinData(ctx, reinterpret_cast<const proto::ProtoObject*>(data));
-    return rt.bootstrap().arrayTemplate->setAttribute(ctx, rt.bootstrap().sym.data, data->asObject(ctx));
+    return arrayFromTemplate(rt, ctx, data);
 }
 
 // --- refuseImmutableCollectionWrite — a write the receiver refused ----------
