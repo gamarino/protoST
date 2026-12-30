@@ -80,12 +80,11 @@ TEST_CASE("Values: a truncated scan is an error, never a smaller count",
 
 // Explicit-state spec §5.3, addendum A3: a value is born from the generated
 // constructor as one immutable object, so 10 000 births make no mutable. The
-// values are held in one pre-sized Array (one mutable) until ValueSequence
-// exists.
+// values are held in a ValueSequence, which is a value too.
 TEST_CASE("Values: value-class births add no mutable-table entry", "[values][handles]") {
     const char* setup = "Object valueSubclass: #Pt instanceVariableNames: 'x y'.";
     const char* body =
-        "| acc | acc := Array new: 10000. 1 to: 10000 do: [:i | acc at: i put: (Pt x: i y: i)]. acc.";
+        "| acc | acc := ValueSequence new. 1 to: 10000 do: [:i | acc := acc with: (Pt x: i y: i)]. acc.";
     Host births;
     const long long born = birthDelta(births, setup, body);
     Host handles;
@@ -108,8 +107,8 @@ TEST_CASE("Values: births through initialize add no mutable-table entry", "[valu
         "  low > high ifTrue: [ | t | t := low. low := high. high := t ].\n"
         "\n";
     const char* body =
-        "| acc | acc := Array new: 10000.\n"
-        "1 to: 10000 do: [:i | acc at: i put: (Span low: i + 1 high: i)].\n"
+        "| acc | acc := ValueSequence new.\n"
+        "1 to: 10000 do: [:i | acc := acc with: (Span low: i + 1 high: i)].\n"
         "((acc at: 7) low = 7 and: [(acc at: 7) high = 8]) ifFalse: [Error signal: 'not normalised'].\n"
         "acc.";
     Host births;
@@ -190,4 +189,44 @@ TEST_CASE("Values: withAll: with a Set argument adds no mutable", "[values][hand
     WARN("withAll: with a Set: births " << born << ", table entries " << entries);
     CHECK(born <= kHandleSlack);
     CHECK(entries <= kHandleSlack);
+}
+
+// Addendum §4.5, §6.2: every update of a ValueSequence births one immutable
+// object over the new ProtoList, and asValueSequence of an Array shares its
+// snapshot in one immutable object, so none of these phases makes a mutable.
+// Each phase keeps its final value (the conversions are kept in a
+// ValueSequence), so what it built is alive when it is counted.
+TEST_CASE("Values: ValueSequence updates add no mutable-table entry", "[values][handles]") {
+    struct Phase { const char* name; const char* setup; const char* body; };
+    const Phase phases[] = {
+        {"with:", "",
+         "| s | s := ValueSequence new.\n"
+         "1 to: 10000 do: [:i | s := s with: i].\n"
+         "(s size = 10000 and: [(s at: 777) = 777]) ifFalse: [Error signal: 'with: answered the wrong value'].\n"
+         "s."},
+        {"withAt:put:", "Smalltalk at: #Seq put: ((1 to: 10000) asValueSequence).",
+         "| s | s := Seq.\n"
+         "1 to: 10000 do: [:i | s := s withAt: i put: 0].\n"
+         "(s allSatisfy: [:e | e = 0]) ifFalse: [Error signal: 'withAt:put: answered the wrong value'].\n"
+         "s."},
+        {"withoutAt:", "Smalltalk at: #Seq put: ((1 to: 10000) asValueSequence).",
+         "| s | s := Seq.\n"
+         "1 to: 5000 do: [:i | s := s withoutAt: 1].\n"
+         "(s size = 5000 and: [s first = 5001]) ifFalse: [Error signal: 'withoutAt: answered the wrong value'].\n"
+         "s."},
+        {"asValueSequence", "Smalltalk at: #Arr put: (Array with: 1 with: 2 with: 3).",
+         "| kept | kept := ValueSequence new.\n"
+         "1 to: 10000 do: [:i | kept := kept with: Arr asValueSequence].\n"
+         "((kept at: 500) asArray = #(1 2 3)) ifFalse: [Error signal: 'asValueSequence answered the wrong value'].\n"
+         "kept."},
+    };
+    for (const Phase& p : phases) {
+        Host births;
+        const long long born = birthDelta(births, p.setup, p.body);
+        Host handles;
+        const long long entries = handleDelta(handles, p.setup, p.body);
+        WARN("ValueSequence " << p.name << ": births " << born << ", table entries " << entries);
+        CHECK(born <= kHandleSlack);
+        CHECK(entries <= kHandleSlack);
+    }
 }

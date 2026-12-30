@@ -2910,6 +2910,7 @@ Collection                    (abstract — the shared iteration protocol)
     OrderedCollection         growable, indexed
       SortedCollection        kept in order by a sort block
     Interval                  lazy arithmetic sequence
+    ValueSequence             a value: immutable, updates answer new ones (§9.11)
   HashedCollection            (abstract)
     Set                       deduplicating
     Bag                       counts duplicates
@@ -2917,7 +2918,8 @@ Collection                    (abstract — the shared iteration protocol)
 ```
 
 `Association` (a key/value pair) is a direct child of `Object`, not a
-collection.
+collection. Every collection above is a mutable wrapper except
+`ValueSequence`, which is a value (§9.10, §9.11).
 
 ### 9.1 Indexing
 
@@ -3122,18 +3124,163 @@ An `Association` is a key/value pair, produced by the `->` binary operator:
 
 It responds to `key`, `key:`, `value`, `value:`.
 
-### 9.10 Mutability
+### 9.10 Mutable wrappers and values
 
-protoCore primitive collections are immutable; a protoST collection is a
-*mutable wrapper* over an immutable primitive. A mutating operation (`add:`,
-`at:put:`, `removeFirst`, …) replaces the wrapped data with a new immutable
-snapshot via structural sharing — copy-on-write, no full rewrite. The wrapper
-object's identity is stable across mutations.
+protoCore's own collections are immutable: a protoCore list or map is never
+changed, and every "change" answers a new one that shares structure with the
+old (structural sharing, O(log n) per change). protoST offers two kinds of
+collection over them.
 
-A `String` is not wrapped this way: strings are immutable values (D34), and
+A **mutable wrapper** (`Array`, `OrderedCollection`, `Set`, `Bag`,
+`Dictionary`) is a mutable object that holds an immutable snapshot. A
+mutating operation (`add:`, `at:put:`, `removeFirst`, …) replaces the
+wrapped snapshot with the new one protoCore answers: copy-on-write, no full
+rewrite. The wrapper's identity is stable across mutations, and every holder
+of it sees each change. Being a mutable, it is registered in protoCore's
+global mutable table on its first write, and every write publishes a new
+state there.
+
+A **value** collection (`ValueSequence`, §9.11) is the snapshot itself,
+exposed as an immutable object. It never changes: an update (`with:`,
+`withAt:put:`, `withoutAt:` …) answers a new value, and an in-place mutator
+(`add:`, `at:put:` …) signals `ModificationForbidden` naming the update to
+use. A value needs no lock or proxy to be shared between actors or threads,
+and makes no entry in the mutable table.
+
+Converting between the two kinds shares the snapshot and copies no element:
+`anArray asValueSequence` and `aValueSequence asArray` are each one new
+object. A later write into the `Array` replaces the `Array`'s snapshot and
+never reaches the value.
+
+```smalltalk
+| a v |
+a := Array withAll: #(1 2 3).
+v := a asValueSequence.
+a at: 1 put: 99.
+v first                                          "=> 1"
+```
+
+A `String` is not wrapped either: strings are immutable values (D34), and
 `aString at: 1 put: $x` signals `ModificationForbidden`. Build strings with
 `,`, `WriteStream on: String new`, `String new: n withAll: $c` or
 `copyReplaceAll:with:`.
+
+### 9.11 Value collections
+
+A value collection is an immutable protoCore object holding the same
+snapshot a mutable collection holds, with an update protocol that answers new
+values. It is the collection counterpart of a value class (§4.14): a value
+class whose field holds a value collection is immutable all the way down.
+
+Three rules hold for every value collection:
+
+- **The receiver never changes.** Each update answers a new value of the
+  receiver's class.
+- **The identity rule.** An update that changes nothing answers the receiver
+  itself and allocates nothing: `withAt: i put: x` where element `i` is
+  already `==` to `x`, `without:` of an absent element, `withAll:` of an empty
+  collection.
+- **Mutators are refused.** Every selector that changes a collection in place
+  signals `ModificationForbidden` with a text that names the update to use;
+  a refusal is never a silent no-op.
+
+A value collection cannot be subclassed: `subclass:` and `valueSubclass:` on
+one signal `ValueSequence cannot be subclassed; hold one in a field of a
+value class instead`. A program that wants a named kind of sequence holds one
+in a field of a value class. Its name is reserved: `Object subclass:
+#ValueSequence` signals the same error.
+
+#### 9.11.1 `ValueSequence`
+
+An ordered, 1-indexed, immutable sequence, a `SequenceableCollection`.
+
+| Class side | Answers |
+|---|---|
+| `ValueSequence new` | the empty sequence |
+| `ValueSequence new: n` / `new: n withAll: x` | `n` elements, `nil` / `x` |
+| `ValueSequence with: a` … up to eight `with:` keywords | those elements |
+| `ValueSequence withAll: aCollection` | the elements of any collection, in its iteration order |
+
+Eight `with:` keywords cover a record of up to eight fields without a brace
+`{…}`, which would make a mutable `Array` first. Values are not interned:
+whether two empty sequences are `==` is not promised.
+
+The reads are `at:`, `first`, `last`, `size`, `isEmpty`, `notEmpty`,
+`includes:`, `indexOf:`, and the iteration protocol of §9.2 (`do:`,
+`collect:`, `select:`, `inject:into:`, `detect:` …). `collect:`, `select:`,
+`reject:` and `,` answer a `ValueSequence`. An index out of range signals
+`SubscriptOutOfBounds`, as `Array at:` does.
+
+The updates (indices are 1-based; each answers a new sequence):
+
+| Selector | Answers | protoCore operation |
+|---|---|---|
+| `with: x` / `withLast: x` | `x` appended | `appendLast` |
+| `withFirst: x` | `x` prepended | `appendFirst` |
+| `withAt: i put: x` | element `i` replaced by `x` | `setAt` |
+| `withAt: i insert: x` | `x` inserted before element `i`; `i` may be `size + 1` | `insertAt` |
+| `withoutAt: i` | element `i` removed | `removeAt` |
+| `withoutFirst` / `withoutLast` | the first / last element removed; an empty sequence signals `SubscriptOutOfBounds` | `removeFirst` / `removeLast` |
+| `withoutFrom: i to: j` | elements `i`..`j` removed | `removeSlice` |
+| `without: x` | every element `=` to `x` removed | a rebuild, O(n) |
+| `withAll: aCollection`, `, aCollection` | every element of `aCollection` appended | `extend` |
+| `copyFrom: i to: j` | elements `i`..`j` | `getSlice` |
+
+```smalltalk
+| s t |
+s := ValueSequence withAll: #(1 2 3).
+t := s withAt: 2 put: 9.
+s asArray                                        "=> #(1 2 3)"
+t asArray                                        "=> #(1 9 3)"
+(s withAt: 1 put: 1) == s                        "=> true"
+(s withoutFirst , #(7)) asArray                  "=> #(2 3 7)"
+(s collect: [ :e | e * 10 ]) printString         "=> 'a ValueSequence(10 20 30)'"
+```
+
+The refused mutators and the update each names:
+
+| Refused | Named update |
+|---|---|
+| `at:put:` | `withAt:put:` |
+| `add:`, `addLast:` | `with:` |
+| `addFirst:` | `withFirst:` |
+| `removeFirst` / `removeLast` | `withoutFirst` / `withoutLast` |
+| `remove:` | `without:` |
+| `removeAt:` | `withoutAt:` |
+| `add:beforeIndex:` | `withAt:insert:` |
+| `addAll:`, `addAllLast:` | `withAll:` |
+| `remove:ifAbsent:`, `removeAll:`, `removeAll`, `removeAllSuchThat:`, `sort`, `sort:`, `add:afterIndex:`, `removeFirst:`, `removeLast:`, `addAllFirst:` | none: the text ends `build a new one with the with… messages` |
+
+```smalltalk
+| s |
+s := ValueSequence with: 1.
+[s at: 1 put: 0] on: ModificationForbidden do: [ :e | e messageText ]  "=> 'a ValueSequence is a value: at:put: cannot change it; answer a new one with withAt:put:'"
+s first                                                                "=> 1"
+```
+
+`=` and `hash` are `SequenceableCollection`'s: equal when of the same species
+with equal elements in order, so two equal sequences find each other in a
+`Dictionary` or a `Set`, and `(ValueSequence withAll: #(1 2)) = #(1 2)` is
+`false`, as `#(1 2) = (OrderedCollection withAll: #(1 2))` is.
+Immutability is shallow: a `ValueSequence` holding an `OrderedCollection` can
+change its `=` and `hash` when that collection changes. `copy` and
+`shallowCopy` answer the receiver; `deepCopy` answers a sequence of the
+elements' `deepCopy`.
+
+Conversions:
+
+| Message | Receiver | Answers | Cost |
+|---|---|---|---|
+| `asValueSequence` | `Array`, `OrderedCollection` (and `SortedCollection`), `Bag` | a `ValueSequence` sharing the snapshot | O(1) |
+| `asValueSequence` | any other collection (`Interval`, `Set`, a user collection …) | its elements in iteration order | O(n) |
+| `asValueSequence` | a `ValueSequence` | the receiver | 0 |
+| `asArray`, `asOrderedCollection` | `ValueSequence` | a new mutable collection sharing the snapshot | O(1) |
+
+**Cost.** A `ValueSequence` is one immutable object over a protoCore list. An
+update costs the list operation of the table above (O(log n) cells) plus one
+object; it makes no mutable, so it never touches protoCore's global mutable
+table, while the same write on an `Array` also publishes a new state there.
+An update that changes nothing costs nothing.
 
 ---
 
@@ -3978,6 +4125,12 @@ See [§9](#9-collections) for the full per-class protocol. The shared iteration
 protocol (`do:`, `collect:`, `select:`, `reject:`, `detect:`, `detect:ifNone:`,
 `inject:into:`, `do:separatedBy:`, `count:`, `anySatisfy:`, `allSatisfy:`, `,`,
 `asArray`, `size`, `isEmpty`, `notEmpty`, `species`) is bound on `Collection`.
+`asValueSequence` is bound on `Collection` too (§9.11.1). `ValueSequence`
+adds the class-side `new`, `new:`, `new:withAll:`, `with:` (one to eight
+keywords) and `withAll:`, and the updates `with:`, `withFirst:`, `withLast:`,
+`withAt:put:`, `withAt:insert:`, `withoutAt:`, `withoutFirst`, `withoutLast`,
+`withoutFrom:to:`, `without:`, `withAll:`, `,` and `copyFrom:to:`; its
+in-place mutators signal `ModificationForbidden` (§9.11).
 
 ### 12.9 `Import`
 

@@ -95,6 +95,11 @@ struct Bootstrap {
     // prototypes' chains are final (no prototype is re-parented later).
     const proto::ProtoObject* closureTemplate    = nullptr;
     const proto::ProtoObject* arrayTemplate      = nullptr;
+    // The template of every ValueSequence (explicit state II, plan D-f): an
+    // immutable child of valueSequenceProto holding an empty ProtoList as
+    // `__data__`. A ValueSequence is this template with `__data__` replaced,
+    // never cloned mutable (CollectionSupport.h, makeValueSequence).
+    const proto::ProtoObject* valueSequenceTemplate = nullptr;
     // Track 2 slice a (COL-a): collection class hierarchy.
     //   Collection                 (abstract — shared iteration protocol)
     //     |-- SequenceableCollection (abstract — ordered, indexable)
@@ -127,6 +132,13 @@ struct Bootstrap {
     // collection — it supports `associationsDo:` and the `->` literal.
     const proto::ProtoObject* dictionaryProto             = nullptr;
     const proto::ProtoObject* associationProto            = nullptr;
+    // Explicit state II (addendum §4): the value collections.
+    //   SequenceableCollection
+    //     `-- ValueSequence          (immutable — ProtoList backing, update
+    //                                 protocol answering new values)
+    // The class itself is a mutable prototype, so primitives can be bound on
+    // it; its instances are immutable clones of valueSequenceTemplate.
+    const proto::ProtoObject* valueSequenceProto          = nullptr;
 
     // Call-form named-arg "unset" sentinel. The SEND_CALL dispatcher writes
     // this singleton into named-arg slots that the caller omitted; the

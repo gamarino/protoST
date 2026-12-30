@@ -1,6 +1,7 @@
 #pragma once
 // The few things a primitive file outside collection_prims.cpp needs to build
-// and read protoST collections from C++ (msgpack_prims.cpp is the user). The
+// and read protoST collections from C++ (msgpack_prims.cpp and
+// value_collection_prims.cpp are the users). The
 // representation (a mutable child of the class prototype holding `__data__`)
 // stays private to collection_prims.cpp; everything goes through here, so there
 // is one place that knows it.
@@ -10,6 +11,8 @@
 #include "protoCore.h"
 
 #include <cstddef>
+#include <functional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -64,5 +67,60 @@ const proto::ProtoObject* makeAssociationValue(STRuntime& rt, proto::ProtoContex
 bool isAssociation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o);
 const proto::ProtoObject* associationKey(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* assoc);
 const proto::ProtoObject* associationValue(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* assoc);
+
+// --- The value collections (explicit state II, addendum §4) -----------------
+
+// A new ValueSequence over `data` (nullptr: empty): one immutable object born
+// from Bootstrap::valueSequenceTemplate, never a mutable.
+const proto::ProtoObject* makeValueSequence(STRuntime& rt, proto::ProtoContext* ctx,
+                                            const proto::ProtoList* data);
+// True for a ValueSequence instance (not the class).
+bool isValueSequence(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o);
+
+// --- The collection core, shared with value_collection_prims.cpp -------------
+// (pre-flight ruling C4: exported from collection_prims.cpp, never
+// reimplemented.)
+
+// True for an object whose `__data__` is a ProtoList (Array,
+// OrderedCollection, Bag, ValueSequence), or a storeless instance of one of
+// the three mutable list-backed classes.
+bool isListBacked(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* obj);
+// True for a Set / Dictionary instance (or a subclass instance).
+bool isSetBacked(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* obj);
+bool isDictBacked(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* obj);
+// Iterates a collection's elements in order, as the derived protocol does;
+// `fn` answers false to stop. Answers true when it ran to completion.
+bool forEachCollectionElement(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* collection,
+                              const std::function<bool(const proto::ProtoObject*)>& fn);
+// The class prototype derived results of `r` are built from (`species`).
+const proto::ProtoObject* speciesProtoOf(STRuntime& rt, proto::ProtoContext* ctx,
+                                         const proto::ProtoObject* r);
+// An instance of `classProto` (a species) holding the accumulated `data`.
+const proto::ProtoObject* makeInstanceOfSpecies(STRuntime& rt, proto::ProtoContext* ctx,
+                                                const proto::ProtoObject* classProto,
+                                                const proto::ProtoList* data);
+// `n` elements, each `element` (nil for a class-side `new: n`), refused (an
+// Error naming `who`, such as "Array new:") when no heap could hold them.
+const proto::ProtoList* newFilledList(proto::ProtoContext* ctx, long long n, const proto::ProtoObject* element,
+                                      const char* who);
+// The write points of a mutable list-backed / hashed collection.
+void setData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
+             const proto::ProtoList* updated);
+void setHashedData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
+                   const proto::ProtoMap* updated, long long size);
+// The key semantics of every hashed collection: identity, then `=`, with a
+// numeric-aware hash (LANGUAGE.md §9.6).
+const proto::KeySemantics& stKeySemantics();
+// A new Association `key -> value`.
+const proto::ProtoObject* makeAssociation(STRuntime& rt, proto::ProtoContext* ctx,
+                                          const proto::ProtoObject* key,
+                                          const proto::ProtoObject* value);
+// A kernel class-side constructor's result re-made as an instance of the
+// receiving user subclass `cls` (no-op when `cls` is `base`).
+const proto::ProtoObject* instantiateAs(STRuntime& rt, proto::ProtoContext* ctx,
+                                        const proto::ProtoObject* cls,
+                                        const proto::ProtoObject* base,
+                                        const proto::ProtoObject* inst,
+                                        const std::string& selector);
 
 } // namespace protoST

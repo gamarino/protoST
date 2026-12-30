@@ -108,6 +108,10 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     // supporting `associationsDo:` and the `aKey -> aValue` literal.
     out.dictionaryProto             = const_cast<proto::ProtoObject*>(out.hashedCollectionProto)->newChild(ctx, /*isMutable=*/true);
     out.associationProto            = const_cast<proto::ProtoObject*>(out.objectProto)->newChild(ctx, /*isMutable=*/true);
+    // Explicit state II (addendum §4.3): `ValueSequence`, an immutable
+    // sequence. Its instances hold the same `__data__` ProtoList an Array
+    // holds, but are born immutable from valueSequenceTemplate (below).
+    out.valueSequenceProto          = const_cast<proto::ProtoObject*>(out.sequenceableCollectionProto)->newChild(ctx, /*isMutable=*/true);
 
     // Call-form unset sentinel. A unique mutable child of objectProto so the
     // dispatcher can identify it by pointer identity (`==` in protoST is
@@ -201,6 +205,7 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     stamp(out.bagProto,                    "Bag");
     stamp(out.dictionaryProto,             "Dictionary");
     stamp(out.associationProto,            "Association");
+    stamp(out.valueSequenceProto,          "ValueSequence");
     stamp(out.unsetMarker,                 "UnsetMarker");
     stamp(out.behaviorProto,               "Behavior");
     stamp(out.classProto,                  "Class");
@@ -320,8 +325,8 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
              out.collectionProto,
              out.sequenceableCollectionProto, out.hashedCollectionProto, out.arrayProto,
              out.orderedCollectionProto, out.intervalProto, out.setProto, out.bagProto,
-             out.dictionaryProto, out.associationProto, out.behaviorProto, out.classProto,
-             out.metaclassProto})
+             out.dictionaryProto, out.associationProto, out.valueSequenceProto,
+             out.behaviorProto, out.classProto, out.metaclassProto})
         ensureMetaclass(out, ctx, cls);
 
     // The closure and Array templates (Bootstrap.h). Their slots hold nil
@@ -338,6 +343,14 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
         const proto::ProtoObject* bare = out.arrayProto->newChild(ctx, /*isMutable=*/false);
         TransientPin pinBare(ctx, bare);
         out.arrayTemplate = bare->setAttribute(ctx, out.sym.data, ctx->newList()->asObject(ctx));
+    }
+    // The ValueSequence template holds an empty list, as the Array template
+    // does: an empty ValueSequence is then list-backed (isListBacked) and
+    // iterates its snapshot, never the user-collection path.
+    {
+        const proto::ProtoObject* bare = out.valueSequenceProto->newChild(ctx, /*isMutable=*/false);
+        TransientPin pinBare(ctx, bare);
+        out.valueSequenceTemplate = bare->setAttribute(ctx, out.sym.data, ctx->newList()->asObject(ctx));
     }
 }
 

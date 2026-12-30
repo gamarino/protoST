@@ -456,6 +456,11 @@ void checkModifierConflicts(STRuntime& rt, proto::ProtoContext* ctx, const proto
     });
 }
 
+// VC2 (addendum §7): the text of subclassing a kernel value collection.
+std::string valueCollectionSubclassRefusalText(const std::string& className) {
+    return className + " cannot be subclassed; hold one in a field of a value class instead";
+}
+
 // The marker of a class user code declared (after the kernel loaded), on
 // every path that builds one: M11 compares a redeclaration only with such a
 // class, so re-declaring a kernel class name defines a new class, as before.
@@ -485,19 +490,27 @@ void markUserDeclared(STRuntime& rt, proto::ProtoContext* ctx, const proto::Prot
 // reserved, so that the runtime's M14 signal and every `on:
 // UnsetConstantError do:` keep meaning the kernel class. Once the kernel is
 // loaded, a declaration under that name is refused: the Error is signalled in
-// place and its answer returned (nullptr means the name is free). Only this
-// name is reserved here; the other kernel class names are a recorded gap
-// (STATUS D64). The routes that bind a global directly (Smalltalk at:put:,
-// STORE_GLOBAL, addBehavior:) are refused by refuseReservedGlobalStore.
+// place and its answer returned (nullptr means the name is free). The kernel
+// value collections (addendum §8.1) are reserved too: declaring a class of
+// one of their names would redeclare the kernel class, so it signals VC2, the
+// text of subclassing one. Only these names are reserved here; the other
+// kernel class names are a recorded gap (STATUS D64). The routes that bind a
+// global directly (Smalltalk at:put:, STORE_GLOBAL, addBehavior:) are refused
+// for UnsetConstantError by refuseReservedGlobalStore.
 const proto::ProtoObject* refuseReservedClassName(STRuntime& rt, proto::ProtoContext* ctx,
                                                   const proto::ProtoObject* nameArg) {
     const proto::ProtoString* name = nameArg ? nameArg->asString(ctx) : nullptr;
-    if (!name || name->toStdString(ctx) != "UnsetConstantError") return nullptr;
+    if (!name) return nullptr;
+    const std::string text = name->toStdString(ctx);
+    const bool valueCollection = text == "ValueSequence";
+    if (text != "UnsetConstantError" && !valueCollection) return nullptr;
     const proto::ProtoObject* g = rt.globals();
     if (!g || g->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__kernel_loaded__"))
                   != PROTO_TRUE)
         return nullptr;
-    const proto::ProtoObject* v = signalErrorNamed(rt, ctx, "Error", kUnsetConstantErrorReservedText);
+    const proto::ProtoObject* v = signalErrorNamed(
+        rt, ctx, "Error", valueCollection ? valueCollectionSubclassRefusalText(text)
+                                          : std::string(kUnsetConstantErrorReservedText));
     return v ? v : PROTO_NONE;
 }
 
@@ -548,6 +561,20 @@ void refuseClassCreation(STRuntime& rt, proto::ProtoContext* ctx, const proto::P
                          const proto::ProtoObject* nameArg, DeclaredKind kind,
                          const proto::ProtoList* mixins) {
     const Bootstrap& b = rt.bootstrap();
+    // VC2 (addendum §4.9, pre-flight ruling C25): a value collection is never
+    // the superclass, or a mixin, of a class of either kind. Checked before
+    // V3 and V18, the more general refusals of the same declaration.
+    auto refuseValueCollection = [&](const proto::ProtoObject* parent) {
+        for (const proto::ProtoObject* vc : {b.valueSequenceProto})
+            if (parent && parent != PROTO_NONE && inheritsFromProto(ctx, parent, vc, b.objectProto))
+                throw ClassedErrorSignal("Error", valueCollectionSubclassRefusalText(ownClassName(b, ctx, vc)));
+    };
+    refuseValueCollection(superCls);
+    if (mixins) {
+        TransientPin pinMixins(ctx, reinterpret_cast<const proto::ProtoObject*>(mixins));
+        const proto::proto_ulong n = mixins->getSize(ctx);
+        for (proto::proto_ulong i = 0; i < n; ++i) refuseValueCollection(mixins->getAt(ctx, listIndex(i)));
+    }
     if (kind == DeclaredKind::Mutable) {
         auto refuseValueParent = [&](const proto::ProtoObject* parent) {
             if (isValueClass(rt, ctx, parent))

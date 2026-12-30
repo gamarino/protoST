@@ -61,6 +61,7 @@
 #include <algorithm>
 #include <vector>
 #include <cstdint>
+#include <functional>
 
 namespace protoST {
 
@@ -106,6 +107,8 @@ std::string withSelector(int argc) {
 // (M13, explicit-state spec §6.2) naming `selector`, as `new` and the
 // generated constructor run it; it answers nothing (nil) when a constant is
 // unset.
+} // namespace (the definitions below are exported through CollectionSupport.h)
+
 const proto::ProtoObject* instantiateAs(STRuntime& rt, proto::ProtoContext* ctx,
                                         const proto::ProtoObject* cls,
                                         const proto::ProtoObject* base,
@@ -138,6 +141,8 @@ const proto::ProtoObject* instantiateAs(STRuntime& rt, proto::ProtoContext* ctx,
         return checkConstantsSet(rt, ctx, cls, out, selector);
     return out;
 }
+
+namespace {
 
 // The same, with the key the runtime interned at bootstrap (Bootstrap::sym):
 // the hot primitives (at:, at:put:, size, new:) have the runtime at hand and
@@ -319,6 +324,8 @@ bool stIsIdentityKey(proto::ProtoContext*, const proto::ProtoObject*) {
     return false;
 }
 
+} // namespace (the definitions below are exported through CollectionSupport.h)
+
 const proto::KeySemantics& stKeySemantics() {
     // Function pointers only: no ProtoSpace-bound state, so a static is safe
     // here where a cached symbol would not be (deviation D2).
@@ -326,6 +333,8 @@ const proto::KeySemantics& stKeySemantics() {
         stIsIdentityKey, stKeyHash, stKeyEquals};
     return semantics;
 }
+
+namespace {
 
 // The backing ProtoMap of a Set or Dictionary instance. A missing or nil
 // `__data__` yields a fresh empty map -- defensive, like arrayData.
@@ -348,6 +357,8 @@ long long hashedSize(STRuntime& rt, proto::ProtoContext* ctx, const proto::Proto
 // The single write point for both hashed collections: the new map and the new
 // entry count are published together, so no mutator can update one and forget
 // the other.
+} // namespace (the definitions below are exported through CollectionSupport.h)
+
 void setHashedData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
                    const proto::ProtoMap* updated, long long size) {
     TransientPin pinUpdated(
@@ -360,6 +371,8 @@ void setHashedData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoOb
     const proto::ProtoObject* values[2] = {updated->asObject(ctx), sizeVal};
     coll->setAttributes(ctx, 2, names, values);
 }
+
+namespace {
 
 // True when `obj` descends from `target`, stopping at protoST's Object root
 // (the protoCore prototypes above it have a self-referential root, so an
@@ -377,6 +390,8 @@ bool descendsFrom(proto::ProtoContext* ctx, const proto::ProtoObject* obj,
 }
 
 // True when `obj` is a `Set` instance (or a Set subclass instance).
+} // namespace (the definitions below are exported through CollectionSupport.h)
+
 bool isSetBacked(STRuntime& rt, proto::ProtoContext* ctx,
                  const proto::ProtoObject* obj) {
     if (!obj) return false;
@@ -391,6 +406,8 @@ bool isDictBacked(STRuntime& rt, proto::ProtoContext* ctx,
     return descendsFrom(ctx, obj, rt.bootstrap().dictionaryProto,
                         rt.bootstrap().objectProto);
 }
+
+namespace {
 
 using HashedEntry = std::pair<const proto::ProtoObject*, const proto::ProtoObject*>;
 
@@ -452,6 +469,8 @@ const proto::ProtoObject* hashedEntries(STRuntime& rt, proto::ProtoContext* ctx,
 // user-collection path of forEachElement, whose `do:` is the native `do:`
 // itself, and recursed until the stack depth was exceeded. The class is read
 // only when the store is absent, so a filled collection costs nothing more.
+} // namespace (the definitions below are exported through CollectionSupport.h)
+
 bool isListBacked(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* obj) {
     if (!obj) return false;
     const proto::ProtoObject* d = obj->getAttribute(ctx, dataKey(rt));
@@ -472,6 +491,8 @@ void setData(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* 
     const_cast<proto::ProtoObject*>(coll)->setAttribute(
         ctx, dataKey(rt), updated->asObject(ctx));
 }
+
+namespace {
 
 // --- Interval backing — a LAZY collection (no `__data__`) ------------------
 //
@@ -590,6 +611,27 @@ const proto::ProtoObject* makeArrayInstance(STRuntime& rt,
     return born->clone(ctx, /*isMutable=*/true);
 }
 
+// --- makeValueSequence — the canonical ValueSequence constructor -----------
+//
+// A ValueSequence is the `born` object above, from the ValueSequence template
+// and without the clone (addendum §4.3): one immutable object over `data`. No
+// mutable is made, so no state is ever published into protoCore's global
+// mutable table. Every ValueSequence birth (constructors, updates,
+// conversions, derived results) routes through here.
+const proto::ProtoObject* makeValueSequence(STRuntime& rt, proto::ProtoContext* ctx,
+                                            const proto::ProtoList* data) {
+    if (!data) data = ctx->newList();
+    TransientPin pinData(ctx, reinterpret_cast<const proto::ProtoObject*>(data));
+    return rt.bootstrap().valueSequenceTemplate->setAttribute(ctx, rt.bootstrap().sym.data,
+                                                              data->asObject(ctx));
+}
+
+bool isValueSequence(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o) {
+    if (!o || o == PROTO_NONE || !proto::ProtoObject::isCellPointer(o)) return false;
+    const Bootstrap& b = rt.bootstrap();
+    return o != b.valueSequenceProto && descendsFrom(ctx, o, b.valueSequenceProto, b.objectProto);
+}
+
 // --- makeInstanceOfSpecies — wrap accumulated elements as the target class --
 //
 // The derived protocol (`collect:`/`select:`/`reject:`/`,`) accumulates result
@@ -608,6 +650,11 @@ const proto::ProtoObject* makeInstanceOfSpecies(STRuntime& rt,
     if (!data) data = ctx->newList();
     TransientPin pinData(
         ctx, reinterpret_cast<const proto::ProtoObject*>(data));
+
+    // A value species is born immutable, never through newChild(ctx, true)
+    // (plan decision D-g): the accumulated list is its snapshot.
+    if (classProto == rt.bootstrap().valueSequenceProto)
+        return makeValueSequence(rt, ctx, data);
 
     // Set species: convert the accumulated ProtoList into a deduplicating
     // ProtoMap, then store that (with its entry count) under `__data__`.
@@ -670,6 +717,8 @@ namespace {
 // `Dictionary` resolves to `arrayProto` here, so `collect:`/`select:` over a
 // dictionary's values produce an `Array`. `select:` losing the keys is the
 // documented limitation of this slice.
+} // namespace (the definitions below are exported through CollectionSupport.h)
+
 const proto::ProtoObject* speciesProtoOf(STRuntime& rt, proto::ProtoContext* ctx,
                                          const proto::ProtoObject* r) {
     const proto::ProtoObject* ocProto    = rt.bootstrap().orderedCollectionProto;
@@ -677,11 +726,14 @@ const proto::ProtoObject* speciesProtoOf(STRuntime& rt, proto::ProtoContext* ctx
     const proto::ProtoObject* setProto   = rt.bootstrap().setProto;
     const proto::ProtoObject* bagProto   = rt.bootstrap().bagProto;
     const proto::ProtoObject* dictProto  = rt.bootstrap().dictionaryProto;
+    const proto::ProtoObject* vseqProto  = rt.bootstrap().valueSequenceProto;
     const proto::ProtoObject* objProto   = rt.bootstrap().objectProto;
     const proto::ProtoObject* prev       = nullptr;
     for (const proto::ProtoObject* p = r; p && p != PROTO_NONE && p != prev;
          prev = p, p = p->getPrototype(ctx)) {
         if (p == ocProto)    return ocProto;
+        // A ValueSequence's derived results are ValueSequences (addendum §4.6).
+        if (p == vseqProto)  return vseqProto;
         if (p == arrayProto) return arrayProto;
         if (p == setProto)   return setProto;
         if (p == bagProto)   return bagProto;
@@ -693,6 +745,8 @@ const proto::ProtoObject* speciesProtoOf(STRuntime& rt, proto::ProtoContext* ctx
     }
     return arrayProto;
 }
+
+namespace {
 
 // --- forEachElement — the shared iteration core ----------------------------
 //
@@ -883,14 +937,16 @@ const proto::ProtoObject* prim_Array_do(STRuntime& rt, proto::ProtoContext* ctx,
 // STATUS D52), where a send to `Array` or to a user subclass looks them up,
 // exactly as `Counter class >> startingAt:` is installed.
 
-// Array new: n → an Array of `n` nil elements.
-const proto::ProtoObject* prim_Array_classNew(STRuntime& rt, proto::ProtoContext* ctx,
-                                              const proto::ProtoObject* cls,
-                                              const proto::ProtoObject* const* a,
-                                              int argc) {
-    if (argc != 1) throw NativeError("new: expects 1 arg (size)");
-    long long n = a[0]->asLong(ctx);
-    if (n < 0) throw NativeError("Array new: negative size");
+} // namespace (the definition below is exported through CollectionSupport.h)
+
+// The list of `n` elements, each `element` (nil for a class-side `new:`), of a
+// class-side constructor (`who` names it in the errors: "Array new:",
+// "ValueSequence new:withAll:"). `element` is an argument of the caller's
+// primitive, so the caller's frame keeps it alive.
+const proto::ProtoList* newFilledList(proto::ProtoContext* ctx, long long n, const proto::ProtoObject* element,
+                                      const char* who) {
+    if (!element) element = PROTO_NONE;
+    if (n < 0) throw NativeError(std::string(who) + " negative size");
     // A size the heap can never take is refused before anything is allocated
     // (reviews R3-2, R4-1, R5-1, R6-1): `Array new: 3000000000` used to build
     // an 8n-byte vector and then the list, and ended in protoCore's
@@ -922,7 +978,7 @@ const proto::ProtoObject* prim_Array_classNew(STRuntime& rt, proto::ProtoContext
     // catchable out-of-memory; both are queued as protoCore follow-ups
     // (review round 5).
     if (n > static_cast<long long>(UINT32_MAX))
-        throw NativeError("Array new: " + std::to_string(n)
+        throw NativeError(std::string(who) + " " + std::to_string(n)
                           + " elements is beyond protoCore's list limit of "
                           + std::to_string(UINT32_MAX));
     // Up to 8 elements (one or two cells) nothing is checked: reading the
@@ -951,7 +1007,7 @@ const proto::ProtoObject* prim_Array_classNew(STRuntime& rt, proto::ProtoContext
         const long long need =
             n * static_cast<long long>(std::bit_width(static_cast<unsigned long long>(n)));
         if (ceiling > 0 && need > ceiling)
-            throw NativeError("Array new: " + std::to_string(n) + " elements need about "
+            throw NativeError(std::string(who) + " " + std::to_string(n) + " elements need about "
                               + std::to_string(need)
                               + " cells while the list is built, more than the whole heap "
                                 "can hold (limit " + std::to_string(limit) + " cells"
@@ -965,23 +1021,35 @@ const proto::ProtoObject* prim_Array_classNew(STRuntime& rt, proto::ProtoContext
     }
     // One bulk construction (0.10.0): a single cell up to 5 elements, the
     // protoCore builder beyond, instead of n appendLast copies. The elements
-    // are all nil, which needs no rooting.
+    // are all `element`, which the caller keeps alive.
     const proto::ProtoList* data;
     if (n <= 8) {
-        const proto::ProtoObject* nils[8] = { PROTO_NONE, PROTO_NONE, PROTO_NONE, PROTO_NONE,
-                                              PROTO_NONE, PROTO_NONE, PROTO_NONE, PROTO_NONE };
+        const proto::ProtoObject* nils[8] = { element, element, element, element,
+                                              element, element, element, element };
         data = ctx->newList(static_cast<unsigned>(n), nils);
     } else {
         // Within the ceiling the memory may still not be there: the C++
         // allocation failing is an Error too, not a terminate.
         try {
-            std::vector<const proto::ProtoObject*> nils(static_cast<std::size_t>(n), PROTO_NONE);
+            std::vector<const proto::ProtoObject*> nils(static_cast<std::size_t>(n), element);
             data = ctx->newList(static_cast<unsigned>(n), nils.data());
         } catch (const std::bad_alloc&) {
-            throw NativeError("Array new: not enough memory for " + std::to_string(n)
+            throw NativeError(std::string(who) + " not enough memory for " + std::to_string(n)
                               + " elements");
         }
     }
+    return data;
+}
+
+namespace {
+
+// Array new: n → an Array of `n` nil elements.
+const proto::ProtoObject* prim_Array_classNew(STRuntime& rt, proto::ProtoContext* ctx,
+                                              const proto::ProtoObject* cls,
+                                              const proto::ProtoObject* const* a,
+                                              int argc) {
+    if (argc != 1) throw NativeError("new: expects 1 arg (size)");
+    const proto::ProtoList* data = newFilledList(ctx, a[0]->asLong(ctx), PROTO_NONE, "Array new:");
     return instantiateAs(rt, ctx, cls, rt.bootstrap().arrayProto, makeArrayInstance(rt, ctx, data), "new:");
 }
 
@@ -1671,6 +1739,8 @@ const proto::ProtoString* assocValueKey(STRuntime& rt) {
 }
 
 // makeAssociation — build a fresh Association instance for `key -> value`.
+} // namespace (the definitions below are exported through CollectionSupport.h)
+
 const proto::ProtoObject* makeAssociation(STRuntime& rt, proto::ProtoContext* ctx,
                                           const proto::ProtoObject* key,
                                           const proto::ProtoObject* value) {
@@ -1688,6 +1758,8 @@ const proto::ProtoObject* makeAssociation(STRuntime& rt, proto::ProtoContext* ct
         ctx, assocValueKey(rt), value);
     return assoc;
 }
+
+namespace {
 
 // aKey -> aValue → a fresh Association. Bound as a binary primitive on
 // `objectProto`, so any object is a valid association key.
@@ -2862,6 +2934,11 @@ void installCollectionPrimitives(STRuntime& rt) {
 }
 
 // --- the narrow surface other primitive files use (CollectionSupport.h) -----
+
+bool forEachCollectionElement(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* collection,
+                              const std::function<bool(const proto::ProtoObject*)>& fn) {
+    return forEachElement(rt, ctx, collection, fn);
+}
 
 bool inheritsFromProto(proto::ProtoContext* ctx, const proto::ProtoObject* obj,
                        const proto::ProtoObject* target, const proto::ProtoObject* objectProto) {

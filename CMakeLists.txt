@@ -265,6 +265,7 @@ add_library(protost_runtime STATIC
     src/primitives/state_prims.cpp
     src/primitives/exception_prims.cpp
     src/primitives/collection_prims.cpp
+    src/primitives/value_collection_prims.cpp
     src/primitives/io_prims.cpp
     src/primitives/bytes_prims.cpp
     src/primitives/binfile_prims.cpp

@@ -63,8 +63,26 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `selectors` and `includesSelector:` list the class's own methods, not the
   readers, `=` and `hash` of its hidden parent, and `lookupSelector:`
   answers the value class asked.
+- **`ValueSequence`, an immutable sequence** (`docs/LANGUAGE.md` §9.10,
+  §9.11.1, STATUS D75): `ValueSequence with: 1 with: 2` (up to eight
+  `with:`), `new`, `new:`, `new:withAll:` and `withAll:` build one; `with:`,
+  `withFirst:`, `withAt:put:`, `withAt:insert:`, `withoutAt:`,
+  `withoutFirst`, `withoutLast`, `withoutFrom:to:`, `without:`, `withAll:`,
+  `,` and `copyFrom:to:` answer a new one, or the receiver when nothing
+  changes, and make no mutable object. Its in-place mutators (`at:put:`,
+  `add:`, `removeFirst`, `sort` …) signal `ModificationForbidden` naming the
+  update to use (VC1). `collect:`, `select:`, `reject:` and `,` answer a
+  `ValueSequence`. `asValueSequence` (any collection; an `Array` or
+  `OrderedCollection` shares its snapshot) and `asArray` /
+  `asOrderedCollection` of a `ValueSequence` convert without copying
+  elements. `subclass:` and `valueSubclass:` on it signal VC2.
 
 ### Changed
+
+- **New global `ValueSequence`.** A program that declares a class of that
+  name now meets the kernel class: `Object subclass: #ValueSequence` signals
+  `ValueSequence cannot be subclassed; hold one in a field of a value class
+  instead`. Rename the class.
 
 - `derivedNames:` and `valueSubclass:` in a class declaration are no longer
   parse errors (`unknown keyword in class declaration`), and a top-level
