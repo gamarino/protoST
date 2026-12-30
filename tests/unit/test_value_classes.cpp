@@ -321,3 +321,27 @@ TEST_CASE("ValueClasses: only the instance-side initialize of a value class is p
     CHECK_FALSE(methodModule(*bc, "Pt>>initialize").isPrebirth());   // the class-side one
     CHECK_FALSE(methodModule(*bc, "Acc>>initialize").isPrebirth());
 }
+
+// Explicit-state II, Task 5 (review fix 1): an initialize installed before
+// its class was redeclared with other fields (a later REPL input or module)
+// was compiled for the old fields. The construction refuses to run it, with
+// the pinned text, instead of running it on the wrong fields.
+TEST_CASE("ValueClasses: an initialize compiled for the old fields is refused at construction",
+          "[value_classes]") {
+    protoSTTest::Host h;
+    h.run("Object valueSubclass: #VcStalePt instanceVariableNames: 'x y'.\n"
+          "VcStalePt >> initialize\n  x := x + 1\n");
+    const proto::ProtoObject* before = h.run("(VcStalePt x: 1 y: 2) x");
+    CHECK(before == h.ctx()->fromLong(2));
+    h.run("Object valueSubclass: #VcStalePt instanceVariableNames: 'x y z'.");
+    const proto::ProtoObject* text =
+        h.run("[VcStalePt x: 1 y: 2 z: 3] on: Error do: [:e | e messageText]");
+    REQUIRE(text != nullptr);
+    REQUIRE(text->asString(h.ctx()) != nullptr);
+    CHECK(text->asString(h.ctx())->toStdString(h.ctx())
+          == "the initialize of the value class VcStalePt was compiled for other fields than it "
+             "has now; define it again");
+    // Defining it again for the new fields makes the class constructible.
+    h.run("VcStalePt >> initialize\n  z := x + y\n");
+    CHECK(h.run("(VcStalePt x: 1 y: 2 z: 0) z") == h.ctx()->fromLong(3));
+}

@@ -1972,6 +1972,14 @@ or a top-level message form with a literal class name (§4.14.1). An
 `initialize` for a value class bound any other way (`Smalltalk at: #K put:
 (Object valueSubclass: #K …)`) is refused when it is installed (V9).
 
+An `initialize` is compiled for the fields its class has at that moment. If
+the class is later redeclared with other fields (a later REPL input or
+module) and keeps that `initialize`, a construction signals an `Error`
+naming the class, `the initialize of the value class Pt was compiled for
+other fields than it has now; define it again` (V21), as a constructor left
+out of date by a redeclaration does (§4.14.2); defining `initialize` again
+makes the class constructible.
+
 #### 4.14.4 Compile-time rules
 
 In any method of a value class, and in any block in it, assigning a field is
@@ -1987,6 +1995,7 @@ analysis (§4.5) for a value class, since nothing is assigned.
 | V9 | `initialize` for a value class the compiler could not identify | install error | `initialize of the value class K must be compiled with its class declaration in view (line N)` |
 | V10 | `self`, `super` or `thisContext` in a value class's `initialize` | compile error | `self is not available in initialize of the value class Pt: the value does not exist yet (line N)` |
 | V11 | `initialize` sent to a value | `Error` | `initialize of the value class Pt runs only before birth, from x:y:` |
+| V21 | a construction after a redeclaration with other fields left the class's `initialize` compiled for the old ones | `Error` | `the initialize of the value class Pt was compiled for other fields than it has now; define it again` |
 | V12 | assigning a field outside `initialize` | compile/install error | `cannot assign to the field 'x' of the value class Pt: a value is complete at birth; answer a new one with withX: (line N)`; for a derived field the text ends `a value is complete at birth; initialize derives it (line N)` |
 
 ---
