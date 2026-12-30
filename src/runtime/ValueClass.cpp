@@ -585,7 +585,9 @@ const proto::ProtoObject* prim_Value_withField(STRuntime& rt, proto::ProtoContex
 // `r withAll: pairs` (spec §5.4): several fields replaced in one birth. The
 // argument is a Dictionary, whose entries are read from its map (pre-flight
 // ruling C20: never through `associations`, which makes one mutable per
-// entry), or a collection of Associations. Every check is made before
+// entry), or a kernel collection of Associations (an Array, an
+// OrderedCollection, a Bag, a Set), read from its immutable snapshot. Every
+// check is made before
 // anything runs: V17 (an element that is not an Association, an argument that
 // is not a collection), V14 (a key that names no field), V15 (a derived
 // field), V16 (a field named twice). The receiver answers itself when every
@@ -608,19 +610,16 @@ const proto::ProtoObject* prim_Value_withAll(STRuntime& rt, proto::ProtoContext*
     if (isChained(ctx, arg) && isDictionary(rt, ctx, arg)) {
         pinData.reset(dictionaryEntries(rt, ctx, arg, pairs));
     } else if (isChained(ctx, arg) && inheritsFromProto(ctx, arg, b.collectionProto, b.objectProto)) {
-        const proto::ProtoObject* seq = arg;
-        if (!isArrayOrOrdered(rt, ctx, seq)) {
-            // Any other collection gives its elements as an Array.
-            bool understood = false;
-            seq = sendDynamic(rt, ctx, arg, proto::ProtoString::createSymbol(ctx, "asArray"), nullptr, 0,
-                              &understood);
-            if (!understood || !isChained(ctx, seq) || !isArrayOrOrdered(rt, ctx, seq)) malformed(arg);
-        }
-        const proto::ProtoList* elements = arrayOrOrderedElements(rt, ctx, seq);
-        pinData.reset(asRootable(elements));
-        const proto::proto_ulong n = elements ? elements->getSize(ctx) : 0;
-        for (proto::proto_ulong i = 0; i < n; ++i) {
-            const proto::ProtoObject* e = elements->getAt(ctx, listIndex(i));
+        // Any other kernel collection is read from its immutable snapshot
+        // (its list, or its hashed elements), never converted: an update
+        // creates no mutable. A collection without a native store could
+        // only be walked through its do:, which gathers into a mutable, so
+        // it is refused with V17.
+        std::vector<const proto::ProtoObject*> elements;
+        const proto::ProtoObject* snapshot = nullptr;
+        if (!collectionElementsWithoutMutable(rt, ctx, arg, elements, snapshot)) malformed(arg);
+        pinData.reset(snapshot);
+        for (const proto::ProtoObject* e : elements) {
             if (!e || !isChained(ctx, e) || !isAssociation(rt, ctx, e)) malformed(e ? e : PROTO_NONE);
             pairs.emplace_back(associationKey(rt, ctx, e), associationValue(rt, ctx, e));
         }

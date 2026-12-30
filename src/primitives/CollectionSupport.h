@@ -37,6 +37,18 @@ const proto::ProtoList* arrayOrOrderedElements(STRuntime& rt, proto::ProtoContex
 // same pointer protoCore uses for it, typed as an object.
 const proto::ProtoObject* asRootable(const proto::ProtoList* list);
 
+// The elements of a kernel collection read from its immutable snapshot,
+// creating no mutable object: an Array, OrderedCollection or Bag (its list),
+// a Set (its elements), a Dictionary (its values) or an Interval (computed).
+// `snapshot` receives the store the elements point into (nullptr when there
+// is none); the caller keeps it pinned while it uses `out`. Answers false,
+// leaving `out` empty, for any other object, including a user Collection
+// subclass without a native store, which can only be walked through its
+// do: (which gathers into a mutable collection).
+bool collectionElementsWithoutMutable(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
+                                      std::vector<const proto::ProtoObject*>& out,
+                                      const proto::ProtoObject*& snapshot);
+
 // True for a Dictionary (or subclass) instance; its entries in protoCore's
 // order, which is unspecified.
 bool isDictionary(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o);

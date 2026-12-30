@@ -2877,6 +2877,43 @@ void dictionaryPut(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoOb
     dictStore(rt, ctx, dict, key, value);
 }
 
+bool collectionElementsWithoutMutable(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
+                                      std::vector<const proto::ProtoObject*>& out,
+                                      const proto::ProtoObject*& snapshot) {
+    snapshot = nullptr;
+    if (!coll || coll == PROTO_NONE) return false;
+    // The same arms as forEachElement, without its last one (a user
+    // collection iterated through its do:, which gathers into a mutable).
+    if (isIntervalBacked(rt, ctx, coll)) {
+        const long long start = intervalAttr(rt, ctx, coll, intervalStartKey(rt), 1);
+        const long long stop  = intervalAttr(rt, ctx, coll, intervalStopKey(rt), 0);
+        const long long step  = intervalAttr(rt, ctx, coll, intervalStepKey(rt), 1);
+        const long long n     = intervalSize(start, stop, step);
+        long long cur = start;
+        for (long long i = 0; i < n; ++i, cur += step) out.push_back(ctx->fromLong(cur));
+        return true;
+    }
+    if (isListBacked(rt, ctx, coll)) {
+        const proto::ProtoList* data = arrayData(rt, ctx, coll);
+        snapshot = reinterpret_cast<const proto::ProtoObject*>(data);
+        const proto::proto_ulong n = data->getSize(ctx);
+        out.reserve(static_cast<size_t>(n));
+        for (proto::proto_ulong i = 0; i < n; ++i) {
+            const proto::ProtoObject* e = data->getAt(ctx, listIndex(i));
+            out.push_back(e ? e : PROTO_NONE);
+        }
+        return true;
+    }
+    if (isSetBacked(rt, ctx, coll) || isDictBacked(rt, ctx, coll)) {
+        const bool set = isSetBacked(rt, ctx, coll);
+        std::vector<HashedEntry> entries;
+        snapshot = hashedEntries(rt, ctx, coll, entries);
+        for (const HashedEntry& e : entries) out.push_back(set ? e.first : e.second);
+        return true;
+    }
+    return false;
+}
+
 bool isArrayOrOrdered(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o) {
     if (!o || o == PROTO_NONE) return false;
     const Bootstrap& b = rt.bootstrap();

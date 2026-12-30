@@ -2015,10 +2015,15 @@ A value never changes; an update answers a new value (spec §5.4).
   There is one `withX:` per non-derived field, own and inherited
   (`lowBound` gives `withLowBound:`, `_oid` gives `with_oid:`).
 - **`withAll:`** changes several fields in one birth. Its argument is a
-  collection of `field -> value` associations (`{ #low -> 5. #high -> 10 }`,
-  an `OrderedCollection`), or a `Dictionary`, whose entries are taken. A key
-  is a `Symbol` or a `String`. Every pre-birth initializer runs once, over
-  the final values.
+  `Dictionary`, whose entries are taken, or a kernel collection of
+  `field -> value` associations: an `Array` (`{ #low -> 5. #high -> 10 }`),
+  an `OrderedCollection`, a `Bag` or a `Set`. A key is a `Symbol` or a
+  `String`. Every pre-birth initializer runs once, over the final values.
+  The argument is read from its own immutable snapshot, never converted, so
+  `withAll:` itself makes no mutable object. A `Collection` subclass of the
+  program's own without a native store (one that only defines `do:`) is
+  refused with V17: walking it would gather its elements into a mutable
+  collection; pass `aPairs asArray` instead.
 - **The fields are read raw.** Both read the receiver's fields themselves,
   never its readers, so an overridden reader does not leak into the copy.
 - **Identity.** When the new value is identical (`==`) to the current one,
@@ -2063,11 +2068,12 @@ The checks of `withAll:` are all made before anything runs; each signals an
 | V14 | a key that names no field of the receiver's class | `withAll: Bounds has no field 'width'` |
 | V15 | a key that names a derived field (`initialize` computes it, it is never given) | `withAll: 'area' is a derived field of Rect; initialize computes it` |
 | V16 | a field named twice, even with the same value (`#low` and `'low'` are one name) | `withAll: names the field 'low' of Bounds twice` |
-| V17 | an element that is not an `Association`, or an argument that is not a collection | `withAll: expects field -> value Associations, not 3` |
+| V17 | an element that is not an `Association`, an argument that is not a collection, or a program's `Collection` subclass without a native store | `withAll: expects field -> value Associations, not 3` |
 
 A brace literal of associations creates a mutable `Array` and mutable
-`Association`s for the call; a `Dictionary` argument built once can be
-passed to many `withAll:` sends, which read its entries directly.
+`Association`s for the call, in the caller; a `Dictionary` or `Set`
+argument built once can be passed to many `withAll:` sends, which read its
+entries directly and make no mutable.
 
 #### 4.14.6 Equality, copying, no freeze
 

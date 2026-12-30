@@ -170,3 +170,24 @@ TEST_CASE("Values: copies, = and hash of values add no mutable-table entry", "[v
     CHECK(born <= kHandleSlack);
     CHECK(entries <= kHandleSlack);
 }
+
+// Fix round 1 ruling on withAll:: a Set argument (one mutable, built once
+// outside the loop) is read from its immutable snapshot, never converted
+// with asArray, so 1 000 updates, each a birth, make no mutable.
+TEST_CASE("Values: withAll: with a Set argument adds no mutable", "[values][handles]") {
+    const char* setup = "Object valueSubclass: #Pt instanceVariableNames: 'x y'.";
+    const char* body =
+        "| s q |\n"
+        "s := Set new. s add: #y -> 5.\n"
+        "q := Pt x: 1 y: 2.\n"
+        "1 to: 1000 do: [:i | q := (q withY: 0) withAll: s.\n"
+        "  q y = 5 ifFalse: [Error signal: 'withAll: answered the wrong value']].\n"
+        "q.";
+    Host births;
+    const long long born = birthDelta(births, setup, body);
+    Host handles;
+    const long long entries = handleDelta(handles, setup, body);
+    WARN("withAll: with a Set: births " << born << ", table entries " << entries);
+    CHECK(born <= kHandleSlack);
+    CHECK(entries <= kHandleSlack);
+}
