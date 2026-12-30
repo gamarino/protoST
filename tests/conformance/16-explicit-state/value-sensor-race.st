@@ -7,8 +7,10 @@
  mix of two, so no snapshot violates the invariant. Every actor reports the
  work it did, and the program prints { violations. writes. reads }. The
  final Gauge is checked too: its high is the largest value any writer drew,
- recomputed from the same seeds."
-Object valueSubclass: #Gauge instanceVariableNames: 'low high last'.
+ recomputed from the same seeds, and its count is 10,000: count is a field
+ every record: increments, so an update that update:with: lost (a writer
+ overwriting a newer version) would leave it short."
+Object valueSubclass: #Gauge instanceVariableNames: 'low high last count'.
 
 Gauge >> initialize
   (low <= last and: [last <= high]) ifFalse: [
@@ -17,11 +19,11 @@ Gauge >> initialize
 Object subclass: #Sensor atomicNames: 'gauge'.
 
 Sensor >> initialize
-  self compareAndSet: #gauge from: nil to: (Gauge low: 0 high: 0 last: 0).
+  self compareAndSet: #gauge from: nil to: (Gauge low: 0 high: 0 last: 0 count: 0).
 
 Sensor >> record: x
   ^ self update: #gauge with: [:g |
-      Gauge low: (g low min: x) high: (g high max: x) last: x].
+      Gauge low: (g low min: x) high: (g high max: x) last: x count: g count + 1].
 
 Sensor >> snapshot
   ^ gauge.
@@ -59,6 +61,6 @@ top := 0.
   rng := Random seed: 1000 + i.
   1 to: 2500 do: [:j | top := top max: (rng between: 0 and: 100000)]].
 final := s snapshot.
-(final high = top and: [final low = 0 and: [final low <= final last and: [final last <= final high]]])
+(final high = top and: [final count = 10000 and: [final low = 0 and: [final low <= final last and: [final last <= final high]]]])
   ifTrue: [{violations. writes. reads}]
-  ifFalse: [{#finalGauge. final low. final high. final last. top}]
+  ifFalse: [{#finalGauge. final low. final high. final last. final count. top}]

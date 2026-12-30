@@ -2215,9 +2215,11 @@ is lost.
 The conformance programs `16-explicit-state/value-shared-between-actors.st`
 (one value read by 16 actors), `value-sensor-race.st` (§10.9's sensor with a
 `Gauge` value, 4 writer and 4 reader actors, no snapshot ever breaking
-`low <= last <= high`) and `value-births-under-gc-pressure.st` (values born
-on one actor and read on another under a small heap limit) check this, and
-run under ThreadSanitizer with no report (§9.11 has the value-collection
+`low <= last <= high` and no update lost) and
+`value-births-under-gc-pressure.st` (60,000 values born on one actor and read
+on another, with a heap limit low enough that the collector runs during the
+exchange: 2 collections, measured with `PROTOCORE_HEAP_TRACE=1`) check this,
+and run under ThreadSanitizer with no report (§9.11 has the value-collection
 counterparts).
 
 ---
@@ -3551,8 +3553,9 @@ itself (the identity rule) and the update installs the same map. Run by 8
 actors with 1,000 distinct keys each, the same `Registry` ends with exactly
 8,000 entries (`18-value-collections/vmap-in-atomic-race.st`);
 `vcoll-shared-actors-gc.st` has 8 actors fold one 1,000-entry `ValueMap` and
-one 1,000-element `ValueSequence` while a ninth churns new collections
-under a small heap limit, and every actor answers the same checksum. Both
+one 1,000-element `ValueSequence` while a ninth churns new collections,
+with a heap limit low enough that the collector runs during the folds (10
+collections, measured), and every actor answers the same checksum. Both
 run under ThreadSanitizer with no report.
 
 ---

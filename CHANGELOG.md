@@ -102,8 +102,9 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   (`docs/LANGUAGE.md` §4.14.8, §9.11.6): five new `tsan`-labelled
   conformance programs share values and value collections between actors,
   update a `ValueMap` held in an atomic variable from 8 actors without
-  losing an entry, and build and read values under a small heap limit; all
-  pass under ThreadSanitizer with no report.
+  losing an entry, and build and read values while the collector runs
+  (collections measured with `PROTOCORE_HEAP_TRACE=1`); all pass under
+  ThreadSanitizer with no report.
 
 ### Changed
 
