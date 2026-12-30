@@ -226,11 +226,16 @@ TEST_CASE("Sealed captures: the sealed environment is immutable and makes no mut
     const long long entries = handleDelta(handles, setup, sealed);
     Host controlBirths;
     const long long controlBorn = birthDelta(controlBirths, setup, control);
+    // The control writes its environments (DEFINE_CAPTURED, STORE_CAPTURED).
+    Host controlHandles;
+    const long long controlEntries = handleDelta(controlHandles, setup, control);
     WARN("sealed: births " << born << ", table entries " << entries
-                           << "; control births " << controlBorn);
+                           << "; control births " << controlBorn
+                           << ", table entries " << controlEntries);
     CHECK(born <= kHandleSlack);
     CHECK(entries <= kHandleSlack);
     CHECK(controlBorn >= 10000);
+    CHECK(controlEntries >= 10000);
 }
 
 // The sealed environment of a method is an immutable child of Object holding
@@ -253,4 +258,21 @@ TEST_CASE("Sealed captures: a block made by a sealed scope holds an immutable en
     // was; a mutable one answers itself.
     CHECK(env->setAttribute(h.ctx(), h.sym("x"), h.ctx()->fromLong(0)) != env);
     CHECK(printed(h, "(Blk value) printString.") == "9");
+}
+
+// Review fix (Task 12, round 1): the sealed environment's hidden local is a
+// slot of the compiler's own, outside the name table, so a program temporary
+// spelled `__sealed__` is a different variable: the seal still happens and the
+// environment never leaks into the program's variable.
+TEST_CASE("Sealed captures: a program temporary named __sealed__ is its own variable",
+          "[closures][sealed]") {
+    const std::string src = std::string(kClass) +
+        "C >> m  | __sealed__ x | __sealed__ := 3. x := 1. ^ { [x] value. __sealed__ }\n"
+        "C >> n: a  | __sealed__ | ^ { [a] value. __sealed__ }\n"
+        "C >> b  ^ [:a | | __sealed__ | __sealed__ := 4. { [a] value. __sealed__ }] value: 9\n";
+    auto c = compileClean(src);
+    CHECK(countOp(c.method("C>>m"), Op::SEAL_CAPTURED) == 1);
+    Host h;
+    CHECK(printed(h, src + "{ C new m. C new n: 7. C new b } printString.")
+          == "#(#(1 3) #(7 nil) #(9 4))");
 }

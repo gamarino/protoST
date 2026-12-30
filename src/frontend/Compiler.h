@@ -151,6 +151,9 @@ private:
         // through the sealed environment, and the index of its seal entry
         // (BytecodeModule::SealEntry; -1 until the prologue makes it).
         std::unordered_set<std::string> sealedNames;
+        // The compiler's own slots (declareHiddenLocal), by their display
+        // name; never consulted by name resolution.
+        std::unordered_map<std::string, int> hiddenSlots;
         int sealEntry = -1;
         // AST node pointer for this scope (nullptr for module, Block/MethodDecl
         // ast::Node* otherwise). Used to look up capturedByScope[node].
@@ -359,6 +362,8 @@ private:
     bool   isInertGroupValue(const ast::Node& e,
                              const std::unordered_set<std::string>& written) const;
     int    declareLocal(const std::string& name);
+    // A compiler-owned slot outside the name table (see the definition).
+    int    declareHiddenLocal(const std::string& name);
     int    resolveLocal(const std::string& name) const;
     // F8-4: write the current (innermost) scope's slot->name mapping into `m`
     // as a slot-indexed vector, so the DAP Variables panel can show real

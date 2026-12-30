@@ -2121,7 +2121,7 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             // Every message of a cascade to super is a super send.
             const bool toSuper = isSuperReceiver(n);
             emitExpr(m, *n.children[0]);
-            int tmp = declareLocal("__cascade_tmp_" + std::to_string(scopes_.back().nextSlot));
+            int tmp = declareHiddenLocal("__cascade_tmp_" + std::to_string(scopes_.back().nextSlot));
             for (size_t i = 1; i < n.children.size(); ++i) {
                 auto& msg = *n.children[i];
                 // For all but the last partial, duplicate receiver before evaluating the send,
@@ -2607,6 +2607,20 @@ bool Compiler::assignsReplGlobalInBlock(const std::string& name) const {
     return resolveLocal(name) < 0;
 }
 
+// A slot the compiler itself uses (a deopt box, a loop counter, the sealed
+// environment, ...). It is recorded under `name` for the listings and the
+// debugger, but outside the scope's name table, so no identifier of the
+// program reaches it: a user temporary spelled the same way is a different
+// slot. The same hidden name in one frame answers the same slot.
+int Compiler::declareHiddenLocal(const std::string& name) {
+    auto& s = scopes_.back();
+    auto it = s.hiddenSlots.find(name);
+    if (it != s.hiddenSlots.end()) return it->second;
+    int slot = s.nextSlot++;
+    s.hiddenSlots[name] = slot;
+    return slot;
+}
+
 int Compiler::declareLocal(const std::string& name) {
     auto& s = scopes_.back();
     auto it = s.slots.find(name);
@@ -2687,6 +2701,12 @@ void Compiler::recordLocalNames(BytecodeModule& m) const {
     // appear in `slots`, so the inversion only covers real local slots.
     const auto& s = scopes_.back();
     std::vector<std::string> names(static_cast<size_t>(s.nextSlot));
+    // Hidden slots first: a program name bound to one (an inlined loop
+    // variable still in scope) names it instead.
+    for (const auto& [name, slot] : s.hiddenSlots) {
+        if (slot >= 0 && static_cast<size_t>(slot) < names.size())
+            names[static_cast<size_t>(slot)] = name;
+    }
     for (const auto& [name, slot] : s.slots) {
         if (slot >= 0 && static_cast<size_t>(slot) < names.size())
             names[static_cast<size_t>(slot)] = name;
@@ -2712,7 +2732,7 @@ void Compiler::emitCaptureProlog(BytecodeModule& m, bool isMethod,
             e.names.emplace_back(static_cast<uint32_t>(m.internSymbol(argNames[i])),
                                  static_cast<uint32_t>(slot));
         }
-        e.sealedSlot = declareLocal("__sealed__");
+        e.sealedSlot = declareHiddenLocal("__sealed__");
         s.sealEntry = static_cast<int>(m.addSealEntry(std::move(e)));
         return;
     }
@@ -2804,10 +2824,10 @@ void Compiler::emitDoYieldingLoop(BytecodeModule& m,
     // Reserve fresh locals — mangled with the next-slot count so each
     // nested doYielding: in the same scope gets distinct names.
     int baseSlot = scopes_.back().nextSlot;
-    int slotColl = declareLocal("__dy_coll_" + std::to_string(baseSlot));
-    int slotBlk  = declareLocal("__dy_blk_"  + std::to_string(baseSlot));
-    int slotN    = declareLocal("__dy_n_"    + std::to_string(baseSlot));
-    int slotI    = declareLocal("__dy_i_"    + std::to_string(baseSlot));
+    int slotColl = declareHiddenLocal("__dy_coll_" + std::to_string(baseSlot));
+    int slotBlk  = declareHiddenLocal("__dy_blk_"  + std::to_string(baseSlot));
+    int slotN    = declareHiddenLocal("__dy_n_"    + std::to_string(baseSlot));
+    int slotI    = declareHiddenLocal("__dy_i_"    + std::to_string(baseSlot));
 
     // The interned `1` constant — reused for the i++ at loop tail.
     size_t oneConstIdx = m.addInteger(1);
@@ -3023,7 +3043,7 @@ bool Compiler::tryEmitInlinedControl(BytecodeModule& m, const ast::Node& n) {
             // block captures it, or the send would not be inlined).
             auto& s = scopes_.back();
             const std::string& argName = notNilArm->stringList[0];
-            const int slot = declareLocal("__nn_" + std::to_string(s.nextSlot));
+            const int slot = declareHiddenLocal("__nn_" + std::to_string(s.nextSlot));
             m.emitWide(Op::STORE_LOCAL, static_cast<unsigned int>(slot), currentLine_);
             const size_t from = m.pos();
             auto saved = s.slots.find(argName);
@@ -3069,8 +3089,8 @@ bool Compiler::tryEmitInlinedControl(BytecodeModule& m, const ast::Node& n) {
             // block scopes: scopes_ is a std::deque (see Compiler.h, D29).
             auto& s = scopes_.back();
             int baseSlot = s.nextSlot;
-            int slotI   = declareLocal("__td_i_"   + std::to_string(baseSlot));
-            int slotEnd = declareLocal("__td_end_" + std::to_string(baseSlot));
+            int slotI   = declareHiddenLocal("__td_i_"   + std::to_string(baseSlot));
+            int slotEnd = declareHiddenLocal("__td_end_" + std::to_string(baseSlot));
             // Setup: i := start; end := endExpr. The receiver is evaluated
             // once: a copy stays on the operand stack under the loop as the
             // value of the whole expression (to:do: answers its receiver).
@@ -3198,7 +3218,7 @@ void Compiler::emitInlinedConditional(BytecodeModule& m, const ast::Node& send, 
     }
     const int line = currentLine_;
     const auto selSym = static_cast<unsigned int>(m.internSymbol(send.text));
-    const int boxSlot = declareLocal("__deopt_box__");
+    const int boxSlot = declareHiddenLocal("__deopt_box__");
     const size_t entry = m.addDeoptEntry();
     std::vector<std::pair<const ast::Node*, size_t>> copies;   // (literal, sub-module)
     for (size_t i = 1; i < send.children.size(); ++i)
@@ -3262,7 +3282,7 @@ void Compiler::emitInlinedConditional(BytecodeModule& m, const ast::Node& send, 
     // The dictionaries of scopes 0 .. deepest, outermost first. Copies that
     // share no temporary need none.
     if (deepest >= 0) {
-        if (fs.frameDictSlot < 0) fs.frameDictSlot = declareLocal("__deopt_scope__");
+        if (fs.frameDictSlot < 0) fs.frameDictSlot = declareHiddenLocal("__deopt_scope__");
         e.scopeDictSlots.push_back(static_cast<uint32_t>(fs.frameDictSlot));
         for (int32_t k = 1; k <= deepest; ++k) {
             // Every inlined block with temporaries that contains a value
@@ -3322,7 +3342,7 @@ bool Compiler::emitInlinedBlockBody(BytecodeModule& m, const ast::Node& block,
             s.freeHidden.pop_back();
             return slot;
         }
-        return declareLocal("__bt_" + std::to_string(s.nextSlot));
+        return declareHiddenLocal("__bt_" + std::to_string(s.nextSlot));
     };
     Scope::InlineScope scope;
     for (std::size_t i = nArgs; i < block.stringList.size(); ++i) {

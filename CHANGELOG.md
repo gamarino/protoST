@@ -138,6 +138,13 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `Float fsum: Array` and `MessagePack encode: Array` signal their usual
   refusal. An interval whose `size` is not an Integer is
   refused instead of recursing (STATUS S53).
+- A method or block temporary spelled like one of the compiler's hidden
+  frame slots (`__deopt_box__`, `__deopt_scope__`, `__cascade_tmp_3`,
+  `__td_i_4`, `__nn_3`, `__bt_3`, `__dy_coll_4`, ...) is its own variable:
+  it used to share the hidden slot, so a de-optimised conditional, a
+  cascade, an inlined `to:do:` or `ifNotNil:`, an inlined block's
+  temporaries or `doYielding:` overwrote it or read it (STATUS S54, also in
+  0.19.3).
 
 ### Performance
 
