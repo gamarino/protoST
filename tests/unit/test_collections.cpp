@@ -1218,10 +1218,10 @@ TEST_CASE("COL-d: -> builds an Association with the right key and value",
         REQUIRE(r->asLong(rt.rootCtx()) == 7);
     }
     {
-        // key: / value: mutators.
+        // An Association is a value (D77): withValue: answers a new one.
         protoST::STRuntime rt;
         auto* r = runSrc(rt,
-            "a := 1 -> 2. a value: 50. a value.");
+            "a := 1 -> 2. (a withValue: 50) value.");
         REQUIRE(r != nullptr);
         REQUIRE(r->asLong(rt.rootCtx()) == 50);
     }

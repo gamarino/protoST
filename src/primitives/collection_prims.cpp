@@ -1975,8 +1975,10 @@ const proto::ProtoObject* prim_Bag_classWithAll(STRuntime& rt, proto::ProtoConte
 // An `Association` is a minimal key->value pair — NOT a collection (it is a
 // direct child of `Object`). It exists to support `Dictionary>>associationsDo:`
 // and the `aKey -> aValue` literal. The key and value are plain attributes
-// (`__assoc_key__` / `__assoc_value__`); `key`/`value`/`key:`/`value:` are
-// accessors.
+// (`__assoc_key__` / `__assoc_value__`); `key` and `value` read them. Every
+// Association the kernel makes is an immutable value (D77, makeAssociation);
+// `key:`, `value:` and `key:value:` write only a mutable instance of a user
+// subclass and refuse an immutable one (VC5).
 
 const proto::ProtoString* assocKeyKey(STRuntime& rt) {
     return rt.bootstrap().sym.assocKey;
@@ -1985,7 +1987,15 @@ const proto::ProtoString* assocValueKey(STRuntime& rt) {
     return rt.bootstrap().sym.assocValue;
 }
 
-// makeAssociation — build a fresh Association instance for `key -> value`.
+// makeAssociation — build a fresh Association for `key -> value`.
+//
+// An Association the kernel makes is a value (addendum §5.4, D77): the
+// immutable association template with both attributes written in one
+// setAttributes, which answers the new object. No mutable is made, so no
+// state is ever published into protoCore's global mutable table. Every
+// kernel birth (`->`, `Association key:value:` and `new` sent to Association
+// itself, associations, associationsDo:, withKey:, withValue:, the
+// MessagePack decoder through makeAssociationValue) routes through here.
 } // namespace (the definitions below are exported through CollectionSupport.h)
 
 const proto::ProtoObject* makeAssociation(STRuntime& rt, proto::ProtoContext* ctx,
@@ -1995,15 +2005,9 @@ const proto::ProtoObject* makeAssociation(STRuntime& rt, proto::ProtoContext* ct
     if (!value) value = PROTO_NONE;
     TransientPin pinKey(ctx, key);
     TransientPin pinValue(ctx, value);
-    const proto::ProtoObject* assoc =
-        const_cast<proto::ProtoObject*>(rt.bootstrap().associationProto)
-            ->newChild(ctx, /*isMutable=*/true);
-    TransientPin pinAssoc(ctx, assoc);
-    const_cast<proto::ProtoObject*>(assoc)->setAttribute(
-        ctx, assocKeyKey(rt), key);
-    const_cast<proto::ProtoObject*>(assoc)->setAttribute(
-        ctx, assocValueKey(rt), value);
-    return assoc;
+    const proto::ProtoString* names[2] = { assocKeyKey(rt), assocValueKey(rt) };
+    const proto::ProtoObject* values[2] = { key, value };
+    return rt.bootstrap().associationTemplate->setAttributes(ctx, 2, names, values);
 }
 
 namespace {
@@ -2035,23 +2039,76 @@ const proto::ProtoObject* prim_Assoc_value(STRuntime& rt, proto::ProtoContext* c
 }
 
 // anAssociation key: aKey → set the key; return the receiver.
+//
+// The refusal is by representation (plan D-m): a mutable instance of a user
+// subclass made with new answers itself and is written; an Association the
+// kernel made is immutable, protoCore answers another object, and the write
+// is refused with VC5 (never a silent no-op).
 const proto::ProtoObject* prim_Assoc_keyPut(STRuntime& rt, proto::ProtoContext* ctx,
                                             const proto::ProtoObject* r,
                                             const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("key: expects 1 arg");
-    const_cast<proto::ProtoObject*>(r)->setAttribute(
+    const proto::ProtoObject* written = const_cast<proto::ProtoObject*>(r)->setAttribute(
         ctx, assocKeyKey(rt), a[0] ? a[0] : PROTO_NONE);
+    if (written != r) refuseImmutableCollectionWrite(rt, ctx, r, "key:");
     return r;
 }
 
-// anAssociation value: aValue → set the value; return the receiver.
+// anAssociation value: aValue → set the value; return the receiver (VC5 on
+// an immutable Association, as key:).
 const proto::ProtoObject* prim_Assoc_valuePut(STRuntime& rt, proto::ProtoContext* ctx,
                                               const proto::ProtoObject* r,
                                               const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("value: expects 1 arg");
-    const_cast<proto::ProtoObject*>(r)->setAttribute(
+    const proto::ProtoObject* written = const_cast<proto::ProtoObject*>(r)->setAttribute(
         ctx, assocValueKey(rt), a[0] ? a[0] : PROTO_NONE);
+    if (written != r) refuseImmutableCollectionWrite(rt, ctx, r, "value:");
     return r;
+}
+
+// anAssociation key: aKey value: aValue → set both in one write; return the
+// receiver. Refused as a whole on an immutable Association, with the VC5
+// text that names `->` (pre-flight C18): it does not send key: first, which
+// would refuse with the text of key:.
+const proto::ProtoObject* prim_Assoc_keyValuePut(STRuntime& rt, proto::ProtoContext* ctx,
+                                                 const proto::ProtoObject* r,
+                                                 const proto::ProtoObject* const* a, int argc) {
+    if (argc != 2) throw NativeError("key:value: expects 2 args");
+    const proto::ProtoString* names[2] = { assocKeyKey(rt), assocValueKey(rt) };
+    const proto::ProtoObject* values[2] = { a[0] ? a[0] : PROTO_NONE, a[1] ? a[1] : PROTO_NONE };
+    const proto::ProtoObject* written = const_cast<proto::ProtoObject*>(r)->setAttributes(
+        ctx, 2, names, values);
+    if (written != r) refuseImmutableCollectionWrite(rt, ctx, r, "key:value:");
+    return r;
+}
+
+// anAssociation withKey: aKey → a new Association of aKey and the receiver's
+// value; the receiver is unchanged (addendum §5.4).
+const proto::ProtoObject* prim_Assoc_withKey(STRuntime& rt, proto::ProtoContext* ctx,
+                                             const proto::ProtoObject* r,
+                                             const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("withKey: expects 1 arg");
+    return makeAssociation(rt, ctx, a[0], r->getAttribute(ctx, assocValueKey(rt)));
+}
+
+// anAssociation withValue: aValue → a new Association of the receiver's key
+// and aValue; the receiver is unchanged.
+const proto::ProtoObject* prim_Assoc_withValue(STRuntime& rt, proto::ProtoContext* ctx,
+                                               const proto::ProtoObject* r,
+                                               const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("withValue: expects 1 arg");
+    return makeAssociation(rt, ctx, r->getAttribute(ctx, assocKeyKey(rt)), a[0]);
+}
+
+// Association __key: aKey value: aValue → a new immutable Association
+// (private; the class-side key:value: and new of collection.st send it when
+// the receiver is Association itself, so the birth does not depend on how
+// the key's class answers ->).
+const proto::ProtoObject* prim_Assoc_classKeyValue(STRuntime& rt, proto::ProtoContext* ctx,
+                                                   const proto::ProtoObject*,
+                                                   const proto::ProtoObject* const* a, int argc) {
+    if (argc != 2) throw NativeError("__key:value: expects 2 args");
+    return makeAssociation(rt, ctx, a[0], a[1]);
 }
 
 // =========================  Dictionary base operations  ====================
@@ -3323,6 +3380,14 @@ void installCollectionPrimitives(STRuntime& rt) {
                   primitiveMethod<prim_Assoc_keyPut>);
     bindPrimitive(rt, b.associationProto, "value:",
                   primitiveMethod<prim_Assoc_valuePut>);
+    bindPrimitive(rt, b.associationProto, "key:value:",
+                  primitiveMethod<prim_Assoc_keyValuePut>);
+    bindPrimitive(rt, b.associationProto, "withKey:",
+                  primitiveMethod<prim_Assoc_withKey>);
+    bindPrimitive(rt, b.associationProto, "withValue:",
+                  primitiveMethod<prim_Assoc_withValue>);
+    bindClassPrimitive(rt, b.associationProto, "__key:value:",
+                       primitiveMethod<prim_Assoc_classKeyValue>);
     // `aKey -> aValue` builds an Association — bound on Object so any object
     // is a valid association key.
     bindPrimitive(rt, b.objectProto, "->",

@@ -796,6 +796,7 @@ struct STRuntime::Impl {
             pinPermanent(bootstrap.deoptForwardProto);
             pinPermanent(bootstrap.closureTemplate);
             pinPermanent(bootstrap.arrayTemplate);
+            pinPermanent(bootstrap.associationTemplate);
             pinPermanent(bootstrap.valueSequenceTemplate);
             pinPermanent(bootstrap.valueMapTemplate);
             pinPermanent(bootstrap.valueSetTemplate);

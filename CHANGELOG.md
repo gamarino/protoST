@@ -135,6 +135,23 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   write with the receiver (one pointer comparison; reads unchanged), so no
   write into an immutable collection is lost silently.
 
+- **`Association`s are values** (D77, `docs/LANGUAGE.md` §9.9, approved by
+  the maintainer). Every `Association` the kernel makes (`->`,
+  `Association key:value:`, `Association new`, `associations`,
+  `associationsDo:`, the MessagePack decoder) is born immutable in one write
+  and makes no mutable object. New `withKey:` and `withValue:` answer a new
+  `Association`. `key:`, `value:` and `key:value:` on one signal
+  `ModificationForbidden`: `an Association is a value: value: cannot change
+  it; answer a new one with withValue:` (`withKey:` for `key:`, `->` for
+  `key:value:`), and write nothing. `key`, `value`, `=`, `hash`, printing and
+  every `Dictionary` operation are unchanged: protoST's `Dictionary` never
+  held its associations, so a write into one never reached it. A user
+  subclass of `Association` made with `new` is still an ordinary mutable
+  instance and keeps writing. **Breaking** for code that writes into an
+  `Association` (`a value: 3`): write `a := a withValue: 3`, or a new `->`.
+  `key:value:` on a user subclass now writes both attributes at once and no
+  longer sends `key:` and `value:`.
+
 - `derivedNames:` and `valueSubclass:` in a class declaration are no longer
   parse errors (`unknown keyword in class declaration`), and a top-level
   statement whose receiver is followed by `valueSubclass:` starts a class
@@ -210,6 +227,20 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
   the timeout and the `.sh` tests (the Python interop, the ERP and model
   database runners) were not run, so a write into a literal on those paths
   is not excluded. protoBaseST is not changed by this release.
+
+- **protoBaseST and Associations as values (D77).** The same run against
+  protoBaseST ea6d88b (597 `.st` files, from a copy; files that timed out at
+  20 s and not in the D76 run were re-run with up to 170 s and answered as
+  before) found two programs that write into an `Association` and now
+  signal `an Association is a value: value: cannot change it; answer a new
+  one with withValue:`: `tests/unit/registry_build.st:293`
+  (`defs first value: …`, checking that a `PBChainLink`'s definitions
+  cannot be changed through their associations) and
+  `tests/unit/values_immutable.st:119` (`map associations first value: 5`,
+  the same check on a `PBFrozenDict`). Both tests check that such a write
+  does not reach the collection; they need to expect the refusal instead.
+  No other program changed its exit status; the timeouts and the `.sh`
+  tests are as for D76. protoBaseST is not changed by this release.
 
 ## 0.19.3 — 2026-12-28
 

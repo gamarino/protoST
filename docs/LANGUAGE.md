@@ -2093,8 +2093,8 @@ The checks of `withAll:` are all made before anything runs; each signals an
 | V16 | a field named twice, even with the same value (`#low` and `'low'` are one name) | `withAll: names the field 'low' of Bounds twice` |
 | V17 | an element that is not an `Association`, an argument that is not a collection, or a program's `Collection` subclass without a native store | `withAll: expects field -> value Associations, not 3` |
 
-A brace literal of associations creates a mutable `Array` and mutable
-`Association`s for the call, in the caller; a `Dictionary` or `Set`
+A brace literal of associations creates a mutable `Array` for the call, in
+the caller (its `Association`s are values, §9.9); a `Dictionary` or `Set`
 argument built once can be passed to many `withAll:` sends, which read its
 entries directly and make no mutable. A `ValueMap` argument is itself a
 value and makes none to build.
@@ -3235,7 +3235,39 @@ An `Association` is a key/value pair, produced by the `->` binary operator:
 #name -> 'Ada'        "an Association whose key is #name, value is 'Ada'"
 ```
 
-It responds to `key`, `key:`, `value`, `value:`.
+It responds to `key` and `value`, and `=` compares both (`hash` agrees with
+it).
+
+**An `Association` is a value** (STATUS D77). Every one the kernel makes is
+born immutable, with its key and value written once: `->`,
+`Association key:value:`, `Association new` (key and value `nil`),
+`associations`, `associationsDo:` and the MessagePack decoder. Making one
+creates no protoCore mutable. `withKey:` and `withValue:` answer a new
+`Association` and leave the receiver unchanged; `key:`, `value:` and
+`key:value:` signal `ModificationForbidden`, never a silent no-op:
+
+```smalltalk
+((1 -> 2) withValue: 3) value                        "=> 3"
+((1 -> 2) withKey: 0) printString                    "=> '0->2'"
+[(1 -> 2) value: 3] on: ModificationForbidden do: [ :e | e messageText ]  "=> 'an Association is a value: value: cannot change it; answer a new one with withValue:'"
+[(1 -> 2) key: 3 value: 4] on: ModificationForbidden do: [ :e | e messageText ]  "=> 'an Association is a value: key:value: cannot change it; answer a new one with ->'"
+```
+
+`key:` names `withKey:` in the same way. This differs from Pharo, whose
+`Association` is mutable because its dictionaries hold their associations.
+protoST's `Dictionary` never held them (it holds a protoCore map, and
+`associations` makes fresh ones), so a write into an `Association` never
+reached a dictionary: nothing a dictionary does changes.
+
+The refusal is by representation, not by class: an instance of a **user
+subclass** of `Association` made with `new` (or `basicNew`) through its own
+class is an ordinary mutable instance, and `key:`, `value:` and `key:value:`
+write it:
+
+```smalltalk
+Association subclass: #Slot instanceVariableNames: ''.
+(Slot new key: #a value: 1; value: 2; yourself) value  "=> 2"
+```
 
 ### 9.10 Mutable wrappers and values
 

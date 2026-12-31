@@ -353,6 +353,15 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
         TransientPin pinBare(ctx, bare);
         out.arrayTemplate = bare->setAttribute(ctx, out.sym.data, ctx->newList()->asObject(ctx));
     }
+    // The Association template holds nil key and value: Association new,
+    // sent to Association itself, answers it as it is (addendum §5.4).
+    {
+        const proto::ProtoString* names[2] = { out.sym.assocKey, out.sym.assocValue };
+        const proto::ProtoObject* nils[2] = { PROTO_NONE, PROTO_NONE };
+        const proto::ProtoObject* bare = out.associationProto->newChild(ctx, /*isMutable=*/false);
+        TransientPin pinBare(ctx, bare);
+        out.associationTemplate = bare->setAttributes(ctx, 2, names, nils);
+    }
     // The ValueSequence template holds an empty list, as the Array template
     // does: an empty ValueSequence is then list-backed (isListBacked) and
     // iterates its snapshot, never the user-collection path.

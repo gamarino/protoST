@@ -692,8 +692,8 @@ const proto::ProtoObject* prim_VMap_keysAndValuesDo(STRuntime& rt, proto::ProtoC
     });
 }
 
-// associationsDo: makes one Association per entry (a mutable object until
-// Associations become values); keysAndValuesDo: makes none.
+// associationsDo: makes one Association per entry (an immutable value, no
+// mutable, D77); keysAndValuesDo: makes none.
 const proto::ProtoObject* prim_VMap_associationsDo(STRuntime& rt, proto::ProtoContext* ctx,
                                                    const proto::ProtoObject* r,
                                                    const proto::ProtoObject* const* a, int argc) {

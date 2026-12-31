@@ -443,13 +443,20 @@ Dictionary class >> newFrom: aCollection
 
 "--- Association ---------------------------------------------------------------"
 
+"An Association is a value (addendum §5.4, D77): Association key:value: and
+ Association new, sent to Association itself, answer an immutable one, as ->
+ does, and key:, value: and key:value: refuse it (ModificationForbidden);
+ withKey: and withValue: answer a new one. The instance-side key:, value:,
+ key:value:, withKey: and withValue: are primitives (collection_prims.cpp).
+ A user subclass keeps Pharo's shape: its new makes an ordinary mutable
+ instance, which those writers write."
 Association class >> key: aKey value: aValue
+  self == Association ifTrue: [^ self __key: aKey value: aValue].
   ^ self new key: aKey value: aValue.
 
-Association >> key: aKey value: aValue
-  self key: aKey.
-  self value: aValue.
-  ^ self.
+Association class >> new
+  self == Association ifTrue: [^ self __key: nil value: nil].
+  ^ super new.
 
 Association >> = anObject
   self == anObject ifTrue: [^ true].

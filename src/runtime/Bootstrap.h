@@ -95,6 +95,12 @@ struct Bootstrap {
     // prototypes' chains are final (no prototype is re-parented later).
     const proto::ProtoObject* closureTemplate    = nullptr;
     const proto::ProtoObject* arrayTemplate      = nullptr;
+    // The template of every Association the kernel makes (explicit state II,
+    // addendum §5.4, D77): an immutable child of associationProto whose shape
+    // holds `__assoc_key__` and `__assoc_value__`. An Association is this
+    // template with both written in one setAttributes, never a mutable
+    // (makeAssociation in collection_prims.cpp).
+    const proto::ProtoObject* associationTemplate = nullptr;
     // The template of every ValueSequence (explicit state II, plan D-f): an
     // immutable child of valueSequenceProto holding an empty ProtoList as
     // `__data__`. A ValueSequence is this template with `__data__` replaced,

@@ -230,6 +230,18 @@ $ ./build/protost -e '(#answer -> 42) value'
 42
 ```
 
+An `Association` is a value: once made, it never changes. `withValue:` and
+`withKey:` answer a new one and leave the original as it was, and `value:`,
+`key:` and `key:value:` signal `ModificationForbidden` (a user subclass of
+`Association` made with `new` stays writable; LANGUAGE.md §9.9):
+
+```bash
+$ ./build/protost -e '((#answer -> 42) withValue: 43) value'
+43
+$ ./build/protost -e '[(#answer -> 42) value: 43] on: ModificationForbidden do: [:e | e messageText]'
+an Association is a value: value: cannot change it; answer a new one with withValue:
+```
+
 ## 8.7 `Interval` — a lazy sequence
 
 An `Interval` is an arithmetic sequence that stores only its `start`, `stop`,
@@ -466,7 +478,7 @@ conditionally. Two ways to the same answer — and a good illustration that
 
 - The collection family: `Array` (fixed), `OrderedCollection` (growable),
   `Interval` (lazy range), `Set` (dedup), `Bag` (counts), `Dictionary` (map),
-  plus `Association` (one pair).
+  plus `Association` (one pair, a value: `withKey:` / `withValue:` answer new ones).
 - Sequenceable collections are **1-indexed** — `at: 1` is the first element.
 - One shared **iteration protocol** works on every collection: `do:` (visit),
   `collect:` (map), `select:` / `reject:` (filter), `detect:` / `detect:ifNone:`
