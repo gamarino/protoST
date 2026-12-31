@@ -7,6 +7,7 @@
 #include "runtime/BlockCode.h"
 #include "runtime/Bootstrap.h"
 #include "runtime/BytecodeModule.h"
+#include "runtime/ClassRecords.h"
 #include "runtime/ClassedErrorSignal.h"
 #include "runtime/ExecutionEngine.h"
 #include "runtime/InstanceTemplate.h"
@@ -65,10 +66,6 @@ const proto::ProtoString* valueReadersKey(proto::ProtoContext* ctx) {
 const proto::ProtoString* prebirthInitializerKey(proto::ProtoContext* ctx) {
     return proto::ProtoString::createSymbol(ctx, "__prebirth_initializer__");
 }
-// The per-class construction cache (constructValue).
-const proto::ProtoString* valueCacheKey(proto::ProtoContext* ctx) {
-    return proto::ProtoString::createSymbol(ctx, "__value_cache__");
-}
 // Owned by a value class: a String of the own fields it holds a generated
 // withX: for.
 const proto::ProtoString* valueUpdatersKey(proto::ProtoContext* ctx) {
@@ -81,24 +78,11 @@ constexpr const char* kUpdaterSource = "<generated update>";
 
 // An object that can hold attributes and has a chain: not nil, not a number,
 // not a String or a Symbol, and a cell.
-bool isChained(proto::ProtoContext* ctx, const proto::ProtoObject* o) {
-    return o && o != PROTO_NONE && !o->isInteger(ctx) && !o->isFloat(ctx) && !o->asString(ctx)
-           && proto::ProtoObject::isCellPointer(o);
-}
-
-// The name a class object carries (`__class_name__`), or "" for none.
-std::string classNameOf(const Bootstrap& b, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
-    const proto::ProtoObject* n = cls->getOwnAttributeDirect(ctx, b.sym.className);
-    const proto::ProtoString* str = n && n != PROTO_NONE ? n->asString(ctx) : nullptr;
-    return str ? str->toStdString(ctx) : std::string();
-}
-
-// The words of the String `cls` owns under `key`.
-std::vector<std::string> ownWords(proto::ProtoContext* ctx, const proto::ProtoObject* cls,
-                                  const proto::ProtoString* key) {
-    const proto::ProtoObject* v = cls->getOwnAttributeDirect(ctx, key);
-    const proto::ProtoString* str = v && v != PROTO_NONE ? v->asString(ctx) : nullptr;
-    return str ? splitNames(str->toStdString(ctx)) : std::vector<std::string>{};
+using classrecords::classNameOf;
+using classrecords::ownWords;
+// A value with a parent chain (ClassRecords.h).
+inline bool isChained(proto::ProtoContext* ctx, const proto::ProtoObject* o) {
+    return classrecords::isChainedObject(ctx, o);
 }
 
 bool ownsValueMark(const Bootstrap& b, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
@@ -432,7 +416,7 @@ const proto::ProtoList* valueCache(STRuntime& rt, proto::ProtoContext* ctx, cons
     // Read the epoch before the cache, as instanceTemplate does: a
     // declaration landing after this load leaves a cache marked older.
     const long long epoch = instanceLayoutEpoch();
-    const proto::ProtoObject* v = cls->getOwnAttributeDirect(ctx, valueCacheKey(ctx));
+    const proto::ProtoObject* v = cls->getOwnAttributeDirect(ctx, rt.bootstrap().sym.valueCache);
     if (const proto::ProtoList* l = v && v != PROTO_NONE ? v->asList(ctx) : nullptr) {
         const proto::ProtoObject* e = l->getSize(ctx) == kValueCacheSize ? l->getAt(ctx, listIndex(0)) : nullptr;
         if (e && proto::isSmallInt(e) && proto::asSmallInt(e) == epoch) return l;
@@ -440,7 +424,7 @@ const proto::ProtoList* valueCache(STRuntime& rt, proto::ProtoContext* ctx, cons
     const proto::ProtoList* l = buildValueCache(rt, ctx, cls, epoch);
     TransientPin pin(ctx, asObj(l));
     // Two threads racing here each publish a valid cache; the later stays.
-    cls->setAttribute(ctx, valueCacheKey(ctx), asObj(l));
+    cls->setAttribute(ctx, rt.bootstrap().sym.valueCache, asObj(l));
     return l;
 }
 
@@ -538,10 +522,14 @@ long long layoutSlotOf(proto::ProtoContext* ctx, const proto::ProtoList* cache, 
                        long long& source) {
     const proto::ProtoList* keys = cache->getAt(ctx, listIndex(3))->asList(ctx);
     const proto::ProtoList* sources = cache->getAt(ctx, listIndex(4))->asList(ctx);
-    const proto::ProtoObject* key = proto::ProtoString::createSymbol(ctx, ("_iv_" + name).c_str())->asObject(ctx);
+    // Compared by spelling with the cached keys: interning `_iv_<name>` on
+    // every update would cost a symbol-table lookup per call.
+    const std::string wanted = "_iv_" + name;
     const proto::proto_ulong layout = keys->getSize(ctx);
     for (proto::proto_ulong i = 0; i < layout; ++i) {
-        if (keys->getAt(ctx, listIndex(i)) != key) continue;
+        const proto::ProtoObject* k = keys->getAt(ctx, listIndex(i));
+        const proto::ProtoString* ks = k && k != PROTO_NONE ? k->asString(ctx) : nullptr;
+        if (!ks || ks->toStdString(ctx) != wanted) continue;
         source = proto::asSmallInt(sources->getAt(ctx, listIndex(i)));
         return static_cast<long long>(i);
     }
@@ -631,10 +619,17 @@ const proto::ProtoObject* prim_Value_withAll(STRuntime& rt, proto::ProtoContext*
             if (!e || !isChained(ctx, e) || !isAssociation(rt, ctx, e)) malformed(e ? e : PROTO_NONE);
             pairs.emplace_back(associationKey(rt, ctx, e), associationValue(rt, ctx, e));
         }
+        // An element may be a mutable Association (a user subclass, D77),
+        // and the pre-birth initializers run user code that may empty it;
+        // a field past an initializer's prefix is then held only by `args`.
+        // The pairs are gathered into one pinned immutable list before any
+        // user code runs, which keeps every value they name alive until
+        // birth.
+        if (!pairs.empty()) pinData.reset(asObj(pinnedPairList(ctx, pairs)));
     } else {
         malformed(arg);
     }
-    const std::string className = classNameOf(b, ctx, cls);
+    auto className = [&] { return classNameOf(b, ctx, cls); };
     const proto::ProtoList* cache = valueCache(rt, ctx, cls);
     TransientPin pinCache(ctx, asObj(cache));
     std::vector<const proto::ProtoObject*> args = constructorArguments(ctx, cache, r);
@@ -642,16 +637,16 @@ const proto::ProtoObject* prim_Value_withAll(STRuntime& rt, proto::ProtoContext*
     bool changed = false;
     for (const auto& [key, value] : pairs) {
         const proto::ProtoString* keyStr = key && key != PROTO_NONE ? key->asString(ctx) : nullptr;
-        if (!keyStr) refuseArgument("withAll: " + className + " has no field " + printStringOf(rt, ctx, key));
+        if (!keyStr) refuseArgument("withAll: " + className() + " has no field " + printStringOf(rt, ctx, key));
         const std::string field = keyStr->toStdString(ctx);
         long long source = -1;
         if (layoutSlotOf(ctx, cache, field, source) < 0)
-            refuseArgument("withAll: " + className + " has no field '" + field + "'");
+            refuseArgument("withAll: " + className() + " has no field '" + field + "'");
         if (source < 0)
-            refuseArgument("withAll: '" + field + "' is a derived field of " + className
+            refuseArgument("withAll: '" + field + "' is a derived field of " + className()
                            + "; initialize computes it");
         const auto s = static_cast<std::size_t>(source);
-        if (named[s]) refuseArgument("withAll: names the field '" + field + "' of " + className + " twice");
+        if (named[s]) refuseArgument("withAll: names the field '" + field + "' of " + className() + " twice");
         named[s] = true;
         if (args[s] != value) changed = true;
         args[s] = value;
@@ -949,7 +944,7 @@ void checkValueDeclaration(STRuntime& rt, proto::ProtoContext* ctx, const proto:
     std::vector<std::string> fields = inherited;
     fields.insert(fields.end(), ownFields.begin(), ownFields.end());
     checkValueConstructorFree(rt, ctx, cls, fields);
-    checkValueUpdatesFree(rt, ctx, cls, ownFields);
+    checkValueUpdatesFree(rt, ctx, cls, fields);
 }
 
 void checkValueClassMixin(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
@@ -1009,8 +1004,8 @@ bool isValueUpdateSelector(STRuntime& rt, proto::ProtoContext* ctx, const proto:
 }
 
 void checkValueUpdatesFree(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
-                           const std::vector<std::string>& ownFields) {
-    for (const std::string& f : ownFields) {
+                           const std::vector<std::string>& fields) {
+    for (const std::string& f : fields) {
         const std::string selector = withSelectorFor(f);
         const proto::ProtoObject* own =
             cls->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, selector.c_str()));
@@ -1042,14 +1037,16 @@ const proto::ProtoObject* constructValue(STRuntime& rt, proto::ProtoContext* ctx
         throw NativeError("a value-class constructor was sent to a non-value class");
     const proto::ProtoList* cache = valueCache(rt, ctx, cls);
     TransientPin pinCache(ctx, asObj(cache));
-    const std::string name = classNameOf(rt.bootstrap(), ctx, cls);
+    // The class name only for a refusal's text: a birth that succeeds
+    // builds no string.
+    auto name = [&] { return classNameOf(rt.bootstrap(), ctx, cls); };
     // 1. The constructor is the class's own and up to date.
     if (proto::asSmallInt(cache->getAt(ctx, listIndex(2))) != 0)
-        refuse("the generated constructor " + ownValueConstructorOf(rt, ctx, cls) + " of " + name
-               + " is out of date: a class it inherits from changed its fields; redeclare " + name);
+        refuse("the generated constructor " + ownValueConstructorOf(rt, ctx, cls) + " of " + name()
+               + " is out of date: a class it inherits from changed its fields; redeclare " + name());
     const long long n = proto::asSmallInt(cache->getAt(ctx, listIndex(1)));
     if (argc != n)
-        refuse(name + " is made with " + ownValueConstructorOf(rt, ctx, cls) + ", not "
+        refuse(name() + " is made with " + ownValueConstructorOf(rt, ctx, cls) + ", not "
                + constructorTaking(rt, ctx, cls, argc));
     // 2. The pending fields, in layout order: per class, root first, its
     // received values, then nil for each of its derived fields. A nil field
@@ -1099,7 +1096,7 @@ const proto::ProtoObject* constructValue(STRuntime& rt, proto::ProtoContext* ctx
     // object sharing its parent link and shape (addendum A3). With nothing
     // to write, a distinct immutable sibling of the template.
     const proto::ProtoObject* tmpl = instanceTemplate(rt, ctx, cls);
-    if (!tmpl) throw NativeError("the value class " + name + " has no instance template");
+    if (!tmpl) throw NativeError("the value class " + name() + " has no instance template");
     TransientPin pinTmpl(ctx, tmpl);
     if (names.empty()) return tmpl->newClone(ctx, /*isMutable=*/false);
     return tmpl->setAttributes(ctx, static_cast<unsigned>(names.size()), names.data(), values.data());
@@ -1113,7 +1110,9 @@ bool isPrebirthInitializerInstall(STRuntime& rt, proto::ProtoContext* ctx, const
     const bool prebirth = code && code->isPrebirth();
     const bool valueClass = isValueClass(rt, ctx, cls);
     const std::string name = isChained(ctx, cls) ? classNameOf(b, ctx, cls) : std::string();
-    if (prebirth && (!valueClass || selector != "initialize"))
+    // A pre-birth module is compiled for one value class: installed on any
+    // other, even one with the same fields, it is refused.
+    if (prebirth && (!valueClass || selector != "initialize" || code->definingClass() != name))
         refuse("the pre-birth initialize compiled for " + code->definingClass() + " cannot be installed as "
                + name + ">>" + selector + ": " + name + " is not that value class");
     if (!valueClass || selector != "initialize") return false;
@@ -1123,6 +1122,12 @@ bool isPrebirthInitializerInstall(STRuntime& rt, proto::ProtoContext* ctx, const
     if (!prebirth || code->prebirthFields() != valueLayoutOf(rt, ctx, cls)) {
         std::string text = "initialize of the value class " + name
                            + " must be compiled with its class declaration in view";
+        // Compiled for other fields: the compiler saw only part of the chain,
+        // or a later declaration of the class in the same module (ledger 59).
+        // Naming both field lists tells the two from a class it never knew.
+        if (prebirth)
+            text += "; it was compiled for the fields '" + joinNames(code->prebirthFields()) + "', and "
+                    + name + " has '" + joinNames(valueLayoutOf(rt, ctx, cls)) + "'";
         if (code) text += " (line " + std::to_string(code->methodLine()) + ")";
         refuse(text);
     }

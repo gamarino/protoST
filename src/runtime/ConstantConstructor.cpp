@@ -3,6 +3,7 @@
 #include "protoST/STRuntime.h"
 #include "runtime/BlockCode.h"
 #include "runtime/Bootstrap.h"
+#include "runtime/ClassRecords.h"
 #include "runtime/BytecodeModule.h"
 #include "runtime/ClassedErrorSignal.h"
 #include "runtime/ListIndex.h"
@@ -21,13 +22,7 @@ namespace protoST {
 
 namespace {
 
-// The name a class object carries (`__class_name__`), or "" for none.
-std::string classNameOf(const Bootstrap& b, proto::ProtoContext* ctx,
-                        const proto::ProtoObject* cls) {
-    const proto::ProtoObject* n = cls->getOwnAttributeDirect(ctx, b.sym.className);
-    const proto::ProtoString* str = n && n != PROTO_NONE ? n->asString(ctx) : nullptr;
-    return str ? str->toStdString(ctx) : std::string();
-}
+using classrecords::classNameOf;
 
 // The String or Symbol `o` records under `key` (own only), or "".
 std::string ownText(proto::ProtoContext* ctx, const proto::ProtoObject* o,

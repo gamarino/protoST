@@ -41,13 +41,6 @@ extern const proto::ProtoObject* invokeBlock(STRuntime& rt, proto::ProtoContext*
 
 namespace {
 
-// A mutable_ref holds its space's id above the low 40 bits and the space's
-// sequence in them: protoCore's kMutableRefSpaceShift
-// (core/space/SpaceInternal.h:24), an internal constant copied here. Reading
-// nextMutableRef is enough to count births, with no protoCore accessor
-// (explicit-state II addendum §11, answer 6).
-constexpr unsigned kMutableRefSequenceBits = 40;
-
 // D-f: how many update:with: blocks are running on this thread. A thread
 // runs a block to its end before it runs anything else: a wait inside the
 // block signals M7 instead of yielding, so the count never crosses an actor
@@ -294,9 +287,11 @@ bool receiverIsWritable(STRuntime& rt, proto::ProtoContext* ctx, const proto::Pr
 }
 
 unsigned long long mutableBirthCount(proto::ProtoContext* ctx) {
-    const unsigned long long next = ctx->space->nextMutableRef.load(std::memory_order_relaxed);
-    // The sequence starts at 1, so it is one more than the births so far.
-    return (next & ((1ULL << kMutableRefSequenceBits) - 1)) - 1;
+    // The raw counter, never decoded: how protoCore lays out a mutable_ref
+    // (which bits name the space) is its own internal matter. Every birth
+    // adds one and the space is fixed for the process, so a difference of
+    // two readings is the births between them, which is all a caller uses.
+    return ctx->space->nextMutableRef.load(std::memory_order_relaxed);
 }
 
 unsigned long long mutableHandleCount(proto::ProtoContext* ctx, unsigned long long cellBudget) {

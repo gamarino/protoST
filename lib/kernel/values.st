@@ -53,6 +53,14 @@ ValueSequence >> deepCopy
 ValueSequence >> copyWith: anObject
   ^ self with: anObject.
 
+"reversed, withIndexCollect:, sorted and sorted: are primitives answering a
+ ValueSequence (reverse is SequenceableCollection's, ^ self reversed);
+ with:collect: reads the other collection by index, as
+ SequenceableCollection's does, and answers a ValueSequence too."
+ValueSequence >> with: other collect: aBlock
+  other size = self size ifFalse: [^ self error: 'collections must have the same size'].
+  ^ self withIndexCollect: [:each :i | aBlock value: each value: (other at: i)].
+
 "The refused mutators (VC1), the D-h table first."
 
 ValueSequence >> at: anIndex put: anObject
@@ -151,6 +159,11 @@ ValueMap >> at: aKey ifPresent: presentBlock ifAbsent: absentBlock
   (self includesKey: aKey) ifFalse: [^ absentBlock value].
   ^ presentBlock cull: (self at: aKey).
 
+"copyWith: an Association, as a Dictionary's copy add:s it: the map with
+ that key -> value, a new ValueMap (or the receiver when nothing changes)."
+ValueMap >> copyWith: anAssociation
+  ^ self withAt: anAssociation key put: anAssociation value.
+
 ValueMap >> keyAtValue: aValue
   ^ self keyAtValue: aValue ifAbsent: [nil].
 
@@ -211,8 +224,9 @@ ValueSet >> deepCopy
 ValueSet >> copyWith: anObject
   ^ self with: anObject.
 
-"union: is withAll: (a primitive); intersection: and difference: keep the
- receiver's species, ValueSet, through select: and reject:."
+"union: is withAll: (a primitive of its own, so a refusal names union:);
+ intersection: and difference: keep the receiver's species, ValueSet,
+ through select: and reject:."
 ValueSet >> intersection: aCollection
   ^ self select: [:each | aCollection includes: each].
 

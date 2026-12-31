@@ -31,10 +31,12 @@ bool insideUpdateBlock();
 // only in that failed-CAS branch (pre-flight ruling D2).
 bool receiverIsWritable(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r);
 
-// Mutable births in this space so far: ProtoSpace::nextMutableRef (a relaxed
-// load, the sequence bits). Every newChild/newClone/clone/newObject with
-// isMutable=true adds one, written or not. Cheap; still a diagnostic, never a
-// language feature.
+// A counter of the mutable births in this space: ProtoSpace::nextMutableRef,
+// a relaxed load, answered raw. Every newChild/newClone/clone/newObject with
+// isMutable=true adds one, written or not, so the difference of two readings
+// counts the births between them; the absolute value means nothing (it
+// carries protoCore's encoding of the space). Cheap; still a diagnostic,
+// never a language feature.
 unsigned long long mutableBirthCount(proto::ProtoContext* ctx);
 
 // Entries in protoCore's global mutable table (written live mutables):

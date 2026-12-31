@@ -135,11 +135,12 @@ bool isValueUpdateSelector(STRuntime& rt, proto::ProtoContext* ctx, const proto:
                            const std::string& selector);
 
 // V8 before a declaration changes anything: none of the withX: selectors the
-// own non-derived fields `ownFields` generate is held on `cls` by a user's
-// method (a method defined before a redeclaration added the field). Throws a
+// non-derived fields `fields` generate (inherited ones included: a field a
+// redeclared superclass added) is held on `cls` by a user's method (a method
+// defined before a redeclaration added the field). Throws a
 // ClassedErrorSignal (Error) with V8's text when one is.
 void checkValueUpdatesFree(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
-                           const std::vector<std::string>& ownFields);
+                           const std::vector<std::string>& fields);
 
 // The selector of the generated constructor `cls` records itself (its own
 // `__value_constructor__`), or "" when `cls` is not a value class.
@@ -216,7 +217,8 @@ void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const pro
 // pre-birth mode (the compiler did not know the class as a value class) or
 // was compiled for other fields (it saw only part of the chain), with the
 // method's ` (line N)`; and an Error for a pre-birth method installed under
-// another selector or on a class that is not a value class.
+// another selector, on a class that is not a value class, or on a value class
+// other than the one it was compiled for.
 bool isPrebirthInitializerInstall(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
                                   const std::string& selector, const proto::ProtoObject* methodObj);
 

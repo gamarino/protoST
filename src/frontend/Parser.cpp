@@ -694,6 +694,7 @@ ast::NodePtr Parser::parseClassDecl(Token classIdent, bool isValue) {
     // names keep source order: clause by clause as written, and in order
     // within each clause.
     auto ivarClause = [&](IvarModifier mod) {
+        if (mod != IvarModifier::Plain) cd->modifierClauses.push_back(mod);
         advance();
         parseStringList(ivs);
         ivMods.resize(ivs.size(), mod);
@@ -712,6 +713,7 @@ ast::NodePtr Parser::parseClassDecl(Token classIdent, bool isValue) {
             // Explicit-state spec §5.1: the fields of a value class that its
             // initialize computes. Accepted on either form so that the
             // compiler can name the misplaced clause on subclass: (V19).
+            cd->hasDerivedClause = true;
             advance();
             parseStringList(cd->derivedNames);
         } else if (current_.text == "uses:") {

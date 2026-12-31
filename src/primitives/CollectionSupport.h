@@ -134,6 +134,18 @@ const proto::ProtoMap* dedupIntoMap(proto::ProtoContext* ctx, const proto::Proto
 const proto::ProtoObject* hashedCollectionEntries(
     STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
     std::vector<std::pair<const proto::ProtoObject*, const proto::ProtoObject*>>& out);
+// The elements of `data` sorted stably by `block` (nil: by <=), as a new
+// list; `data` is unchanged. Runs user code; the answer is not pinned.
+const proto::ProtoList* sortedListOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoList* data,
+                                     const proto::ProtoObject* block);
+
+// The pairs as one immutable list [k0, v0, k1, v1, ...], for the caller to
+// pin before it runs user code: a pair read from a mutable Association (a
+// user subclass, D77) is then alive even after that code empties it. The
+// caller keeps the pairs' source reachable until the list exists.
+const proto::ProtoList* pinnedPairList(
+    proto::ProtoContext* ctx,
+    const std::vector<std::pair<const proto::ProtoObject*, const proto::ProtoObject*>>& pairs);
 
 // --- The collection core, shared with value_collection_prims.cpp -------------
 // (pre-flight ruling C4: exported from collection_prims.cpp, never

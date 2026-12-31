@@ -2,6 +2,7 @@
 
 #include "protoST/STRuntime.h"
 #include "runtime/Bootstrap.h"
+#include "runtime/ClassRecords.h"
 #include "runtime/NativeError.h"
 
 #include <algorithm>
@@ -18,28 +19,9 @@ const proto::ProtoString* ivarModifiersKey(proto::ProtoContext* ctx) {
     return proto::ProtoString::createSymbol(ctx, "__ivar_modifiers__");
 }
 
-// A value that may own declaration records: not nil, not a number, not a
-// String or a Symbol.
-bool isAttributeHolder(proto::ProtoContext* ctx, const proto::ProtoObject* o) {
-    return o && o != PROTO_NONE && !o->isInteger(ctx) && !o->isFloat(ctx) && !o->asString(ctx);
-}
-
-// An object with a parent chain to walk: an attribute holder that is a cell
-// (not an immediate value such as a Boolean or a Character).
-bool isChainedObject(proto::ProtoContext* ctx, const proto::ProtoObject* o) {
-    return isAttributeHolder(ctx, o) && proto::ProtoObject::isCellPointer(o);
-}
-
-// The space-separated words of a String `o` owns under `key`, in order.
-std::vector<std::string> ownWords(proto::ProtoContext* ctx, const proto::ProtoObject* o,
-                                  const proto::ProtoString* key) {
-    std::vector<std::string> out;
-    if (!isAttributeHolder(ctx, o) || o->hasOwnAttribute(ctx, key) != PROTO_TRUE) return out;
-    const proto::ProtoObject* v = o->getOwnAttributeDirect(ctx, key);
-    const proto::ProtoString* str = v && v != PROTO_NONE ? v->asString(ctx) : nullptr;
-    if (!str) return out;
-    return splitNames(str->toStdString(ctx));
-}
+using classrecords::isAttributeHolder;
+using classrecords::isChainedObject;
+using classrecords::ownWords;
 
 // A class object (it owns `__class_name__`) that is not a metaclass.
 bool isClassObject(const Bootstrap& b, proto::ProtoContext* ctx, const proto::ProtoObject* o) {

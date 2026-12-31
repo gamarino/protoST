@@ -62,18 +62,40 @@ const proto::ProtoObject* invokeNilTestBlock(STRuntime& rt, proto::ProtoContext*
     return invokeBlock(rt, ctx, block, nullptr, 0);
 }
 
+// VC2 (addendum §7): the text of subclassing a kernel value collection.
+std::string valueCollectionSubclassRefusalText(const std::string& className) {
+    return className + " cannot be subclassed; hold one in a field of a value class instead";
+}
+
+// VC2 (addendum §4.9) on newChild: a kernel value collection class (or
+// anything that inherits from one) is never the parent of a new object. A mutable child
+// would be a kind of ValueSequence (or ValueMap, ValueSet) with no value in
+// it, which no constructor made (final review of 0.20.0, A M1).
+void refuseValueCollectionChild(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r) {
+    if (!r || r == PROTO_NONE || !proto::ProtoObject::isCellPointer(r) || r->isInteger(ctx) || r->isFloat(ctx))
+        return;
+    const Bootstrap& b = rt.bootstrap();
+    const std::pair<const proto::ProtoObject*, const char*> kinds[] = {
+        {b.valueSequenceProto, "ValueSequence"}, {b.valueMapProto, "ValueMap"}, {b.valueSetProto, "ValueSet"}};
+    for (const auto& [proto, name] : kinds)
+        if (proto && inheritsFromProto(ctx, r, proto, b.objectProto))
+            throw ClassedErrorSignal("Error", valueCollectionSubclassRefusalText(name));
+}
+
 // Object>>newChild
 //
 // Returns a fresh, *mutable* child of the receiver. Used by ClassDecl
 // compilation (F4-U2) to allocate a new class prototype whose parent is the
 // receiver — i.e. `Object subclass: #Foo` desugars to `Object newChild`.
-// A value class is made only by its generated constructor (V5).
+// A value class is made only by its generated constructor (V5), and a value
+// collection is never a parent (VC2).
 const proto::ProtoObject* prim_Object_newChild(STRuntime& rt,
                                                 proto::ProtoContext* ctx,
                                                 const proto::ProtoObject* r,
                                                 const proto::ProtoObject* const*,
                                                 int) {
     refuseValueInstantiation(rt, ctx, r);
+    refuseValueCollectionChild(rt, ctx, r);
     return r->newChild(ctx, /*isMutable=*/true);
 }
 
@@ -454,11 +476,6 @@ void checkModifierConflicts(STRuntime& rt, proto::ProtoContext* ctx, const proto
                     + " in " + it->second.owner + " and " + modifierName(mod) + " in " + owner);
         }
     });
-}
-
-// VC2 (addendum §7): the text of subclassing a kernel value collection.
-std::string valueCollectionSubclassRefusalText(const std::string& className) {
-    return className + " cannot be subclassed; hold one in a field of a value class instead";
 }
 
 // The marker of a class user code declared (after the kernel loaded), on
@@ -2219,6 +2236,16 @@ void declareValue(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObj
     declareValueClass(rt, ctx, cls, fields, derived);
 }
 
+// The private mark of a class that __valueSubclassNamed: or
+// __valueSubclass:uses: built for a textual declaration, which
+// __declareValueClass:fields:derived: consumes: the declaration may make
+// only such a class, or a class that is already a value class (a
+// redeclaration), a value class. An existing mutable class, which may have
+// mutable instances, is never converted (final review of 0.20.0, A M2).
+const proto::ProtoString* valuePendingKey(proto::ProtoContext* ctx) {
+    return proto::ProtoString::createSymbol(ctx, "__value_pending__");
+}
+
 // The message forms: `superCls valueSubclass: #Name [instanceVariableNames: f]
 // [derivedNames: d] [uses: m]`.
 const proto::ProtoObject* makeValueClass(STRuntime& rt, proto::ProtoContext* ctx,
@@ -2312,6 +2339,7 @@ const proto::ProtoObject* prim_Behavior_valueSubclassNamed(STRuntime& rt, proto:
     if (g && g->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__kernel_loaded__"))
                  == PROTO_TRUE)
         cls->setAttribute(ctx, userKey, PROTO_TRUE);
+    cls->setAttribute(ctx, valuePendingKey(ctx), PROTO_TRUE);
     return cls;
 }
 
@@ -2324,7 +2352,12 @@ const proto::ProtoObject* prim_Behavior_valueSubclassUses(STRuntime& rt, proto::
     if (argc != 2) throw NativeError("__valueSubclass:uses: expects 2 args");
     if (const proto::ProtoObject* refused = refuseReservedClassName(rt, ctx, a[0]))
         return refused;
-    return makeSubclassWithMixins(rt, ctx, r, a[0], a[1], /*bind=*/false, DeclaredKind::Value);
+    const proto::ProtoObject* cls = makeSubclassWithMixins(rt, ctx, r, a[0], a[1], /*bind=*/false, DeclaredKind::Value);
+    if (cls && cls != PROTO_NONE && proto::ProtoObject::isCellPointer(cls) && !cls->isInteger(ctx)) {
+        TransientPin pinCls(ctx, cls);
+        cls->setAttribute(ctx, valuePendingKey(ctx), PROTO_TRUE);
+    }
+    return cls;
 }
 
 // aClass __declareValueClass: aSuperclass fields: 'x y' derived: 'area'
@@ -2341,7 +2374,13 @@ const proto::ProtoObject* prim_Behavior_declareValueClass(STRuntime& rt, proto::
     if (!a[0] || a[0] == PROTO_NONE || a[0]->isInteger(ctx) || a[0]->asString(ctx)
         || r->hasParent(ctx, a[0]) == 0)
         throw NativeError(std::string(kSelector) + ": the superclass is not a parent of the receiver");
+    const bool pending = r->getOwnAttributeDirect(ctx, valuePendingKey(ctx)) == PROTO_TRUE;
+    const bool redeclared =
+        r->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__value_class__")) == PROTO_TRUE;
+    if (!pending && !redeclared)
+        throw NativeError(std::string(kSelector) + ": the receiver was not built by a value-class declaration");
     declareValue(rt, ctx, r, a[0], a[1], a[2], kSelector);
+    if (pending) const_cast<proto::ProtoObject*>(r)->setAttribute(ctx, valuePendingKey(ctx), PROTO_FALSE);
     return r;
 }
 
@@ -2984,7 +3023,8 @@ const proto::ProtoObject* prim_Object_versionString(STRuntime&, proto::ProtoCont
     return ctx->fromUTF8String(versionString());
 }
 
-// __mutableBirthCount → mutable objects made so far, and __mutableHandleCount
+// __mutableBirthCount → a counter of mutable births (only differences mean
+// anything), and __mutableHandleCount
 // → entries in the mutable table, or -1 when the scan was truncated. Private
 // diagnostics of tests and benchmarks (docs/debugging.md, Counting mutables).
 const proto::ProtoObject* prim_Object_mutableBirthCount(STRuntime&, proto::ProtoContext* ctx,

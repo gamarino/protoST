@@ -1001,14 +1001,13 @@ void Compiler::collectClasses(const Node& module) {
                 info.valueDerived.push_back(d);
             }
             // V4: every field of a value is fixed at birth, so a value class
-            // takes no modifier clause (the first one written is named).
-            for (IvarModifier mod : cd.ivarModifiers) {
-                if (mod == IvarModifier::Plain) continue;
-                error("the value class " + info.name + " cannot declare " + modifierClauseName(mod)
+            // takes no modifier clause, even one that names nothing (the
+            // first one written is named).
+            if (!cd.modifierClauses.empty())
+                error("the value class " + info.name + " cannot declare "
+                      + modifierClauseName(cd.modifierClauses.front())
                       + ": every field of a value is fixed at birth" + atLine);
-                break;
-            }
-        } else if (!cd.derivedNames.empty()) {
+        } else if (cd.hasDerivedClause) {
             // V19 (addendum A10).
             error("derivedNames: is a clause of valueSubclass: only; " + info.name
                   + " is declared with subclass:" + atLine);
@@ -1137,21 +1136,28 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
     // F8-1: track the current source line for instruction line-mapping.
     if (n.line > 0) currentLine_ = n.line;
     if (n.kind == NodeKind::Return) {
-        if (!n.children.empty()) emitExpr(m, *n.children[0]);
-        else                     m.emit(Op::PUSH_NIL, 0, currentLine_);
         if (&m == prebirthModule_) {
             // A `^` in the pre-birth initialize's own code (inlined blocks
             // included) ends the initializer: its value is dropped and the
-            // code jumps to the one epilogue. The jump is three words wide
+            // code jumps to the one epilogue. The value is computed only for
+            // its effects, so a bare `^` or a `^ nil` / `^ true` / `^ false`
+            // emits nothing before the jump. The jump is three words wide
             // (EXTEND EXTEND JUMP) so no later widening changes its size; its
             // operand is written once the epilogue exists.
-            m.emit(Op::POP, 0, currentLine_);
+            const Node* value = n.children.empty() ? nullptr : n.children[0].get();
+            if (value && value->kind != NodeKind::NilLit && value->kind != NodeKind::TrueLit
+                && value->kind != NodeKind::FalseLit) {
+                emitExpr(m, *value);
+                m.emit(Op::POP, 0, currentLine_);
+            }
             m.addPrebirthExit(m.pos());
             m.emit(Op::EXTEND, 0, currentLine_);
             m.emit(Op::EXTEND, 0, currentLine_);
             m.emit(Op::JUMP, 0, currentLine_);
             return;
         }
+        if (!n.children.empty()) emitExpr(m, *n.children[0]);
+        else                     m.emit(Op::PUSH_NIL, 0, currentLine_);
         m.emit(Op::RETURN, 0, currentLine_);
         return;
     }

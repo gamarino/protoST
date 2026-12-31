@@ -91,6 +91,12 @@ struct Node {
     // form and the compiler refuses it on subclass:, V19).
     bool isValueDecl = false;
     std::vector<std::string> derivedNames;
+    // ClassDecl: the modifier clauses written (constantNames:,
+    // writeOnceNames:, atomicNames:), in source order, and whether a
+    // derivedNames: clause was written, each even when its string names
+    // nothing: V4 and V19 refuse the clause itself.
+    std::vector<IvarModifier> modifierClauses;
+    bool hasDerivedClause = false;
 
     explicit Node(NodeKind k) : kind(k) {}
 };

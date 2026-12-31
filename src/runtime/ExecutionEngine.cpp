@@ -3418,8 +3418,9 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 Frame& f = *fp;
                 // Explicit state II (addendum §5.3, C2): a literal `#(...)`.
                 // The elements are gathered as MAKE_ARRAY gathers them
-                // (gatherOperandList); the answer is the read-only Array (one immutable
-                // object, no mutable), so a write into it signals VC4.
+                // (gatherOperandList); the answer is the read-only Array
+                // (one immutable object, no mutable), so a write into it
+                // signals VC4.
                 TransientPin pinData(ctx, nullptr);
                 const proto::ProtoList* data = gatherOperandList(
                     ctx, f, arg, pinData, "MAKE_LITERAL_ARRAY with insufficient stack");

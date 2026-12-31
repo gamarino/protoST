@@ -42,7 +42,7 @@ module main: <module>
 module main.0: Span>>initialize
   args 3, locals 4 (0 self, 1 low, 2 high, 3 __deopt_box__), stack 48 (deepest 2)
   defining class Span
-  pre-birth initialize of the fields 'low high', epilogue at word 28
+  pre-birth initialize of the fields 'low high', epilogue at word 26
   constants:
     #0   symbol    #high
     #1   symbol    #>
@@ -57,29 +57,27 @@ module main.0: Span>>initialize
       3  PUSH_LOCAL         1     ; low
       4  PUSH_CAPTURED      0     ; high
       5  BIN_INT_GT         1     ; #>
-      6  JUMP_IF_NOT_BOOL   7     ; -> 14
-      7  JUMP_IF_FALSE      12    ; -> 20
-      8  PUSH_NIL
-      9  POP
-     10  JUMP               15    ; -> 28 (wide)
-     13  JUMP               7     ; -> 21
-     14  DEOPT_ENTER        0     ; box __deopt_box__: no locals
-     15  PUSH_LOCAL         3     ; __deopt_box__
-     16  PUSH_DEOPT_BLOCK   0     ; main.0.0 ([] in Span>>initialize (not inlined))
-     17  SEND_KEYWORD       2     ; #ifTrue:, 1 arg
-     18  DEOPT_EXIT         0     ; box __deopt_box__: no locals
-     19  JUMP               1     ; -> 21
-     20  PUSH_NIL
-     21  POP
-     22  PUSH_CONST         3     ; 1
-     23  PUSH_CONST         4     ; 2
-     24  MAKE_LITERAL_ARRAY 2     ; 2 elements
-     25  PUSH_BLOCK         1     ; main.0.1 ([] in Span>>initialize)
-     26  SEND_KEYWORD       5     ; #do:, 1 arg
-     27  POP
-     28  PUSH_LOCAL         1     ; low
-     29  PUSH_CAPTURED      0     ; high
-     30  RETURN_FIELDS      2     ; 2 fields
+      6  JUMP_IF_NOT_BOOL   5     ; -> 12
+      7  JUMP_IF_FALSE      10    ; -> 18
+      8  JUMP               15    ; -> 26 (wide)
+     11  JUMP               7     ; -> 19
+     12  DEOPT_ENTER        0     ; box __deopt_box__: no locals
+     13  PUSH_LOCAL         3     ; __deopt_box__
+     14  PUSH_DEOPT_BLOCK   0     ; main.0.0 ([] in Span>>initialize (not inlined))
+     15  SEND_KEYWORD       2     ; #ifTrue:, 1 arg
+     16  DEOPT_EXIT         0     ; box __deopt_box__: no locals
+     17  JUMP               1     ; -> 19
+     18  PUSH_NIL
+     19  POP
+     20  PUSH_CONST         3     ; 1
+     21  PUSH_CONST         4     ; 2
+     22  MAKE_LITERAL_ARRAY 2     ; 2 elements
+     23  PUSH_BLOCK         1     ; main.0.1 ([] in Span>>initialize)
+     24  SEND_KEYWORD       5     ; #do:, 1 arg
+     25  POP
+     26  PUSH_LOCAL         1     ; low
+     27  PUSH_CAPTURED      0     ; high
+     28  RETURN_FIELDS      2     ; 2 fields
 
 module main.0.0: [] in Span>>initialize (not inlined)
   args 0, locals 0, stack 48 (deepest 1)

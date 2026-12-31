@@ -46,6 +46,8 @@
 #include "protoST/primitives.h"
 #include "primitives/CollectionSupport.h"
 #include "primitives/IndexArg.h"
+#include "primitives/state_prims.h"
+#include "debugger/DebuggerRuntime.h"
 #include "runtime/Bootstrap.h"
 #include "runtime/InstanceTemplate.h"
 #include "runtime/ConstantConstructor.h"
@@ -589,7 +591,9 @@ const proto::ProtoObject* nativeIntervalStart(STRuntime& rt, proto::ProtoContext
 // The elements of an Interval without native bounds (Float or Fraction bounds,
 // or an empty interval), computed by its own `size` and `at:` into an
 // immutable list the caller pins. Answers false for the class object, which
-// is no collection, and for a receiver whose `size` is not an Integer.
+// is no collection, for a receiver whose `size` is not an Integer, and for
+// one that does not understand `at:` (a broken subclass), so the caller
+// refuses it rather than reading nils.
 bool computedIntervalElements(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* iv,
                               const proto::ProtoList*& computed) {
     if (isClassObject(rt, ctx, iv)) return false;
@@ -604,6 +608,7 @@ bool computedIntervalElements(STRuntime& rt, proto::ProtoContext* ctx, const pro
     for (long long i = 1; i <= n; ++i) {
         const proto::ProtoObject* index = ctx->fromLong(i);
         const proto::ProtoObject* e = sendDynamic(rt, ctx, iv, atSel, &index, 1, &understood);
+        if (!understood) return false;
         computed = computed->appendLast(ctx, e ? e : PROTO_NONE);
         pinComputed.reset(reinterpret_cast<const proto::ProtoObject*>(computed));
     }
@@ -641,14 +646,6 @@ const proto::ProtoObject* makeIntervalInstance(STRuntime& rt,
     return const_cast<proto::ProtoObject*>(bare)->setAttributes(ctx, 3, keys, values);
 }
 
-// --- makeArrayInstance — the canonical Array constructor -------------------
-//
-// Builds a fresh Array instance: a mutable child of the `Array` prototype with
-// its `__data__` attribute set to `data` (wrapped as a ProtoObject). This is
-// the single place an Array is materialised — the MAKE_ARRAY opcode, the
-// class-side `new:` / `withAll:`, and every derived primitive that produces a
-// new collection all route through here.
-//
 // The immutable Array over `data`: the Array template with `__data__`
 // replaced. The caller pins `data` (setAttribute allocates) and keeps the
 // answer reachable. Shared by makeArrayInstance, which clones it, and
@@ -661,6 +658,14 @@ inline const proto::ProtoObject* arrayFromTemplate(STRuntime& rt, proto::ProtoCo
 }
 } // namespace
 
+// --- makeArrayInstance — the canonical Array constructor -------------------
+//
+// Builds a fresh Array instance: a mutable child of the `Array` prototype with
+// its `__data__` attribute set to `data` (wrapped as a ProtoObject). This is
+// the single place an Array is materialised — the MAKE_ARRAY opcode, the
+// class-side `new:` / `withAll:`, and every derived primitive that produces a
+// new collection all route through here.
+//
 // Exposed (non-anonymous, declared in ExecutionEngine.cpp) so the MAKE_ARRAY
 // opcode handler can call it.
 const proto::ProtoObject* makeArrayInstance(STRuntime& rt,
@@ -2163,10 +2168,11 @@ const proto::ProtoObject* prim_Assoc_classNew(STRuntime& rt, proto::ProtoContext
     // method whose whole body is `^ self` (Object >> initialize, or an empty
     // override), the send could change nothing and is skipped, as
     // ExecutionEngine::quickNew skips it. Any other initialize, wherever it
-    // is defined, is sent.
+    // is defined, is sent; so is every initialize while a debugger is
+    // attached, as the frame-free new then gives it a frame to stop in.
     const proto::ProtoObject* init =
         methodHolder(b, ctx, out)->getAttribute(ctx, b.sym.initialize);
-    if (init && init != PROTO_NONE)
+    if (init && init != PROTO_NONE && !rt.debugger().attached())
         if (const proto::ProtoObject* ref = init->getOwnAttributeDirect(ctx, b.sym.bcPtr))
             if (const BytecodeModule* body = blockCodeOfCached(rt, ctx, ref);
                 body && body->argCount() == 1
@@ -2777,35 +2783,15 @@ const proto::ProtoObject* prim_Seq_sort(STRuntime& rt, proto::ProtoContext* ctx,
     if (!isListBacked(rt, ctx, r))
         throw NativeError("sort: needs an Array or an OrderedCollection (use sorted)");
     const proto::ProtoObject* block = (argc >= 1 && a[0] && a[0] != PROTO_NONE) ? a[0] : nullptr;
-    const proto::ProtoList* data = arrayData(rt, ctx, r);
-    // `elems` is a C++ copy of `data`, held across the sort block (or the <=
-    // sends), which runs bytecode and so reaches safepoints. The block may
-    // store into the receiver, after which only `data` holds the elements:
-    // pin it, so the elements stay alive until the sorted list is stored.
-    TransientPin pinData(ctx, reinterpret_cast<const proto::ProtoObject*>(data));
-    std::vector<const proto::ProtoObject*> elems;
-    elems.reserve(data->getSize(ctx));
-    for (proto::proto_ulong i = 0; i < data->getSize(ctx); ++i)
-        elems.push_back(data->getAt(ctx, listIndex(i)));
-    auto mayPrecede = [&](const proto::ProtoObject* x, const proto::ProtoObject* y) {
-        if (block) {
-            const proto::ProtoObject* args2[2] = { x, y };
-            return invokeBlock(rt, ctx, block, args2, 2) == PROTO_TRUE;
-        }
-        return sendDynamicForSort(rt, ctx, x, y) == PROTO_TRUE;
-    };
-    std::stable_sort(elems.begin(), elems.end(),
-                     [&](const proto::ProtoObject* x, const proto::ProtoObject* y) {
-                         return !mayPrecede(y, x);
-                     });
-    const proto::ProtoList* sorted = ctx->newList();
+    const char* selector = block ? "sort:" : "sort";
+    // A read-only receiver (a literal Array, D76) is refused before the sort
+    // block runs, so none of its side effects happen; the comparison of the
+    // write's answer below still guards every other receiver.
+    if (!receiverIsWritable(rt, ctx, r)) refuseImmutableCollectionWrite(rt, ctx, r, selector);
+    const proto::ProtoList* sorted = sortedListOf(rt, ctx, arrayData(rt, ctx, r), block);
     TransientPin pinSorted(ctx, reinterpret_cast<const proto::ProtoObject*>(sorted));
-    for (const auto* e : elems) {
-        sorted = sorted->appendLast(ctx, e);
-        pinSorted.reset(reinterpret_cast<const proto::ProtoObject*>(sorted));
-    }
     if (const_cast<proto::ProtoObject*>(r)->setAttribute(ctx, dataKey(rt), sorted->asObject(ctx)) != r)
-        refuseImmutableCollectionWrite(rt, ctx, r, block ? "sort:" : "sort");
+        refuseImmutableCollectionWrite(rt, ctx, r, selector);
     return r;
 }
 
@@ -3629,15 +3615,13 @@ bool collectionElementsWithoutMutable(STRuntime& rt, proto::ProtoContext* ctx, c
         }
         return true;
     }
-    if (isSetBacked(rt, ctx, coll) || isDictBacked(rt, ctx, coll)) {
-        const bool set = isSetBacked(rt, ctx, coll);
+    if (const bool set = isSetBacked(rt, ctx, coll); set || isDictBacked(rt, ctx, coll)) {
         std::vector<HashedEntry> entries;
         snapshot = hashedEntries(rt, ctx, coll, entries);
         for (const HashedEntry& e : entries) out.push_back(set ? e.first : e.second);
         return true;
     }
-    if (isValueSet(rt, ctx, coll) || isValueMap(rt, ctx, coll)) {
-        const bool set = isValueSet(rt, ctx, coll);
+    if (const bool set = isValueSet(rt, ctx, coll); set || isValueMap(rt, ctx, coll)) {
         std::vector<HashedEntry> entries;
         snapshot = hashedEntries(rt, ctx, coll, entries);
         for (const HashedEntry& e : entries) out.push_back(set ? e.first : e.second);
@@ -3650,6 +3634,49 @@ const proto::ProtoObject* hashedCollectionEntries(
     STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* coll,
     std::vector<std::pair<const proto::ProtoObject*, const proto::ProtoObject*>>& out) {
     return hashedEntries(rt, ctx, coll, out);
+}
+
+// The elements of `data` in the order `block` gives (nil: <=), stably, as a
+// new list; `data` is unchanged. `elems` is a C++ copy of `data`, held
+// across the sort block (or the <= sends), which runs bytecode and so
+// reaches safepoints, so `data` is pinned for the whole sort: the block may
+// store into the collection `data` came from, after which nothing else
+// holds the elements.
+const proto::ProtoList* sortedListOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoList* data,
+                                     const proto::ProtoObject* block) {
+    TransientPin pinData(ctx, reinterpret_cast<const proto::ProtoObject*>(data));
+    std::vector<const proto::ProtoObject*> elems;
+    elems.reserve(data->getSize(ctx));
+    for (proto::proto_ulong i = 0; i < data->getSize(ctx); ++i)
+        elems.push_back(data->getAt(ctx, listIndex(i)));
+    auto mayPrecede = [&](const proto::ProtoObject* x, const proto::ProtoObject* y) {
+        if (block) {
+            const proto::ProtoObject* args2[2] = { x, y };
+            return invokeBlock(rt, ctx, block, args2, 2) == PROTO_TRUE;
+        }
+        return sendDynamicForSort(rt, ctx, x, y) == PROTO_TRUE;
+    };
+    std::stable_sort(elems.begin(), elems.end(),
+                     [&](const proto::ProtoObject* x, const proto::ProtoObject* y) {
+                         return !mayPrecede(y, x);
+                     });
+    // The elements stay reachable from the pinned `data` while the list is
+    // built, and no user code runs from here on.
+    if (elems.empty()) return ctx->newList();
+    return ctx->newList(static_cast<unsigned>(elems.size()), elems.data());
+}
+
+const proto::ProtoList* pinnedPairList(
+    proto::ProtoContext* ctx,
+    const std::vector<std::pair<const proto::ProtoObject*, const proto::ProtoObject*>>& pairs) {
+    if (pairs.empty()) return ctx->newList();
+    std::vector<const proto::ProtoObject*> flat;
+    flat.reserve(pairs.size() * 2);
+    for (const auto& [key, value] : pairs) {
+        flat.push_back(key ? key : PROTO_NONE);
+        flat.push_back(value ? value : PROTO_NONE);
+    }
+    return ctx->newList(static_cast<unsigned>(flat.size()), flat.data());
 }
 
 bool isArrayOrOrdered(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o) {
@@ -3683,7 +3710,8 @@ const proto::ProtoObject* makeAssociationValue(STRuntime& rt, proto::ProtoContex
 }
 
 bool isAssociation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* o) {
-    return o && o != PROTO_NONE
+    // The class object Association (or a subclass's) is no Association.
+    return o && o != PROTO_NONE && !isClassObject(rt, ctx, o)
         && descendsFrom(ctx, o, rt.bootstrap().associationProto, rt.bootstrap().objectProto);
 }
 

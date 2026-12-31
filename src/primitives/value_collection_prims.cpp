@@ -29,6 +29,7 @@
 
 #include "protoST/STRuntime.h"
 #include "protoST/primitives.h"
+#include "primitives/BytesSupport.h"
 #include "primitives/CollectionSupport.h"
 #include "primitives/IndexArg.h"
 #include "runtime/Bootstrap.h"
@@ -104,7 +105,8 @@ const proto::ProtoObject* answer(STRuntime& rt, proto::ProtoContext* ctx, const 
 //   NumericInterval through its own `size` and `at:`), its elements read by
 //   collectionElementsWithoutMutable, the reader a value class's withAll:
 //   shares, so both value paths read a collection alike;
-// - a String or Symbol, its characters (immediates), through ProtoString.
+// - a String or Symbol, its characters (immediates), through ProtoString;
+// - a ByteArray, its bytes as SmallIntegers (immediates).
 // Any other collection has no native store and could only be walked through
 // its do:, which gathers into a mutable, so it is refused (VC6), naming
 // asArray as the way out, as a value class's withAll: refuses it (V17); an
@@ -126,6 +128,16 @@ const proto::ProtoList* elementsOf(STRuntime& rt, proto::ProtoContext* ctx, cons
         return ctx->newList(static_cast<unsigned>(elements.size()), elements.data());
     }
     const Bootstrap& b = rt.bootstrap();
+    if (proto::ProtoObject::isCellPointer(coll) && !isClassObject(rt, ctx, coll)
+        && coll->asByteBuffer(ctx) != nullptr) {
+        // A ByteArray is immutable (bytes_prims.cpp); each byte is a
+        // SmallInteger, an immediate value: nothing to pin.
+        const std::string_view bytes = bytesView(ctx, coll);
+        if (bytes.empty()) return ctx->newList();
+        elements.reserve(bytes.size());
+        for (const char c : bytes) elements.push_back(ctx->fromLong(static_cast<unsigned char>(c)));
+        return ctx->newList(static_cast<unsigned>(elements.size()), elements.data());
+    }
     if (const proto::ProtoString* str = coll->asString(ctx)) {
         // Each character is an immediate value: nothing to pin.
         const proto::proto_ulong n = str->getSize(ctx);
@@ -223,6 +235,58 @@ const proto::ProtoObject* prim_VSeq_copyFromTo(STRuntime& rt, proto::ProtoContex
     if (to.value > n) outOfBounds("copyFrom:to:", to, ctx, 1, n);
     const proto::ProtoList* slice = data->getSlice(ctx, listIndex(from.value - 1), listIndex(to.value));
     return answer(rt, ctx, r, data, slice);
+}
+
+// =====================  Derived results  ===================================
+//
+// The derived results a ValueSequence would otherwise inherit from
+// SequenceableCollection and Collection, which gather into an
+// OrderedCollection and answer an Array: here each is a new ValueSequence
+// over a new list, and no mutable is made (final review of 0.20.0).
+// `reverse` is SequenceableCollection's, `^ self reversed`, and
+// `with:collect:` is written in lib/kernel/values.st over withIndexCollect:.
+
+// aValueSequence reversed → the elements in reverse order; a sequence of at
+// most one element is its own reverse and answers itself (the identity rule).
+const proto::ProtoObject* prim_VSeq_reversed(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                             const proto::ProtoObject* const*, int) {
+    const proto::ProtoList* data = seqData(rt, ctx, r);
+    const proto::proto_ulong n = data->getSize(ctx);
+    if (n <= 1) return r;
+    // The elements stay reachable from the receiver's list; no user code runs.
+    std::vector<const proto::ProtoObject*> elems;
+    elems.reserve(static_cast<size_t>(n));
+    for (proto::proto_ulong i = n; i > 0; --i) elems.push_back(orNil(data->getAt(ctx, listIndex(i - 1))));
+    return makeValueSequence(rt, ctx, ctx->newList(static_cast<unsigned>(elems.size()), elems.data()));
+}
+
+// aValueSequence withIndexCollect: aBlock → `aBlock value: each value: index`
+// for each element, in order, as a new ValueSequence.
+const proto::ProtoObject* prim_VSeq_withIndexCollect(STRuntime& rt, proto::ProtoContext* ctx,
+                                                     const proto::ProtoObject* r,
+                                                     const proto::ProtoObject* const* a, int argc) {
+    if (argc != 1) throw NativeError("withIndexCollect: expects 1 arg (block)");
+    TransientPin pinRecv(ctx, r);
+    const proto::ProtoList* data = seqData(rt, ctx, r);
+    const proto::proto_ulong n = data->getSize(ctx);
+    const proto::ProtoList* out = ctx->newList();
+    TransientPin pinOut(ctx, asObj(out));
+    for (proto::proto_ulong i = 0; i < n; ++i) {
+        const proto::ProtoObject* args2[2] = { orNil(data->getAt(ctx, listIndex(i))),
+                                               ctx->fromLong(static_cast<long long>(i + 1)) };
+        out = out->appendLast(ctx, orNil(invokeBlock(rt, ctx, a[0], args2, 2)));
+        pinOut.reset(asObj(out));
+    }
+    return makeValueSequence(rt, ctx, out);
+}
+
+// aValueSequence sorted / sorted: aBlock → the elements sorted stably (by <=,
+// or by aBlock as Pharo's sortBlock), as a new ValueSequence.
+const proto::ProtoObject* prim_VSeq_sorted(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                           const proto::ProtoObject* const* a, int argc) {
+    const proto::ProtoObject* block = (argc >= 1 && a[0] && a[0] != PROTO_NONE) ? a[0] : nullptr;
+    TransientPin pinRecv(ctx, r);
+    return makeValueSequence(rt, ctx, sortedListOf(rt, ctx, seqData(rt, ctx, r), block));
 }
 
 // =====================  Updates (addendum §4.5)  ============================
@@ -473,7 +537,12 @@ struct MapBuilder {
 // through the hashed helper (never through `associations`, which makes one
 // Association per entry, pre-flight ruling C20); any other collection's
 // elements from its snapshot, each of which must be an Association (VC3).
-// `pin` keeps what the pairs point into.
+// `pin` keeps what the pairs point into: the map snapshot, or the pairs
+// themselves. An element may be a mutable Association (a user subclass,
+// D77), and the caller runs user code (= and hash) after this answers; that
+// code may empty the Association, after which only the pairs hold its old
+// key and value. So the pairs are gathered into one immutable list, pinned,
+// before anything else runs.
 std::vector<Entry> pairsOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* arg,
                            const char* selector, TransientPin& pin) {
     std::vector<Entry> pairs;
@@ -493,6 +562,8 @@ std::vector<Entry> pairsOf(STRuntime& rt, proto::ProtoContext* ctx, const proto:
             refuseNonAssociation(rt, ctx, selector, e);
         pairs.emplace_back(orNil(associationKey(rt, ctx, e)), orNil(associationValue(rt, ctx, e)));
     }
+    // Nothing to keep for no pairs: an empty argument stays a 0-cell update.
+    if (!pairs.empty()) pin.reset(asObj(pinnedPairList(ctx, pairs)));
     return pairs;
 }
 
@@ -863,12 +934,23 @@ const proto::ProtoObject* prim_VSet_without(STRuntime& rt, proto::ProtoContext* 
 
 // withAll: aCollection (and union:) → the set including every element; the
 // receiver when every element is already present.
-const proto::ProtoObject* prim_VSet_withAll(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
-                                            const proto::ProtoObject* const* a, int argc) {
-    if (argc != 1) throw NativeError("withAll: expects 1 arg (collection)");
-    const proto::ProtoList* elements = elementsOf(rt, ctx, a[0], "withAll:");
+// The selector names the message the program sent, in its refusals.
+const proto::ProtoObject* vsetWithAll(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                      const proto::ProtoObject* const* a, int argc, const char* selector) {
+    if (argc != 1) throw NativeError(std::string(selector) + " expects 1 arg (collection)");
+    const proto::ProtoList* elements = elementsOf(rt, ctx, a[0], selector);
     TransientPin pinElements(ctx, asObj(elements));
     return withElements(rt, ctx, r, elements);
+}
+
+const proto::ProtoObject* prim_VSet_withAll(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                            const proto::ProtoObject* const* a, int argc) {
+    return vsetWithAll(rt, ctx, r, a, argc, "withAll:");
+}
+
+const proto::ProtoObject* prim_VSet_union(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                                          const proto::ProtoObject* const* a, int argc) {
+    return vsetWithAll(rt, ctx, r, a, argc, "union:");
 }
 
 // aValueSet = other (addendum §4.7): other is a ValueSet of the same size
@@ -936,6 +1018,10 @@ void installValueCollectionPrimitives(STRuntime& rt) {
     bindPrimitive(rt, vs, "last", primitiveMethod<prim_VSeq_last>);
     bindPrimitive(rt, vs, "do:", primitiveMethod<prim_VSeq_do>);
     bindPrimitive(rt, vs, "copyFrom:to:", primitiveMethod<prim_VSeq_copyFromTo>);
+    bindPrimitive(rt, vs, "reversed", primitiveMethod<prim_VSeq_reversed>);
+    bindPrimitive(rt, vs, "withIndexCollect:", primitiveMethod<prim_VSeq_withIndexCollect>);
+    bindPrimitive(rt, vs, "sorted", primitiveMethod<prim_VSeq_sorted>);
+    bindPrimitive(rt, vs, "sorted:", primitiveMethod<prim_VSeq_sorted>);
 
     bindPrimitive(rt, vs, "with:", primitiveMethod<prim_VSeq_withLast>);
     bindPrimitive(rt, vs, "withLast:", primitiveMethod<prim_VSeq_withLast>);
@@ -1008,7 +1094,7 @@ void installValueCollectionPrimitives(STRuntime& rt) {
     bindPrimitive(rt, vt, "with:", primitiveMethod<prim_VSet_with>);
     bindPrimitive(rt, vt, "without:", primitiveMethod<prim_VSet_without>);
     bindPrimitive(rt, vt, "withAll:", primitiveMethod<prim_VSet_withAll>);
-    bindPrimitive(rt, vt, "union:", primitiveMethod<prim_VSet_withAll>);
+    bindPrimitive(rt, vt, "union:", primitiveMethod<prim_VSet_union>);
     bindPrimitive(rt, vt, "=", primitiveMethod<prim_VSet_equal>);
     bindPrimitive(rt, vt, "hash", primitiveMethod<prim_VSet_hash>);
     bindPrimitive(rt, vt, "asValueSet", primitiveMethod<prim_Value_self>);
