@@ -2155,12 +2155,11 @@ argument is itself a value and makes none to build.
 - **`copy` and `shallowCopy` answer the receiver.** A value never changes, so
   a copy is indistinguishable from it, as with a `String` or a number. So
   does `Object`'s `shallowCopy`, reached by a `super shallowCopy` in a method
-  of an ordinary superclass; `Object`'s `deepCopy` reached the same way
-  writes into that copy, so it signals `ModificationForbidden`, as on any
-  immutable receiver. No route makes a mutable copy of a value.
+  of an ordinary superclass. No route makes a mutable copy of a value.
 - **`deepCopy`** answers a new value of the same class, built through the
   constructor from the `deepCopy` of each non-derived field; its initializers
-  run. It is `=` to the receiver, not `==`.
+  run. It is `=` to the receiver, not `==`. `Object`'s `deepCopy`, reached by
+  a `super deepCopy` in a method of an ordinary superclass, answers the same.
 - `=`, `hash`, `copy`, `shallowCopy` and `deepCopy` live on the hidden
   parent with the readers, so a method on the class overrides them, and a
   value subclass inherits an override of its superclass.

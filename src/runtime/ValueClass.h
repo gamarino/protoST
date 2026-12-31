@@ -29,6 +29,7 @@
 namespace proto {
 class ProtoContext;
 class ProtoObject;
+class ProtoString;
 } // namespace proto
 
 namespace protoST {
@@ -201,8 +202,17 @@ const proto::ProtoObject* valueProtocolHolder(proto::ProtoContext* ctx,
 std::string valueWriteRefusalText(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
                                   const std::string& field);
 
+// The value-class mark `__value_class__` a class owns has three states:
+// absent (an ordinary class), true (a value class) and false (a pending
+// class: the class a compiler-emitted __valueSubclassNamed: or
+// __valueSubclass:uses: built, which __declareValueClass:fields:derived:
+// declares in place; 0.20.1, S58).
+//
 // V5 below dispatch: throws a ClassedErrorSignal (Error) with the V5 text
-// when `cls` is a value class (it owns `__value_class__`), so a send that
+// when `cls` is a value class (it owns `__value_class__`), or with the
+// pending text when `cls` is pending (an instance made before the
+// declaration would survive it as a mutable instance of the value class),
+// so a send that
 // skips the refusals bound on the metaclass (a class-side super send) makes
 // no instance either. One own-attribute read otherwise. Called on the cold
 // path of the instance template (InstanceTemplate.h), which a value class
@@ -216,6 +226,32 @@ void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const pro
 // one own-attribute read, no check that `cls` is an object. The caller has
 // one in hand (the first parent of an object, say).
 bool ownsValueClassMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// `r __copyWithInstVarValues: anArray` on a value `r` (spec §5.8, S56): a new
+// value of `r`'s class built through its constructor from `r`'s fields, each
+// replaced by the value given under its `_iv_` key in `keys` (interned
+// symbols, parallel to `values`); a derived field is recomputed by the
+// initializers, which run. This is what Object>>deepCopy answers for a
+// value, as the generated deepCopy does. The values are held by the caller.
+const proto::ProtoObject* copyValueWithFields(STRuntime& rt, proto::ProtoContext* ctx,
+                                              const proto::ProtoObject* r,
+                                              const std::vector<const proto::ProtoString*>& keys,
+                                              const std::vector<const proto::ProtoObject*>& values);
+
+// Whether the object `cls` is a value class or a pending one: the same one
+// own-attribute read, no check that `cls` is an object (newChild's test).
+bool ownsValueOrPendingMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// Whether `cls` is a pending value class (see above), and the mark that
+// makes it one.
+bool isPendingValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+void markPendingValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// V3 and V2 before the declaration (S58): a pending class is no superclass or
+// mixin of a class of either kind, which would otherwise be a mutable class
+// under a value class once it is declared. Throws a ClassedErrorSignal
+// (Error).
+void refusePendingValueParent(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* parent);
 
 // Whether installing `methodObj` under `selector` on the class `cls` (its
 // instance side) installs a pre-birth initialize (spec §5.3, addendum A6, A7):

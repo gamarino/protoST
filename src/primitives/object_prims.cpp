@@ -102,7 +102,7 @@ const proto::ProtoObject* prim_Object_newChild(STRuntime& rt,
                                                 const proto::ProtoObject* r,
                                                 const proto::ProtoObject* const*,
                                                 int) {
-    if (r && r != PROTO_NONE && ownsValueClassMark(rt, ctx, r))
+    if (r && r != PROTO_NONE && ownsValueOrPendingMark(rt, ctx, r))
         refuseValueInstantiation(rt, ctx, r);
     refuseValueCollectionChild(rt, ctx, r);
     return r->newChild(ctx, /*isMutable=*/true);
@@ -601,6 +601,13 @@ void refuseClassCreation(STRuntime& rt, proto::ProtoContext* ctx, const proto::P
         TransientPin pinMixins(ctx, reinterpret_cast<const proto::ProtoObject*>(mixins));
         const proto::proto_ulong n = mixins->getSize(ctx);
         for (proto::proto_ulong i = 0; i < n; ++i) refuseValueCollection(mixins->getAt(ctx, listIndex(i)));
+    }
+    // S58: a class still being declared as a value class is no parent yet.
+    refusePendingValueParent(rt, ctx, superCls);
+    if (mixins) {
+        TransientPin pinMixins(ctx, reinterpret_cast<const proto::ProtoObject*>(mixins));
+        const proto::proto_ulong n = mixins->getSize(ctx);
+        for (proto::proto_ulong i = 0; i < n; ++i) refusePendingValueParent(rt, ctx, mixins->getAt(ctx, listIndex(i)));
     }
     if (kind == DeclaredKind::Mutable) {
         auto refuseValueParent = [&](const proto::ProtoObject* parent) {
@@ -1402,7 +1409,9 @@ const proto::ProtoObject* addBehaviorToClass(STRuntime& rt,
     }
     // Explicit-state spec §5.1: a value class gains only mixins without
     // instance variables (V2), and a mutable class never gains a value class
-    // as a parent (V3). Checked before anything changes.
+    // as a parent (V3). Checked before anything changes. A class still being
+    // declared as a value class is no mixin yet (S58).
+    refusePendingValueParent(rt, ctx, mixin);
     if (isValueClass(rt, ctx, oldCls))
         checkValueClassMixin(rt, ctx, oldCls, mixin);
     else
@@ -1778,6 +1787,18 @@ const proto::ProtoObject* prim_Object_superclass(STRuntime& rt, proto::ProtoCont
 // with the original's class-side methods and class-instance variables (D52),
 // so the two classes' class sides evolve independently and `copy class
 // soleInstance` is the copy.
+// Whether `r` is a value: an object, not a class or a metaclass (which own
+// `__metaclass__`), whose first parent owns the value-class mark (S56).
+static bool isValueReceiver(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r) {
+    if (!r || r == PROTO_NONE || r == PROTO_TRUE || r == PROTO_FALSE) return false;
+    if (r->isInteger(ctx) || r->isFloat(ctx) || r->asString(ctx)) return false;
+    const proto::ProtoObject* parent = r->getFirstParent(ctx);
+    if (!parent || parent == PROTO_NONE) return false;
+    const proto::ProtoObject* meta = r->getOwnAttributeDirect(ctx, rt.bootstrap().sym.metaclass);
+    if (meta && meta != PROTO_NONE) return false;
+    return ownsValueClassMark(rt, ctx, parent);
+}
+
 const proto::ProtoObject* prim_Object_shallowCopy(STRuntime& rt, proto::ProtoContext* ctx,
                                                   const proto::ProtoObject* r,
                                                   const proto::ProtoObject* const*, int) {
@@ -2252,15 +2273,14 @@ void declareValue(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObj
     declareValueClass(rt, ctx, cls, fields, derived);
 }
 
-// The private mark of a class that __valueSubclassNamed: or
-// __valueSubclass:uses: built for a textual declaration, which
-// __declareValueClass:fields:derived: consumes: the declaration may make
-// only such a class, or a class that is already a value class (a
-// redeclaration), a value class. An existing mutable class, which may have
-// mutable instances, is never converted (final review of 0.20.0, A M2).
-const proto::ProtoString* valuePendingKey(proto::ProtoContext* ctx) {
-    return proto::ProtoString::createSymbol(ctx, "__value_pending__");
-}
+// A class that __valueSubclassNamed: or __valueSubclass:uses: built for a
+// textual declaration is pending: it owns the value-class mark as false
+// (ValueClass.h), which __declareValueClass:fields:derived: turns to true.
+// The declaration may make only such a class, or a class that is already a
+// value class (a redeclaration), a value class. An existing mutable class,
+// which may have mutable instances, is never converted (final review of
+// 0.20.0, A M2), and a pending class makes no instance and is no parent
+// before its declaration (S58), so none exists to convert.
 
 // The message forms: `superCls valueSubclass: #Name [instanceVariableNames: f]
 // [derivedNames: d] [uses: m]`.
@@ -2355,7 +2375,7 @@ const proto::ProtoObject* prim_Behavior_valueSubclassNamed(STRuntime& rt, proto:
     if (g && g->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__kernel_loaded__"))
                  == PROTO_TRUE)
         cls->setAttribute(ctx, userKey, PROTO_TRUE);
-    cls->setAttribute(ctx, valuePendingKey(ctx), PROTO_TRUE);
+    markPendingValueClass(rt, ctx, cls);
     return cls;
 }
 
@@ -2371,7 +2391,7 @@ const proto::ProtoObject* prim_Behavior_valueSubclassUses(STRuntime& rt, proto::
     const proto::ProtoObject* cls = makeSubclassWithMixins(rt, ctx, r, a[0], a[1], /*bind=*/false, DeclaredKind::Value);
     if (cls && cls != PROTO_NONE && proto::ProtoObject::isCellPointer(cls) && !cls->isInteger(ctx)) {
         TransientPin pinCls(ctx, cls);
-        cls->setAttribute(ctx, valuePendingKey(ctx), PROTO_TRUE);
+        markPendingValueClass(rt, ctx, cls);
     }
     return cls;
 }
@@ -2390,13 +2410,13 @@ const proto::ProtoObject* prim_Behavior_declareValueClass(STRuntime& rt, proto::
     if (!a[0] || a[0] == PROTO_NONE || a[0]->isInteger(ctx) || a[0]->asString(ctx)
         || r->hasParent(ctx, a[0]) == 0)
         throw NativeError(std::string(kSelector) + ": the superclass is not a parent of the receiver");
-    const bool pending = r->getOwnAttributeDirect(ctx, valuePendingKey(ctx)) == PROTO_TRUE;
+    const bool pending = isPendingValueClass(rt, ctx, r);
     const bool redeclared =
         r->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__value_class__")) == PROTO_TRUE;
     if (!pending && !redeclared)
         throw NativeError(std::string(kSelector) + ": the receiver was not built by a value-class declaration");
+    // declareValueClass sets the mark to true: the class is no longer pending.
     declareValue(rt, ctx, r, a[0], a[1], a[2], kSelector);
-    if (pending) const_cast<proto::ProtoObject*>(r)->setAttribute(ctx, valuePendingKey(ctx), PROTO_FALSE);
     return r;
 }
 
@@ -2564,9 +2584,6 @@ const proto::ProtoObject* prim_Object_copyWithInstVarValues(STRuntime& rt,
     if (n != names.size())
         throw NativeError("__copyWithInstVarValues: expects " + std::to_string(names.size())
                           + " values, got " + std::to_string(n));
-    const proto::ProtoObject* copy = prim_Object_shallowCopy(rt, ctx, r, nullptr, 0);
-    if (n == 0) return copy;
-    TransientPin pinCopy(ctx, copy);
     // The keys are interned symbols (perennial); the values stay reachable
     // through anArray, which the caller's frame holds.
     std::vector<const proto::ProtoString*> keys;
@@ -2577,7 +2594,15 @@ const proto::ProtoObject* prim_Object_copyWithInstVarValues(STRuntime& rt,
         keys.push_back(proto::ProtoString::createSymbol(ctx, ("_iv_" + names[i]).c_str()));
         values.push_back(v);
     }
+    const proto::ProtoObject* copy = prim_Object_shallowCopy(rt, ctx, r, nullptr, 0);
+    // A value (spec §5.8, S56), whose shallowCopy is the value itself: never
+    // a copy written after birth, but a new value built through its class's
+    // constructor, as the generated deepCopy answers. Reached from
+    // Object>>deepCopy by a super send that skips the generated one. Only a
+    // receiver that is its own copy is asked, so an ordinary copy pays nothing.
+    if (copy == r && isValueReceiver(rt, ctx, r)) return copyValueWithFields(rt, ctx, r, keys, values);
     if (keys.empty()) return copy;
+    TransientPin pinCopy(ctx, copy);
     if (copy == r || copy->setAttributes(ctx, static_cast<unsigned>(keys.size()), keys.data(),
                                          values.data()) != copy)
         throw ClassedErrorSignal("ModificationForbidden",

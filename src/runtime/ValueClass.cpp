@@ -1021,12 +1021,60 @@ std::string ownValueConstructorOf(STRuntime& rt, proto::ProtoContext* ctx, const
 }
 
 void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
-    if (isChained(ctx, cls) && ownsValueMark(rt.bootstrap(), ctx, cls))
-        refuse(valueInstantiationRefusalText(rt, ctx, cls));
+    if (!isChained(ctx, cls)) return;
+    const proto::ProtoObject* mark = cls->getOwnAttributeDirect(ctx, valueClassKey(rt.bootstrap()));
+    if (mark == PROTO_TRUE) refuse(valueInstantiationRefusalText(rt, ctx, cls));
+    if (mark == PROTO_FALSE)
+        refuse(classNameOf(rt.bootstrap(), ctx, cls)
+               + " is being declared as a value class: it makes no instance until its declaration completes");
+}
+
+void refusePendingValueParent(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* parent) {
+    if (isPendingValueClass(rt, ctx, parent))
+        refuse(classNameOf(rt.bootstrap(), ctx, parent)
+               + " is being declared as a value class: it is no superclass or mixin until its declaration completes");
+}
+
+bool isPendingValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    return isChained(ctx, cls) && cls->getOwnAttributeDirect(ctx, valueClassKey(rt.bootstrap())) == PROTO_FALSE;
+}
+
+void markPendingValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    cls->setAttribute(ctx, valueClassKey(rt.bootstrap()), PROTO_FALSE);
 }
 
 bool ownsValueClassMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
     return ownsValueMark(rt.bootstrap(), ctx, cls);
+}
+
+const proto::ProtoObject* copyValueWithFields(STRuntime& rt, proto::ProtoContext* ctx,
+                                              const proto::ProtoObject* r,
+                                              const std::vector<const proto::ProtoString*>& keys,
+                                              const std::vector<const proto::ProtoObject*>& values) {
+    const proto::ProtoObject* cls = valueClassOfInstance(rt.bootstrap(), ctx, r, "__copyWithInstVarValues:");
+    const proto::ProtoList* cache = valueCache(rt, ctx, cls);
+    TransientPin pinCache(ctx, asObj(cache));
+    // The receiver's fields in constructor order, each replaced by the value
+    // given under its key; a derived field's value is dropped (initialize
+    // computes it again).
+    std::vector<const proto::ProtoObject*> args = constructorArguments(ctx, cache, r);
+    const proto::ProtoList* layoutKeys = cache->getAt(ctx, listIndex(3))->asList(ctx);
+    const proto::ProtoList* sources = cache->getAt(ctx, listIndex(4))->asList(ctx);
+    const proto::proto_ulong layout = layoutKeys->getSize(ctx);
+    for (std::size_t j = 0; j < keys.size(); ++j)
+        for (proto::proto_ulong i = 0; i < layout; ++i) {
+            if (layoutKeys->getAt(ctx, listIndex(i))->asString(ctx) != keys[j]) continue;
+            const long long source = proto::asSmallInt(sources->getAt(ctx, listIndex(i)));
+            if (source >= 0 && static_cast<std::size_t>(source) < args.size())
+                args[static_cast<std::size_t>(source)] = values[j];
+            break;
+        }
+    return constructValue(rt, ctx, cls, args.data(), static_cast<int>(args.size()));
+}
+
+bool ownsValueOrPendingMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    const proto::ProtoObject* mark = cls->getOwnAttributeDirect(ctx, valueClassKey(rt.bootstrap()));
+    return mark == PROTO_TRUE || mark == PROTO_FALSE;
 }
 
 std::string valueInstantiationRefusalText(STRuntime& rt, proto::ProtoContext* ctx,

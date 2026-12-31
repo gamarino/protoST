@@ -17,9 +17,17 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   treats a non-string as the empty string: each one refuses it.
 - A value has no mutable copy: an instance-side `super shallowCopy` in a
   method of a value class's ordinary superclass answers the value itself
-  instead of a writable copy, and `super deepCopy` or `__copyWithInstVarValues:`
-  there signal `ModificationForbidden` instead of making a value with other
-  fields (STATUS S56; since 0.20.0).
+  instead of a writable copy, and `super deepCopy` there answers a new value
+  built through the constructor, as the value's own `deepCopy` does, instead
+  of a writable copy (STATUS S56; since 0.20.0).
+- A value class composed with Exception behaviour (`uses: {Exception}` or
+  `addBehavior: Error`) is no longer instantiated by the class-side `signal`
+  and `signal:`, which made a mutable value (STATUS S57; since 0.20.0).
+- The class a textual `valueSubclass:` declaration builds makes no instance
+  and is no superclass or mixin until its declaration completes; an instance
+  made of it before survived as a mutable instance of the value class (STATUS
+  S58; since 0.20.0, reachable through the compiler-emitted
+  `__valueSubclassNamed:`).
 
 ### Performance
 
