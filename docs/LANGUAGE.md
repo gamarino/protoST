@@ -3197,8 +3197,19 @@ immutable and making it creates no mutable object; its `copy` is another
 `instVarNamed:put:` signals `ModificationForbidden` (up to 0.19.3 it wrote
 the name), while `instVarNamed:` still reads.
 
+Every other range (empty or single-element, an inexact stride, Float,
+Fraction or LargeInteger bounds) is a `NumericInterval`, the kernel's
+`Interval` subclass that keeps its bounds in the instance variables `start`,
+`stop` and `step`. Since 0.20.1 it is immutable as well: `to:`, `to:by:`,
+`from:to:by:`, its `copy` and `shallowCopy` (another `NumericInterval`) and
+`NumericInterval basicNew` (without bounds) make no mutable object, and
+`instVarNamed:put:` on one is refused in the same way (up to 0.20.0 it wrote
+the variable). An instance of a program's subclass of `Interval` or
+`NumericInterval` is an ordinary mutable object.
+
 ```smalltalk
 [(1 to: 5) instVarNamed: 'zork' put: 9] on: ModificationForbidden do: [:e | e messageText].   "=> 'instVarNamed:put: cannot write the instance variable ''zork'' of an Interval: the receiver is immutable; nothing was written'"
+[(1 to: 0) instVarNamed: 'stop' put: 9] on: ModificationForbidden do: [:e | e messageText].   "=> 'instVarNamed:put: cannot write the instance variable ''stop'' of a NumericInterval: the receiver is immutable; nothing was written'"
 ```
 
 ### 9.6 `Set`
@@ -5492,7 +5503,7 @@ commits. Summary as of 0.4.0, updated for changes merged since:
   environment whose captured variables are never assigned after capture,
   and an integer `Interval`, are born immutable; a program cannot tell,
   except that `instVarNamed:put:` on such an `Interval` is refused (§6.3,
-  §9.5).
+  §9.5). Since 0.20.1 a `NumericInterval` is born immutable too (§9.5).
 - **Bytes and timers (0.9.0):** a `ByteArray` is immutable and has no
   `asString`, it is not a collection (D41); a `BinaryFile` has no position
   (D46); MessagePack encodes a Symbol as `str` (D47); `Future` deadlines are

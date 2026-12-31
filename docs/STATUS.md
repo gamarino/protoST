@@ -319,7 +319,8 @@ are noted where useful.
       *(0.20.0)*: immutable, with updates that answer new values
       and refused mutators (LANGUAGE.md §9.10, §9.11; D75). Since 0.20.0 a
       literal `Array` (D76), every kernel `Association` (D77) and an integer
-      `Interval` (LANGUAGE.md §9.5) are born immutable too. Details under
+      `Interval` (LANGUAGE.md §9.5) are born immutable too, and since 0.20.1
+      a `NumericInterval`. Details under
       *Builtins / primitives* below; tests in
       `tests/conformance/18-value-collections/` and
       `tests/conformance/09-collections/`
@@ -715,12 +716,30 @@ are noted where useful.
       §9.11.1, D78) *(0.20.0)*
 - [x] Integer `Interval`s are born immutable: `to:` / `to:by:` with native
       bounds, their `copy` and `shallowCopy` (another immutable object) and
-      `Interval basicNew` make no mutable; a `NumericInterval` and a user
-      subclass instance made with `basicNew` stay mutable (LANGUAGE.md §9.5).
+      `Interval basicNew` make no mutable; a user subclass instance made
+      with `basicNew` stays mutable (LANGUAGE.md §9.5).
       Accepted exception to addendum §5.5 ("no visible change"):
       `instVarNamed:put:` on such an `Interval`, which wrote any name up to
       0.19.3 (also the variables of a redeclared `Interval`), now signals
       `ModificationForbidden` *(0.20.0)*
+- [x] `NumericInterval`s are born immutable too (maintainer decision 3b,
+      closing the 0.20.0 gap of `2026-12-30-release-0.20.0-values.md` §4):
+      `to:` / `to:by:` / `from:to:by:` for a range the native `Interval`
+      cannot hold, their `copy` and `shallowCopy` and `NumericInterval
+      basicNew` are built by one write of `start`, `stop` and `step` on the
+      class's immutable template (the private class-side primitive
+      `__immutableIntervalFrom:to:by:`), never through a mutable: 0 births per
+      10 000 for `1 to: 0`, `1 to: 1`, `1 to: 10 by: 4` and `0.0 to: 1.0 by:
+      0.25` (0.20.0: 10 000, 10 000, 20 000, 10 000); `size` divides integer
+      bounds with `//`, so it makes no `Fraction`. A program's subclass of
+      `NumericInterval` stays mutable (its `from:to:by:` keeps `basicNew`,
+      `setFrom:to:by:` and the constants check). The same accepted exception
+      as the integer `Interval`'s: `instVarNamed:put:` on one, and
+      `setFrom:to:by:` on `NumericInterval basicNew`, signal
+      `ModificationForbidden` (LANGUAGE.md §9.5;
+      `09-collections/numeric-interval-no-mutable.st`,
+      `numeric-interval-instvar-write-refused.st`,
+      `numeric-interval-collection-pins.st`) *(unreleased)*
 
 ---
 

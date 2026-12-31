@@ -3188,6 +3188,37 @@ const proto::ProtoObject* prim_Interval_classBasicNew(STRuntime& rt, proto::Prot
     return newInstance(rt, ctx, cls);
 }
 
+// aClass __immutableIntervalFrom: start to: stop by: step → an immutable
+// instance of aClass whose instance variables start, stop and step hold the
+// arguments, written in one setAttributes on the class's immutable instance
+// template (the value template, cached on the class), so the birth makes no
+// mutable (0.20.1, maintainer decision 3b; addendum §5.5). Private: the
+// kernel's NumericInterval class sends it for NumericInterval itself (its
+// from:to:by:, basicNew and shallowCopy); a program's subclass keeps the
+// mutable instance basicNew makes. A nil argument leaves its variable unset,
+// as basicNew does. The arguments stay rooted by the sender's frame.
+const proto::ProtoObject* prim_Interval_classImmutableFrom(STRuntime& rt, proto::ProtoContext* ctx,
+                                                           const proto::ProtoObject* cls,
+                                                           const proto::ProtoObject* const* a,
+                                                           int argc) {
+    if (argc != 3) throw NativeError("__immutableIntervalFrom:to:by: expects 3 args");
+    const proto::ProtoObject* tmpl = valueTemplate(rt, ctx, cls);
+    if (!tmpl) throw NativeError("__immutableIntervalFrom:to:by: expects a class");
+    TransientPin pinTmpl(ctx, tmpl);
+    static const char* const names[3] = {"_iv_start", "_iv_stop", "_iv_step"};
+    const proto::ProtoString* keys[3];
+    const proto::ProtoObject* values[3];
+    unsigned n = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (!a[i] || a[i] == PROTO_NONE) continue;
+        keys[n] = proto::ProtoString::createSymbol(ctx, names[i]);   // interned: perennial
+        values[n] = a[i];
+        ++n;
+    }
+    if (n == 0) return tmpl->newClone(ctx, /*isMutable=*/false);
+    return tmpl->setAttributes(ctx, n, keys, values);
+}
+
 // =====================  Number iteration — to:/to:by:/to:do:/to:by:do:  ====
 //
 // COL-e: bound on `numberProto` so every numeric receiver inherits them
@@ -3360,6 +3391,8 @@ void installCollectionPrimitives(STRuntime& rt) {
                   primitiveMethod<prim_Interval_copy>);
     bindClassPrimitive(rt, b.intervalProto, "basicNew",
                   primitiveMethod<prim_Interval_classBasicNew>);
+    bindClassPrimitive(rt, b.intervalProto, "__immutableIntervalFrom:to:by:",
+                  primitiveMethod<prim_Interval_classImmutableFrom>);
 
     // --- Number iteration — bound on numberProto, inherited by all numbers -
     // COL-e: `to:` / `to:by:` build a lazy Interval; `to:do:` / `to:by:do:`

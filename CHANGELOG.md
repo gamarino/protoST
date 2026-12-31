@@ -29,6 +29,26 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   S58; since 0.20.0, reachable through the compiler-emitted
   `__valueSubclassNamed:`).
 
+### Changed
+
+- **A `NumericInterval` is born immutable** (maintainer decision 3b on the
+  0.20.0 open items; addendum §5.5), as the integer `Interval` is since
+  0.20.0. The ranges the native `Interval` cannot hold (empty or
+  single-element, an inexact stride, Float, Fraction or LargeInteger bounds),
+  their `copy` and `shallowCopy` (another `NumericInterval`) and
+  `NumericInterval basicNew` make no mutable object: built in a method from
+  non-literal bounds and read once by `size`, 10 000 evaluations of `1 to: 0`,
+  `1 to: 1`, `1 to: 10 by: 4` and `0.0 to: 1.0 by: 0.25` make 0 mutable
+  births each, against 10 000, 10 000, 20 000 and 10 000 in 0.20.0 (the
+  second birth of `1 to: 10 by: 4` was the `Fraction` 9/4 its `size` made;
+  `size` now divides integer bounds with `//`). Answers as a collection are
+  unchanged (conformance `numeric-interval-collection-pins.st`). Visible
+  change, the same accepted exception to "no visible change" as the integer
+  `Interval`'s: `instVarNamed:put:` on a `NumericInterval`, which wrote the
+  variable up to 0.20.0, signals `ModificationForbidden`, and so does
+  `setFrom:to:by:` on `NumericInterval basicNew`. An instance of a program's
+  subclass of `NumericInterval` stays an ordinary mutable object.
+
 ### Performance
 
 - The generic `basicNew` of an ordinary class runs no value-class test again
