@@ -318,6 +318,7 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     out.sym.ivNumerator     = S("_iv_numerator");
     out.sym.ivDenominator   = S("_iv_denominator");
     out.sym.initialize      = S("initialize");
+    out.sym.basicNew        = S("basicNew");
     out.sym.elementsForIteration = S("__elementsForIteration");
 
     // K14, D52: every built-in class gets its metaclass now, so the class-side

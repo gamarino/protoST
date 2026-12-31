@@ -40,6 +40,9 @@
 #include "protoST/STRuntime.h"
 #include "runtime/NativeError.h"
 #include "runtime/ClassedErrorSignal.h"
+#include "runtime/ExecutionEngine.h"
+#include "runtime/BlockCode.h"
+#include "runtime/BytecodeModule.h"
 #include "protoST/primitives.h"
 #include "primitives/CollectionSupport.h"
 #include "primitives/IndexArg.h"
@@ -2122,23 +2125,58 @@ const proto::ProtoObject* prim_Assoc_classBasicNew(STRuntime& rt, proto::ProtoCo
 
 // Association new → nil -> nil, an immutable Association (D77), as
 // `Association basicNew` and `Association key: nil value: nil` answer. A user
-// subclass's new is Object class >> new's: the generic allocator (the
-// value-class refusal, then the class's instance template), an ordinary
-// mutable instance, then one `initialize` send. A primitive rather than a
-// Smalltalk method with `super new`: that cost a subclass two method frames
-// per birth, 4.9 times 0.19.3's frame-free new (Task 18). A subclass that
-// owns constants has its own generated new, which runs this as its super new
-// and then makes the end-of-construction check.
+// subclass's new is Object class >> new's: `self basicNew`, then one
+// `initialize` send to the result. Both messages are resolved by lookup, as
+// the two sends would be: a class-side basicNew the subclass (or a class
+// between it and Association) defines is sent, and only when the lookup finds
+// Association's own basicNew primitive is the instance allocated here
+// directly (the value-class refusal, then the class's instance template).
+// initialize is resolved the same way: the send is skipped only when the
+// method the lookup finds has the body `^ self`, so a non-empty override
+// anywhere runs; a receiver that does not understand it gets
+// doesNotUnderstand:, as the send in Object class >> new would. A primitive rather than a Smalltalk method with
+// `super new`: that cost a subclass two method frames per birth, 4.9 times
+// 0.19.3's frame-free new (Task 18). A subclass that owns constants has its
+// own generated new, which runs this as its super new and then makes the
+// end-of-construction check.
 const proto::ProtoObject* prim_Assoc_classNew(STRuntime& rt, proto::ProtoContext* ctx,
                                               const proto::ProtoObject* cls,
                                               const proto::ProtoObject* const*, int) {
-    if (cls == rt.bootstrap().associationProto)
+    const Bootstrap& b = rt.bootstrap();
+    if (cls == b.associationProto)
         return makeAssociation(rt, ctx, PROTO_NONE, PROTO_NONE);
-    refuseValueInstantiation(rt, ctx, cls);
-    const proto::ProtoObject* out = newInstance(rt, ctx, cls);
+    const proto::ProtoObject* out = nullptr;
+    const proto::ProtoObject* alloc =
+        methodHolder(b, ctx, cls)->getAttribute(ctx, b.sym.basicNew);
+    if (alloc && alloc != PROTO_NONE
+        && alloc->asMethod(ctx) == primitiveMethod<prim_Assoc_classBasicNew>) {
+        refuseValueInstantiation(rt, ctx, cls);
+        out = newInstance(rt, ctx, cls);
+    } else {
+        bool understood = false;
+        out = sendDynamic(rt, ctx, cls, b.sym.basicNew, nullptr, 0, &understood);
+        if (!understood)
+            out = sendDoesNotUnderstand(rt, ctx, cls, "basicNew", nullptr, 0);
+    }
+    if (!out) out = PROTO_NONE;
+    // The initialize the send would run is looked up first: when it is a
+    // method whose whole body is `^ self` (Object >> initialize, or an empty
+    // override), the send could change nothing and is skipped, as
+    // ExecutionEngine::quickNew skips it. Any other initialize, wherever it
+    // is defined, is sent.
+    const proto::ProtoObject* init =
+        methodHolder(b, ctx, out)->getAttribute(ctx, b.sym.initialize);
+    if (init && init != PROTO_NONE)
+        if (const proto::ProtoObject* ref = init->getOwnAttributeDirect(ctx, b.sym.bcPtr))
+            if (const BytecodeModule* body = blockCodeOfCached(rt, ctx, ref);
+                body && body->argCount() == 1
+                && body->quickBody().kind == BytecodeModule::Quick::Self)
+                return out;
     TransientPin pinOut(ctx, out);
     bool understood = false;
-    sendDynamic(rt, ctx, out, rt.bootstrap().sym.initialize, nullptr, 0, &understood);
+    sendDynamic(rt, ctx, out, b.sym.initialize, nullptr, 0, &understood);
+    if (!understood)
+        sendDoesNotUnderstand(rt, ctx, out, "initialize", nullptr, 0);
     return out;
 }
 

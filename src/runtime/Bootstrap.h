@@ -329,6 +329,7 @@ struct Bootstrap {
         const proto::ProtoString* ivNumerator     = nullptr;  // _iv_numerator
         const proto::ProtoString* ivDenominator   = nullptr;  // _iv_denominator
         const proto::ProtoString* initialize      = nullptr;  // initialize
+        const proto::ProtoString* basicNew        = nullptr;  // basicNew
         const proto::ProtoString* elementsForIteration = nullptr;  // __elementsForIteration
     } sym;
 };
