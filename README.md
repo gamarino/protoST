@@ -93,6 +93,33 @@ snapshot. A message carries a reference, not a copy, so an object sent to an
 actor is shared with the sender; each read sees one consistent snapshot, and a
 change made on one side is seen by the other at its next read.
 
+## Values: objects that never change
+
+*(0.20.0, unreleased.)* A **value class** declares objects that are complete
+at birth and never change: a generated constructor builds them, `initialize`
+checks the fields before the value exists, and an update answers a new value.
+`ValueSequence`, `ValueMap` and `ValueSet` are the collections of that kind,
+and `#{ … }` is a brace that answers a `ValueSequence`. A value is shared
+between actors and threads with no lock, proxy or copy, and making or
+updating one creates no mutable object. Literal arrays and `Association`s
+are values too.
+
+```smalltalk
+Object valueSubclass: #Bounds instanceVariableNames: 'low high'.
+
+Bounds >> initialize
+  low <= high ifFalse: [^ InvalidArgument signal: 'low > high']
+
+| b |
+b := Bounds low: 0 high: 10.
+{ (b withHigh: 20) high. b high. (#{ 1. 2 } with: 3) size }   "=> #(20 10 3)"
+```
+
+Shared state that must stay consistent is one value in one atomic variable,
+changed with `update:with:`: readers see whole versions and no update is
+lost ([`docs/LANGUAGE.md`](docs/LANGUAGE.md) §4.14, §9.11, §10.9; tutorial
+[chapter 11](docs/tutorial/11-advanced-object-model.md) §11.5).
+
 ## Input, output and the network
 
 Files, standard streams, the command line and other programs are in the

@@ -305,7 +305,9 @@ copy for a writable Array`, and nothing is written. A nested literal is
 read-only too. Every read, `class`, `=`, `hash`, printing and iteration are
 those of any `Array`, and a literal creates no mutable object. `copy` (and
 `collect:`, `select:`, `,`, `asArray`, `sorted`) answers a new, writable
-`Array`; a brace `{ ... }` is writable from the start.
+`Array`; a brace `{ ... }` is writable from the start. An index out of range
+is checked first: `#(1 2 3) at: 5 put: 9` signals `SubscriptOutOfBounds`, as
+on any `Array`, not `ModificationForbidden`; nothing is written either way.
 
 ```smalltalk
 #(1 2) = {1. 2}                                     "=> true"
@@ -314,6 +316,9 @@ those of any `Array`, and a literal creates no mutable object. `copy` (and
 [#(1 2 3) at: 1 put: 9]
   on: ModificationForbidden
   do: [:e | e messageText]                          "=> 'a literal Array is read-only: at:put: cannot change it; send copy for a writable Array'"
+[#(1 2 3) at: 5 put: 9]
+  on: SubscriptOutOfBounds
+  do: [:e | e class]                                "=> SubscriptOutOfBounds"
 ```
 
 ### 2.10 Operators and punctuation
@@ -1765,14 +1770,19 @@ What a program sees when it gets the state rules wrong:
 
 ### 4.14 Value classes
 
-*(0.20.0, in progress.)* A **value class** declares objects that are
+*(0.20.0, STATUS D74.)* A **value class** declares objects that are
 complete at birth and never change afterwards: every instance variable of a
 value, its **fields**, is fixed when the value is born. A value can be held,
 shared and sent between actors and threads without a lock or a proxy, and a
-change answers a new value. This section grows with the release; 0.20.0's
-declaration and its checks, the generated constructor and the readers, birth
-through `initialize`, the compile-time rules, updates, equality and copying
-are described here.
+change answers a new value. This section covers the declaration and its
+checks (§4.14.1), the generated constructor and readers (§4.14.2), birth
+through `initialize` (§4.14.3), the compile-time rules (§4.14.4), updates
+(§4.14.5), equality and copying (§4.14.6), the run-time refusals and
+reflection (§4.14.7) and values shared between actors (§4.14.8). Its
+collection counterparts, `ValueSequence`, `ValueMap` and `ValueSet`, are in
+§9.11; a value in an atomic variable is the pattern of §10.9. Tutorial
+[chapter 11](tutorial/11-advanced-object-model.md#115-values-versions-and-retries)
+teaches the model from the start.
 
 #### 4.14.1 Declaration
 
@@ -2061,7 +2071,8 @@ A value never changes; an update answers a new value (spec §5.4).
   `Dictionary` or a `ValueMap` (§9.11.2), whose entries are taken, or a
   kernel collection of
   `field -> value` associations: an `Array` (`{ #low -> 5. #high -> 10 }`),
-  an `OrderedCollection`, a `Bag` or a `Set`. A key is a `Symbol` or a
+  a `ValueSequence` (`#{ #low -> 5. #high -> 10 }`, §2.9), an
+  `OrderedCollection`, a `Bag` or a `Set`. A key is a `Symbol` or a
   `String`. Every pre-birth initializer runs once, over the final values.
   The argument is read from its own immutable snapshot, never converted, so
   `withAll:` itself makes no mutable object. A `Collection` subclass of the
@@ -2100,6 +2111,7 @@ Rect >> initialize
 
 [((Bounds low: 0 high: 3) withLow: 5) withHigh: 10] on: InvalidArgument do: [:e | e messageText].  "=> 'Bounds: low 5 > high 3'"
 ((Bounds low: 0 high: 3) withAll: { #low -> 5. #high -> 10 }) low.                                "=> 5"
+((Bounds low: 0 high: 3) withAll: #{ #low -> 5. #high -> 10 }) high.                              "=> 10"
 ((Rect width: 3 height: 4) withWidth: 5) area.                                                     "=> 20"
 ((Bounds low: 0 high: 3) withAll: (Dictionary new at: 'high' put: 7; yourself)) high.             "=> 7"
 ((Bounds low: 0 high: 3) withAll: (ValueMap new withAt: #high put: 5)) high.                       "=> 5"
@@ -2116,10 +2128,11 @@ The checks of `withAll:` are all made before anything runs; each signals an
 | V17 | an element that is not an `Association`, an argument that is not a collection, or a program's `Collection` subclass without a native store | `withAll: expects field -> value Associations, not 3` |
 
 A brace literal of associations creates a mutable `Array` for the call, in
-the caller (its `Association`s are values, §9.9); a `Dictionary` or `Set`
-argument built once can be passed to many `withAll:` sends, which read its
-entries directly and make no mutable. A `ValueMap` argument is itself a
-value and makes none to build.
+the caller (its `Association`s are values, §9.9); the value literal
+`#{ #low -> 5. #high -> 10 }` reads the same and makes no mutable at all. A
+`Dictionary` or `Set` argument built once can be passed to many `withAll:`
+sends, which read its entries directly and make no mutable. A `ValueMap`
+argument is itself a value and makes none to build.
 
 #### 4.14.6 Equality, copying, no freeze
 
@@ -2397,15 +2410,20 @@ Foo >> sumUpTo: n
 A block that outlives the method that created it keeps the captured variables
 alive (a true closure).
 
-A captured variable that is never assigned after the first closure that reads
-it exists (an argument, or a temporary assigned only before that point) is
-copied, when that closure is made, into an immutable environment shared by
-every closure of the same activation, instead of living in a mutable one
-(0.20.0): making the closure creates no mutable object. The program cannot
-tell: no assignment could have reached those closures. A variable assigned
-later, by the method, by a block, or in a loop that also makes the block, is
-shared by reference exactly as above, and so are the other captured
-variables of its scope.
+**Sealed environments** (0.20.0). The rule is decided per scope (a method or
+a block), not per variable: when **no** captured variable of a scope is
+assigned once the first closure that reads it exists (each is an argument,
+or a temporary assigned only before that point and not in a loop that also
+makes the closure), the scope's captured variables are copied, when that
+closure is made, into one immutable environment shared by every closure of
+the same activation, instead of living in a mutable one: making the closure
+creates no mutable object. The program cannot tell: no assignment could have
+reached those closures. If even one captured variable of the scope is
+assigned later, by the method, by a block, or in such a loop, the whole
+scope keeps the mutable environment, and every captured variable of it is
+shared by reference exactly as above. The compiler errs only that way: it
+keeps a mutable environment for a few other shapes too (`docs/VM.md` §1.4),
+and never seals a scope that some path assigns after capture.
 
 `self` inside a block is the `self` of the enclosing method — a block does not
 have its own receiver. `super` is likewise inherited.
@@ -2602,7 +2620,9 @@ Exception                  (root; resumable)
     BlockCannotReturn      (§7.1)
     ModificationForbidden  (at:put: on a String or a ByteArray; instVarNamed:put: on a block;
                             a refused instance-variable store: a set constant, an unequal
-                            write-once value, a write to an immutable receiver; §4.13)
+                            write-once value, a write to an immutable receiver; §4.13;
+                            a write to a value, a value collection, a literal Array or
+                            an Association; §4.14.7, §9.11, §2.9, §9.9)
     UnsetConstantError     (a constant read before it was set; §4.13.8)
     NonBooleanReceiver     (resumable; a loop condition that is not a Boolean; §6.4)
     TimeoutError           (a Future did not settle before its deadline; §10.3)
@@ -2619,8 +2639,12 @@ Exception                  (root; resumable)
 - **`ModificationForbidden`** covers every write the runtime refuses. Since
   0.17.0 that includes an instance-variable assignment whose receiver is an
   immutable value (before, a plain `Error` without a class of its own), and
-  every refusal of an instance-variable modifier (§4.13.5). It is an `Error`,
-  so it is not resumable.
+  every refusal of an instance-variable modifier (§4.13.5). Since 0.20.0 it
+  also covers every write to a value (V13, §4.14.7), an in-place mutator sent
+  to a value collection (VC1, §9.11), a write into a literal `Array` (VC4,
+  §2.9) and `key:`, `value:` or `key:value:` on an `Association` (VC5, §9.9);
+  the last three texts name what to send instead. It is an `Error`, so it is not
+  resumable.
 - **`UnsetConstantError`** (0.17.0) is signalled by a read of a constant that
   is still unset; `receiver` and `variableName` name the object and the
   constant (§4.13.8).
@@ -4132,8 +4156,13 @@ s record: 5; record: -2.
 makes a version safe to keep. A value class (§4.14) makes that a guarantee:
 declared with `Object valueSubclass: #Range instanceVariableNames: 'low
 high'`, its values are immutable, its `initialize` checks the invariant
-before every birth, and `r withAll: { #low -> … . #high -> … }` changes both
-fields in one validated birth.
+before every birth, and `r withAll: #{ #low -> … . #high -> … }` changes
+both fields in one validated birth. The same holds for a collection: an
+index kept as a `ValueMap` (§9.11.2) in one atomic variable is updated with
+`update: #index with: [:m | m withAt: key put: value]`, and every reader
+keeps the whole map it read (§9.11.6). A value class's or value
+collection's update makes no mutable object, so the only mutable is the
+holder.
 
 The same four steps appear at every level: a snapshot, a pure computation,
 a conditional publish, and a re-run on conflict.
@@ -4143,7 +4172,7 @@ a conditional publish, and a re-run on conflict.
 | attribute, raw | one variable | read it | any | `compareAndSet:from:to:` | answers `false`; the caller loops |
 | attribute, managed | one variable | `update:with:` reads it | pure block | CAS | re-reads, re-runs the block |
 | cell | an `Atom` | `value` | pure block | `swap:` / `value:ifCurrent:` | same |
-| invariant | a value-class value in an atomic variable (§4.14) | `update:with:` | block over the value's constructor, `withX:` or `withAll:` | CAS | same |
+| invariant | a value in an atomic variable: a value-class instance (§4.14) or a value collection such as a `ValueMap` (§9.11) | `update:with:` | block over the constructor, `withX:` or `withAll:` (a value class), or `withAt:put:`, `with:` … (a value collection); `initialize` validates every birth | CAS | same |
 | database | a protoBaseST transaction | snapshot at the transaction's start | the block passed to `run:` | commit | `PBConflictError`; `run:` re-runs the block with a fresh transaction, with backoff |
 
 A run of assignments (§4.5) is not this tool: it makes several writes
@@ -4271,7 +4300,9 @@ It is a reference snapshot of the current implementation.
 | `new` | a fresh instance, sent `initialize` before it is answered; for a class with constants, every constant must then be set (§4.13.2) |
 | `basicNew` / `newChild` | a fresh instance, without `initialize` |
 | `subclass:` (and its `instanceVariableNames:` / `classVariableNames:` / `uses:` forms, and `subclass:instanceVariableNames:constantNames:writeOnceNames:atomicNames:`) | define a subclass (§4.3, §4.11, §4.13) |
-| `instVarModifierOf: #name` | `#plain`, `#constant`, `#writeOnce` or `#atomic` (§4.13.1) |
+| `valueSubclass:` (and its `instanceVariableNames:`, `instanceVariableNames:derivedNames:` and `instanceVariableNames:uses:` forms) | define a value class (§4.14.1) |
+| `isValueClass` | whether the class is a value class or a subclass of one (§4.14.7) |
+| `instVarModifierOf: #name` | `#plain`, `#constant`, `#writeOnce` or `#atomic` (§4.13.1); `#field` for a field of a value class (§4.14.1) |
 | the generated constructor (`number:owner:` for constants `number owner`) | a class with constants: an instance with the given constants set, sent `initialize`, then checked (§4.13.2) |
 | `name`, `superclass`, `selectors`, `includesSelector:`, `canUnderstand:` | reflection on the class and its instances' protocol |
 | `instVarNames`, `allInstVarNames`, `subclasses`, `allSubclasses`, `allSuperclasses`, `withAllSuperclasses`, `inheritsFrom:` | hierarchy reflection |
@@ -4588,8 +4619,15 @@ protocol (`do:`, `collect:`, `select:`, `reject:`, `detect:`, `detect:ifNone:`,
 adds the class-side `new`, `new:`, `new:withAll:`, `with:` (one to eight
 keywords) and `withAll:`, and the updates `with:`, `withFirst:`, `withLast:`,
 `withAt:put:`, `withAt:insert:`, `withoutAt:`, `withoutFirst`, `withoutLast`,
-`withoutFrom:to:`, `without:`, `withAll:`, `,` and `copyFrom:to:`; its
-in-place mutators signal `ModificationForbidden` (§9.11).
+`withoutFrom:to:`, `without:`, `withAll:`, `,`, `copyFrom:to:` and
+`copyReplaceFrom:to:with:`. `ValueMap` adds `new`, `with:` and `withAll:`
+and the updates `withAt:put:`, `withoutKey:` and `withAll:`; `ValueSet` adds
+`new`, `with:` and `withAll:` and the updates `with:`, `without:`,
+`withAll:`, `union:`, `intersection:` and `difference:`. The in-place
+mutators of all three signal `ModificationForbidden` (§9.11).
+`asValueMap` (on `Dictionary` and on a collection of `Association`s) and
+`asValueSet` convert to them, and `asArray`, `asOrderedCollection`,
+`asDictionary` and `asSet` back (§9.11.5).
 
 ### 12.9 `Import`
 
@@ -5417,6 +5455,17 @@ commits. Summary as of 0.4.0, updated for changes merged since:
   do not send `initialize`, so a subclass with constants writes its own
   constructor (D72). The other gaps found while building it are D64 and
   D67-D70; `deepCopy` does not send `shallowCopy`, as in Pharo (§4.13.5).
+- **Explicit state II (0.20.0):** value classes, fixed at birth, with a
+  pre-birth `initialize` and no freeze (D74, §4.14); the value collections
+  `ValueSequence`, `ValueMap` and `ValueSet`, protoST's own names, whose
+  mutators are refused (D75, §9.11); literal arrays are read-only, as in
+  Pharo, not the Blue Book (D76, §2.9); every `Association` the kernel makes
+  is a value, unlike Pharo's (D77, §9.9); the value literal `#{ ... }`, which
+  no dialect has (D78, §2.9); `setInstVar:from:to:` removed (D63). A closure
+  environment whose captured variables are never assigned after capture,
+  and an integer `Interval`, are born immutable; a program cannot tell,
+  except that `instVarNamed:put:` on such an `Interval` is refused (§6.3,
+  §9.5).
 - **Bytes and timers (0.9.0):** a `ByteArray` is immutable and has no
   `asString`, it is not a collection (D41); a `BinaryFile` has no position
   (D46); MessagePack encodes a Symbol as `str` (D47); `Future` deadlines are

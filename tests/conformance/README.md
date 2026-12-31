@@ -37,8 +37,12 @@ Tests are organised by language-reference section:
                       §4.14 value classes (0.20.0, the value-* programs)
 17-scoped-values/     §8.8 ScopedValue: the extent of a binding, every exit
                       path, handler blocks, actors and Future callbacks
-18-value-collections/ explicit state II (0.20.0): the value collections and
-                      the counters their "no mutable" acceptance uses
+18-value-collections/ explicit state II (0.20.0), §9.11 and §2.9: the value
+                      collections ValueSequence, ValueMap and ValueSet (vseq-,
+                      vmap-, vset-, vcoll-), the #{ ... } value literal
+                      (value-literal-*), and the counters the "no mutable"
+                      acceptance uses (handle-counter,
+                      values-no-mutable-entries)
 ```
 
 `16-explicit-state/` follows the numbering of the explicit-state spec's
@@ -50,6 +54,15 @@ the programs import, not tests. The `t1-` ... `t5-` programs are the
 concurrency cases of spec §14.3; together with the other programs that start
 actors or Futures they are in the `tsan` label, so CI also runs them under
 ThreadSanitizer.
+
+The rest of explicit state II (0.20.0, addendum Part C) sits in the section
+each program checks: `06-blocks/sealed-capture-*` (closure environments of
+read-only captures, §6.3), and in `09-collections/` the `literal-array-*`
+and `nested-literal-read-only` programs (read-only literals, §2.9), the
+`association-*` programs added in 0.20.0 (`Association`s as values, §9.9),
+`interval-no-mutable`, `interval-copy-is-value` and
+`interval-instvar-write-refused` (§9.5), and the `replace-from-to-with-*` /
+`copy-replace-from-to-with*` programs (§9.4.1).
 
 ## The directive format
 

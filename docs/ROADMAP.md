@@ -41,12 +41,21 @@ each item are in [`STATUS.md`](STATUS.md). Release **0.4.0**
 below, with 1041 `ctest` cases passing at commit `d3f7235`.
 
 0.17.0 (2026-11-24) added explicit state I: instance-variable modifiers
-(constant, write-once, atomic; [`LANGUAGE.md`](LANGUAGE.md) §4.13). Planned
-for a later release (explicit state II; 0.18.0 shipped the `String` and
-`BinaryFile` work and 0.19.0 `ScopedValue` instead): declared value classes, which the runtime keeps
-immutable. The removal of `setInstVar:from:to:`, deprecated since 0.17.0, is
-done for 0.20.0 (D63 in `STATUS.md`, closed): a send is
-`MessageNotUnderstood`; use `compareAndSet:from:to:`.
+(constant, write-once, atomic; [`LANGUAGE.md`](LANGUAGE.md) §4.13).
+Explicit state II ships in 0.20.0 (0.18.0 shipped the `String` and
+`BinaryFile` work and 0.19.0 `ScopedValue` first; the release is in
+preparation on the branch `feat/explicit-state-ii`): value classes, fixed at
+birth, with a pre-birth `initialize` (§4.14, D74); the value collections
+`ValueSequence`, `ValueMap` and `ValueSet` (§9.11, D75); and fewer hidden
+mutables: sealed closure environments for read-only captures, read-only
+literal arrays (D76), `Association`s as values (D77), immutable integer
+`Interval`s and the `#{ … }` value literal (D78). The removal of
+`setInstVar:from:to:`, deprecated since 0.17.0, is part of it (D63 in
+`STATUS.md`, closed): a send is `MessageNotUnderstood`; use
+`compareAndSet:from:to:`. Still open: converting the kernel's hand-rolled
+values (`Point`, `UUID`, the calendar classes, `Decimal`) to value classes,
+one measured change each, and protoBaseST's migration to values, its own
+release.
 
 | Area | Status |
 |------|--------|

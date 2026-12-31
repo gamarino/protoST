@@ -268,7 +268,7 @@ makes such a block), and the scope **seals** its environment:
 
 Since nothing can assign a sealed variable once the environment exists, every
 block of the activation sees the values it must see, and the environment is
-not a mutable: no mutable reference, no table entry. A scope the rule cannot
+not a mutable: no mutable object, no table entry. A scope the rule cannot
 prove keeps the mutable dict above, unchanged; there is no partial sealing.
 A de-optimised copy of an inlined block reaches a sealed variable through its
 box, as it reaches any frame local (de-optimisation, below).
@@ -756,7 +756,7 @@ class is a C++ `std::runtime_error`, impossible in compiler output.
 | `PUSH_FALSE` | 10 | — | `-> false` | | `false`; the value of an inlined `and:` whose receiver is false |
 | `PUSH_SELF` | 6 | — | `-> self` | Pushes the frame's header `self` (the receiver in a method, `__block_self__` in a block). | `self` |
 | `MAKE_ARRAY` | 29 | element count (wide) | `v1..vn -> array` | Pops the n values (the first pushed is element 1) and pushes a new, mutable `Array` (allocates; the elements stay in their slots until the array exists). | `{ ... }`; a fresh array on every evaluation |
-| `MAKE_LITERAL_ARRAY` | 68 | element count (wide) | `v1..vn -> array` | As `MAKE_ARRAY`, but the `Array` pushed is read-only (explicit state II, addendum §5.3): one immutable object (`makeImmutableArrayInstance`, the Array template with `__data__` set), no mutable object. Its readers are the `Array` ones; `at:put:`, `sort` and `sort:` signal `ModificationForbidden` (`a literal Array is read-only: at:put: cannot change it; send copy for a writable Array`), because every collection write site compares the answer of its write with the receiver. | `#( ... )`, nested literals included; a fresh read-only array on every evaluation |
+| `MAKE_LITERAL_ARRAY` | 68 | element count (wide) | `v1..vn -> array` | As `MAKE_ARRAY`, but the `Array` pushed is read-only (explicit state II, addendum §5.3): one immutable object (`makeImmutableArrayInstance`, the Array template with `__data__` set), no mutable object. Its readers are the `Array` ones; `at:put:`, `sort`, `sort:`, `replaceFrom:to:with:` and `replaceFrom:to:with:startingAt:` signal `ModificationForbidden` (`a literal Array is read-only: at:put: cannot change it; send copy for a writable Array`), because every collection write site compares the answer of its write with the receiver. | `#( ... )`, nested literals included; a fresh read-only array on every evaluation |
 | `MAKE_VALUE_SEQUENCE` | 69 | element count (wide) | `v1..vn -> sequence` | As `MAKE_ARRAY`, but what is pushed is a `ValueSequence` (explicit state II, addendum §5.6, D78): one immutable object (`makeValueSequence`, the ValueSequence template with `__data__` set), no mutable object. Its mutators (`at:put:`, `add:` …) signal `ModificationForbidden` naming the update to use (VC1). | `#{ ... }`; a fresh value sequence on every evaluation |
 
 ### 2.2 Locals and the operand stack

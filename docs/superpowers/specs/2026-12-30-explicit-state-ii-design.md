@@ -597,9 +597,13 @@ snapshot.
   `subclass:` and `valueSubclass:` on them signal **VC2**. A program that
   wants a named kind of sequence composes: a value class with a field holding
   a `ValueSequence`.
-- **Printing.** `a ValueSequence(1 2 3)`, `a ValueMap(#a->1 #b->2 )` and
+- **Printing.** `a ValueSequence(1 2 3)`, `a ValueMap('a'->1 'b'->2)` and
   `a ValueSet(1 2)`, in the style of `OrderedCollection` and `Dictionary`
-  (`lib/kernel/printing.st`).
+  (`lib/kernel/printing.st`). *(Corrected in implementation, Task 17: a
+  `ValueMap` prints exactly as a `Dictionary` does, with no separator after
+  the last entry, and a short Symbol key prints as the equal String (STATUS
+  D35); the earlier example `a ValueMap(#a->1 #b->2 )` was not what either
+  prints. STATUS D75.)*
 - **Concurrency.** A value collection may be sent to, held by and read from
   any actor or thread without a proxy or a lock (parent §5.6, §10.1). The
   parent §8.1 pattern applies unchanged: a `ValueMap` in an atomic variable,
@@ -782,9 +786,10 @@ without the final `clone(ctx, true)`. Nested literal arrays are read-only too.
 
 - `#(1 2) class == Array`, `isArray`, `=`, `hash`, `printString`, iteration and
   every read are unchanged; `#(1 2) = {1. 2}` stays true.
-- **Mutators refuse** (`at:put:`, `add:`-family where `Array` has them,
-  `replaceFrom:to:with:`, `sort`, `sort:`, any primitive that writes
-  `__data__`): `ModificationForbidden`, text
+- **Mutators refuse** (`at:put:`, `sort`, `sort:`, `replaceFrom:to:with:`
+  and `replaceFrom:to:with:startingAt:`, the `Array` writers protoST has,
+  the last two added by Task 13a; any primitive that writes `__data__`; list
+  corrected in implementation, Task 17): `ModificationForbidden`, text
   `a literal Array is read-only: at:put: cannot change it; send copy for a writable Array`.
   The `Array` write sites (`setData`, `setHashedData`, the sort primitive and
   the other `__data__` writes of `collection_prims.cpp`) compare the answer of the write with the
@@ -993,7 +998,7 @@ Parent §12 V1–V17 are unchanged. New ids:
 | V20 | redeclaring a class with the other kind (A11) | `Error` | `Point is already declared as a value class; a class keeps the kind it was declared with` (and `… as a mutable class; …`) |
 | VC1 | a mutator sent to a value collection (§4.5) | `ModificationForbidden` | `a ValueSequence is a value: at:put: cannot change it; answer a new one with withAt:put:` (the class, the selector and the alternative vary; a mutator without a direct alternative ends `; build a new one with the with… messages`) |
 | VC2 | `subclass:` or `valueSubclass:` on a value collection class (§4.9) | `Error` | `ValueSequence cannot be subclassed; hold one in a field of a value class instead` |
-| VC3 | `ValueMap withAll:` / `asValueMap` given an element that is not an `Association`, or an argument that is not a collection | `InvalidArgument` | `withAll: expects key -> value Associations, not 3` |
+| VC3 | `ValueMap withAll:` / `asValueMap` given an element that is not an `Association`, or an argument that is not a collection | `InvalidArgument` | `withAll: expects key -> value Associations, not 3` (the selector varies: it names the message sent, `withAll:`, `asValueMap` or `ValueMap with:`; noted in implementation, Task 9) |
 | VC4 | a mutator sent to a read-only literal `Array` (§5.3) | `ModificationForbidden` | `a literal Array is read-only: at:put: cannot change it; send copy for a writable Array` |
 | VC5 | `key:`, `value:` or `key:value:` sent to an immutable `Association` (§5.4) | `ModificationForbidden` | `an Association is a value: value: cannot change it; answer a new one with withValue:` (`withKey:` for `key:`; `key:value:` names `->`) |
 | VC6 (added in implementation, Task 8) | `asValueSequence`, `withAll:` or `,` reading a collection without a native store (a program's `Collection` subclass, walkable only through a `do:` that gathers into a mutable), or an argument that is not a collection (§4.8) | `InvalidArgument` | `asValueSequence expects a collection with a native store, not a Stack; send it asArray first` (the selector and the class vary; a non-collection: `withAll: expects a collection, not 3`) |

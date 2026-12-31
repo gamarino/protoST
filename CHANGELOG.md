@@ -139,7 +139,8 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 - **Literal arrays are read-only** (D76, `docs/LANGUAGE.md` §2.9, approved
   by the maintainer). `#( ... )`, nested literals included, now answers an
   `Array` born immutable (new opcode `MAKE_LITERAL_ARRAY`, 68), which makes no
-  mutable object; `at:put:`, `sort` and `sort:` on it signal
+  mutable object; `at:put:`, `sort`, `sort:`, `replaceFrom:to:with:` and
+  `replaceFrom:to:with:startingAt:` on it signal
   `ModificationForbidden`: `a literal Array is read-only: at:put: cannot
   change it; send copy for a writable Array`. Before, each evaluation built a
   fresh mutable `Array` and a write into it was silently lost at the next
@@ -241,6 +242,31 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
   `interval-no-mutable.st`, `interval-copy-is-value.st`). The other intervals
   (`NumericInterval`) stay ordinary mutable objects. One visible change, listed
   under Changed.
+
+### Documentation
+
+- **The tutorial teaches values.** Chapter 11 gains §11.5, "Values,
+  versions and retries": what a value is and why protoST has no freeze, a
+  `Bounds` value class, a `Sensor` holding one in an atomic variable and a
+  stock index held as a `ValueMap`, both updated by four actors at once, the
+  one pattern from the attribute to the commit, and the habits that make
+  mutables a program does not need (braces where `#{ … }` would do, a
+  captured temporary assigned after its closure, `associationsDo:` where
+  `keysAndValuesDo:` will do, a value holding a mutable collection), each
+  measured in a runnable script. Chapter 8 gains §8.10, "Value collections";
+  chapter 3 the read-only literal and the `#{ … }` literal; chapter 14 the
+  deviations D74-D78.
+- `docs/LANGUAGE.md`: §4.14 is complete; §6.3 states the sealing rule per
+  scope first; §2.9 notes that an out-of-range write into a literal reports
+  `SubscriptOutOfBounds`; §8.1, §10.9 (the pattern table's invariant row
+  with value collections), §12.1, §12.8 and the deviation summary §14 cover
+  the release. STATUS D74 and D75 are final, and the *Implemented* list has
+  the release's entries. The addendum's print example for `ValueMap`, its
+  list of refused literal writers and its VC3 row match the implementation.
+- **VS Code:** the TextMate grammar highlights the byte-array literal
+  `#[ … ]` and the value literal `#{ … }`, braces included nested ones
+  (before, `#[` and `#{` were a stray `#` followed by block or brace
+  punctuation).
 
 ### Follow-up
 

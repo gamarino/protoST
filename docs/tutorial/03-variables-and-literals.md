@@ -340,7 +340,7 @@ symbol responds to the string protocol too.
 
 ## 3.9 Arrays
 
-protoST has two bracketed array literal forms.
+protoST has two bracketed array literal forms, and a third for values.
 
 ### Literal arrays — `#( … )`
 
@@ -366,6 +366,10 @@ $ ./build/protost -e '#(-1 -2 -3) size'
 3
 ```
 
+A literal array is **read-only**, as in Pharo: `#(1 2 3) at: 1 put: 9`
+signals `ModificationForbidden` and writes nothing. Send it `copy` when you
+need an array to write into ([Chapter 8](08-collections.md) §8.3).
+
 ### Dynamic arrays — `{ … }`
 
 `{ … }` is a **dynamic array**: its elements are arbitrary expressions,
@@ -384,13 +388,26 @@ $ ./build/protost -e "{ 1 + 1. 'x' , 'y' } size"
 Use `#( … )` for fixed, known-at-write-time data; use `{ … }` when the elements
 must be computed.
 
+### Value literals — `#{ … }`
+
+`#{ … }` is written like a brace, its elements computed at runtime, but it
+answers a `ValueSequence`: a sequence that never changes, made without a
+mutable `Array` first. Use it for a computed sequence you only read.
+[Chapter 8](08-collections.md) §8.10 introduces the value collections.
+
+```bash
+$ ./build/protost -e '#{ 1 + 1. 2 * 2 }'
+a ValueSequence(2 4)
+```
+
 > **In Python** the literal `[1, 1+1, x]` always evaluates its elements — it is
 > protoST's `{ … }`. **In JavaScript**, `[1, 1+1, x]` likewise. Neither has an
 > exact analogue of `#( … )`, the *all-literal, compile-time* array — the
 > closest is a frozen constant. The practical rule: if every element is a plain
 > literal, `#( … )` is the idiom; if any element is computed, use `{ … }`.
 
-Both forms produce an `Array`. Chapter 8 covers the full collection family.
+The first two forms produce an `Array`, the third a `ValueSequence`. Chapter
+8 covers the full collection family.
 
 ## 3.10 Putting it together
 

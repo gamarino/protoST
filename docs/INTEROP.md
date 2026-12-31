@@ -256,7 +256,11 @@ Python `list`, a JavaScript `Array`, and a protoST `Array` are three different
 
 - protoST's `Array` / `OrderedCollection` are objects carrying a backing
   `ProtoList` under a `__data__` attribute, responding to `at:`, `do:`,
-  `size`, `collect:`, …
+  `size`, `collect:`, … Since 0.20.0 the value collections `ValueSequence`,
+  `ValueMap` and `ValueSet` (LANGUAGE.md §9.11) carry the same `ProtoList`
+  or hashed `ProtoMap`, but are themselves immutable objects: another runtime
+  that holds one sees an immutable protoCore object, and conversion across
+  runtimes is unchanged.
 - A foreign collection is *that runtime's* wrapper, responding to *that
   runtime's* protocol (Python's `__getitem__`/`__len__`, JS's `length`/index
   access, …).

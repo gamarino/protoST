@@ -24,6 +24,12 @@
           "include": "#string"
         },
         {
+          "include": "#value-literal"
+        },
+        {
+          "include": "#byte-array"
+        },
+        {
           "include": "#symbol"
         },
         {
@@ -55,6 +61,9 @@
         },
         {
           "include": "#operators"
+        },
+        {
+          "include": "#brace-array"
         },
         {
           "include": "#punctuation"
@@ -149,6 +158,67 @@
         },
         {
           "include": "$self"
+        }
+      ]
+    },
+    "byte-array": {
+      "begin": "#\\[",
+      "end": "\\]",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.byte-array.begin.smalltalk"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.byte-array.end.smalltalk"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#number"
+        }
+      ]
+    },
+    "value-literal": {
+      "begin": "#\\{",
+      "end": "\\}",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.value-literal.begin.smalltalk"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.value-literal.end.smalltalk"
+        }
+      },
+      "name": "meta.value-literal.smalltalk",
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "brace-array": {
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.brace-array.smalltalk"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.brace-array.smalltalk"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
         }
       ]
     },

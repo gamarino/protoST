@@ -38,7 +38,8 @@ Chapter 5 (§5.9, §5.11), and the `decimal` and `calendar` modules in
 Chapter 9, which are not Pharo's. Then read
 [Chapter 10](tutorial/10-actors-and-futures.md) (actors and futures),
 [Chapter 11](tutorial/11-advanced-object-model.md) (multiple inheritance,
-mixins, runtime composition) and especially
+mixins, runtime composition, value classes), §8.10 of
+[Chapter 8](tutorial/08-collections.md) (value collections), and especially
 [Chapter 14](tutorial/14-for-the-smalltalk-programmer.md), which is a precise,
 honest catalogue of every way protoST is *not* the dialect you know.
 [Chapter 15](tutorial/15-input-and-output.md) covers files, processes and the
@@ -55,10 +56,10 @@ network.
 | 5 | [Classes, objects, methods](tutorial/05-classes-and-methods.md) | `subclass:`, `>>` methods, instance variables, `self`, `super`, class-side methods and class variables; constant, write-once and atomic variables; call-form methods. |
 | 6 | [Non-local return](tutorial/06-non-local-return.md) | `^` from inside a block; the home method. |
 | 7 | [Exceptions](tutorial/07-exceptions.md) | `Error`/`Warning`, `signal`, `on:do:`, `ensure:`, `resume:`/`retry`/`pass`. |
-| 8 | [Collections](tutorial/08-collections.md) | `Array`, `OrderedCollection`, `Set`, `Dictionary`, `Bag`, `Interval`; the iteration protocol. |
+| 8 | [Collections](tutorial/08-collections.md) | `Array`, `OrderedCollection`, `Set`, `Dictionary`, `Bag`, `Interval`; the iteration protocol; the value collections `ValueSequence`, `ValueMap`, `ValueSet` and the `#{ … }` literal. |
 | 9 | [The standard library](tutorial/09-standard-library.md) | `Stream`, the math protocol, `Random`, `JSON`, `Time`; `Import from:`; the `decimal`, `calendar` and `uuid` modules. |
 | 10 | [Actors and futures](tutorial/10-actors-and-futures.md) | `asActor`, asynchronous sends, `Future`/`wait`, cooperative yield, errors in actors, `Atom` and atomic variables, priority bands, deadlines (`within:`, `waitWithin:`). |
-| 11 | [The advanced object model](tutorial/11-advanced-object-model.md) | `uses:` multiple inheritance and mixins; `addBehavior:` runtime composition. |
+| 11 | [The advanced object model](tutorial/11-advanced-object-model.md) | `uses:` multiple inheritance and mixins; `addBehavior:` runtime composition; values (`valueSubclass:`), versions and retries: one value in one atomic variable. |
 | 12 | [Tooling](tutorial/12-tooling.md) | The REPL and its meta-commands; the DAP debugger; the venv. |
 | 13 | [A worked example](tutorial/13-worked-example.md) | A digital-twin program built end to end. |
 | 14 | [For the Smalltalk programmer](tutorial/14-for-the-smalltalk-programmer.md) | Every deviation from Smalltalk-80, honestly catalogued. |
