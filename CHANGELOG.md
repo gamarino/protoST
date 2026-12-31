@@ -5,6 +5,17 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Unreleased
 
+### Documentation
+
+- Maintainer rulings of 2026-12-31 on the 0.20.0 open items. Criterion 5 of the
+  0.20.0 addendum (§6.2) is read as "no mutable per `Association`":
+  `associations` answers a mutable `Array` and `associationsDo:` makes none
+  (STATUS D77). The extra cycles per read and send of 0.20.0 are recorded as an
+  informational, unexplained item for a later performance track (STATUS
+  P-0.20.0-1). The four `conformance-allow.txt` justifications for
+  `ValueClass.cpp` are approved as false positives. The entries of that file
+  follow the lines 0.20.1 moved.
+
 ### Fixed
 
 - `String =` answers `false`, and `~=` `true`, for an argument that is neither
