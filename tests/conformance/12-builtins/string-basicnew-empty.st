@@ -1,11 +1,12 @@
-"EXPECT: #(true 0 true 'a' true true true 1 true true true #(true true) #(true true true true) #(true true true true) #(true true true true) #(false true) 'K' 1 'SE' true false)"
+"EXPECT: #(true 0 true 'a' true true true 1 true true true #(true true) #(true true true true) #(true true true true) #(true true true true) #(false true) #(true true) 'K' 1 'SE' true false)"
 "0.20.1, S60 (maintainer's decision of 2026-12-31: basicNew answers ''):
  String basicNew answers the empty String, as String new does, so it is = to
  '' and to every other empty String, and asSymbol and , work on it. Every
  route answers it: basicNew, perform: #basicNew, and a class-side super
  basicNew in an extension method of String's metaclass, sent to String, to
  Symbol or to a program's subclass of either, or of the subclass's own
- metaclass. A program's subclass of String or Symbol answers '' too, a
+ metaclass. A program's subclass of String or Symbol, and a class given
+ one as a mixin, answers '' too, a
  String, not a Tag: a String's content lives in a protoCore string cell,
  whose class is always String (LANGUAGE.md §12.4). protoST has no empty
  Symbol ('' asSymbol answers '', and #'' is no literal), so Symbol basicNew
@@ -24,6 +25,9 @@ Tag class >> ownRaw
 Symbol subclass: #MySym.
 String subclass: #K constantNames: 'a'.
 String subclass: #SE uses: {Error}.
+Object subclass: #Mx instanceVariableNames: 'a' uses: {String}.
+Object subclass: #Gx instanceVariableNames: 'a'.
+Gx addBehavior: String.
 | set blank empty k |
 set := Set new.
 set add: String basicNew; add: String basicNew; add: ''.
@@ -46,6 +50,7 @@ k := K a: 1.
   { Symbol basicNew. MySym basicNew. Symbol new. Tag ownRaw } collect: empty.
   { String perform: #basicNew. Symbol perform: #basicNew. Tag perform: #basicNew. MySym perform: #basicNew } collect: empty.
   { k = ''. k = k }.
+  { Mx basicNew. Gx basicNew } collect: empty.
   k class name.
   (k instVarNamed: 'a').
   ([SE signal: 'x'] on: Error do: [:e | e class name]).

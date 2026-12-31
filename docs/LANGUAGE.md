@@ -4628,8 +4628,10 @@ operation answer a protoCore string cell, so `String basicNew` is `=` to
 on it. Every `basicNew` route answers it: the message itself, `perform:
 #basicNew`, and a class-side `super basicNew` in an extension method, which
 skips `String`'s own `basicNew` and reaches the generic allocator. The rule
-covers `Symbol` and a program's subclass of `String` or `Symbol` too: they
-answer `''`, a `String`, not an instance of their class, as `new` does,
+covers `Symbol` and every class that inherits from `String` or `Symbol`, a
+program's subclass or a class given one as a mixin (`uses: {String}`,
+`addBehavior: String`): they answer `''`, a `String`, not an instance of
+their class, as `new` does,
 because a `String`'s content lives in a string cell, whose class is always
 `String`. protoST has no empty `Symbol` (`'' asSymbol` answers `''`, and
 `#''` is no literal), so `Symbol basicNew` is the empty `String` as well.
@@ -4639,14 +4641,16 @@ Up to 0.20.0 each of these routes answered an object that inherits from
 `String newChild` (the prototype derivation, which a class declaration
 `String subclass: #Tag` sends to `String`) still answers such an object.
 So do the two allocators that write an instance's own state before anyone
-sees it, on a program's subclass of `String`: a generated constant
+sees it, on a class that inherits from `String`: a generated constant
 constructor (`String subclass: #K constantNames: 'a'`, then `K a: 1`) and
 the class-side `signal:` of one composed with `Exception`, which keep what
 they wrote. Such an object has no content: its `=` is identity, from either
 side, and `asSymbol` on it signals an `Error` (0.20.1, S55; up to 0.20.0
 it was `=` to `''` and to every other such object); the other
 receiver-side primitives read it as the empty string, so it answers
-`isString` true, `size` 0 and prints as `''` (STATUS D81).
+`isString` true, `size` 0 and prints as `''` (STATUS D81). On `String` or `Symbol` itself, given
+`Exception` behaviour with `addBehavior: Error`, `signal:` is refused, as on
+the other kernel classes whose instances are born immutable (0.20.1, S64).
 
 ```smalltalk
 String basicNew = ''                  "=> true"

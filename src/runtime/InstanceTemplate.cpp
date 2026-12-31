@@ -170,6 +170,9 @@ const proto::ProtoObject* newInstanceToFill(STRuntime& rt, proto::ProtoContext* 
                                             const proto::ProtoObject* cls) {
     if (const proto::ProtoObject* t = instanceTemplate(rt, ctx, cls))
         return t->newClone(ctx, /*isMutable=*/true);
+    // No template: a marked kernel class never holds one, so the refusal
+    // costs nothing on the warm path (S64).
+    refuseKernelValueFill(rt, ctx, cls);
     return cls->newChild(ctx, /*isMutable=*/true);
 }
 

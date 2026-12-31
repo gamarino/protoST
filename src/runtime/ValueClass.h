@@ -241,6 +241,12 @@ void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const pro
 // (kernelImmutableEmptyForm, CollectionSupport.h). True otherwise.
 bool mayBuildInstanceTemplate(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
 
+// S64: throws a ClassedErrorSignal (Error), `Association makes only
+// immutable instances: signal and a constant constructor, which fill a new
+// instance, make none`, when `cls` owns the kernel mark. Called by
+// newInstanceToFill (InstanceTemplate.h) when the class has no template.
+void refuseKernelValueFill(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
 // Whether the object `cls` owns the value-class mark (`__value_class__`):
 // one own-attribute read, no check that `cls` is an object. The caller has
 // one in hand (the first parent of an object, say).

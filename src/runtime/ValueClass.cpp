@@ -1095,6 +1095,15 @@ const proto::ProtoObject* copyValueWithFields(STRuntime& rt, proto::ProtoContext
     return constructValue(rt, ctx, cls, args.data(), static_cast<int>(args.size()));
 }
 
+void refuseKernelValueFill(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    if (!isChained(ctx, cls)) return;
+    const Bootstrap& b = rt.bootstrap();
+    if (cls->getOwnAttributeDirect(ctx, valueClassKey(b))
+        == reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass))
+        refuse(classNameOf(b, ctx, cls)
+               + " makes only immutable instances: signal and a constant constructor, which fill a new instance, make none");
+}
+
 void markKernelValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
     const Bootstrap& b = rt.bootstrap();
     cls->setAttribute(ctx, valueClassKey(b), reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass));

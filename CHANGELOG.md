@@ -65,6 +65,12 @@ the kernel classes born immutable answers their empty form by every route
   one stays mutable. `newChild` on `Association`, `Interval` and
   `NumericInterval` still answers an ordinary mutable child, recorded as the
   deviation STATUS D81: a class declaration sends it to the superclass.
+- A kernel class whose instances are born immutable (the six above, and
+  `String` and `Symbol`), given `Exception` behaviour with `addBehavior:
+  Error`, no longer makes a writable instance through the class-side
+  `signal` and `signal:`: they signal `Association makes only immutable
+  instances: signal and a constant constructor, which fill a new instance,
+  make none` (STATUS S64; since 0.20.0).
 - A kernel object born immutable has no writable copy (STATUS S59; since
   0.20.0 for `Association`, the integer `Interval` and the value
   collections, and for `NumericInterval`, immutable since this release). A

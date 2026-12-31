@@ -85,10 +85,14 @@ const proto::ProtoObject* newInstance(STRuntime& rt, proto::ProtoContext* ctx,
 
 // newInstance for an allocator that writes its own state on the instance
 // before anyone sees it (a generated constant constructor, an Exception
-// class's signal): the same template and the same value-class refusal, but
-// no empty form, so a program's subclass of String (which holds no
-// template) gets a plain mutable child, as before S60. None of the kernel
-// classes with an empty form declares constants or signals.
+// class's signal and signal:): the same template and the same value-class
+// refusal, but no empty form, which could not hold that state. A class
+// that owns the kernel mark (the kernel classes whose instances are born
+// immutable or are string cells, and a copy of one) is refused (S64): such
+// a class composed with Exception (`Association addBehavior: Error`) would
+// otherwise get a writable instance. A class that inherits from one, String
+// included (a program's subclass, a mixin), owns no mark and gets a plain
+// mutable child, as before S60 (STATUS D81).
 const proto::ProtoObject* newInstanceToFill(STRuntime& rt, proto::ProtoContext* ctx,
                                             const proto::ProtoObject* cls);
 
