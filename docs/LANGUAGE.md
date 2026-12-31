@@ -3204,12 +3204,27 @@ Fraction or LargeInteger bounds) is a `NumericInterval`, the kernel's
 `from:to:by:`, its `copy` and `shallowCopy` (another `NumericInterval`) and
 `NumericInterval basicNew` (without bounds) make no mutable object, and
 `instVarNamed:put:` on one is refused in the same way (up to 0.20.0 it wrote
-the variable). An instance of a program's subclass of `Interval` or
+the variable). So is `setFrom:to:by:` on `NumericInterval basicNew`, the
+way Pharo-style code fills a range it allocated: build one with
+`from:to:by:` (or `to:by:`) instead. The Fraction arithmetic of a Fraction
+range's `size` and elements still makes mutable `Fraction`s; the range
+itself is not one. An instance of a program's subclass of `Interval` or
 `NumericInterval` is an ordinary mutable object.
+
+No copy of either is writable (0.20.1, S59). A super send from a program's
+extension method skips the kernel's `shallowCopy` and reaches `Object`'s,
+which answers an immutable receiver itself; `Object`'s `deepCopy` reached
+the same way, and the private `__copyWithInstVarValues:`, answer another
+immutable `NumericInterval` built as `from:to:by:` builds it (an `Interval`
+declares no instance variable, so for it they answer the receiver). Up to
+0.20.0 those routes answered a writable copy. A mutable instance (of a
+program's subclass, say) keeps its ordinary copies.
 
 ```smalltalk
 [(1 to: 5) instVarNamed: 'zork' put: 9] on: ModificationForbidden do: [:e | e messageText].   "=> 'instVarNamed:put: cannot write the instance variable ''zork'' of an Interval: the receiver is immutable; nothing was written'"
 [(1 to: 0) instVarNamed: 'stop' put: 9] on: ModificationForbidden do: [:e | e messageText].   "=> 'instVarNamed:put: cannot write the instance variable ''stop'' of a NumericInterval: the receiver is immutable; nothing was written'"
+[NumericInterval basicNew setFrom: 1 to: 2 by: 1] on: ModificationForbidden do: [:e | #refused].   "=> #refused"
+((1 to: 10 by: 4) __copyWithInstVarValues: #(5 50 5)) printString   "=> '(5 to: 50 by: 5)'"
 ```
 
 ### 9.6 `Set`
@@ -3323,7 +3338,10 @@ born immutable, with its key and value written once: `->`,
 and value `nil`), `associations`, `associationsDo:` and the MessagePack
 decoder. Making one creates no protoCore mutable. `copy` and `shallowCopy`
 answer the receiver, and `deepCopy` answers a new `Association` of the deep
-copies of key and value, as for value classes and value collections.
+copies of key and value, as for value classes and value collections. A
+super send from a program's extension method that reaches `Object`'s
+`shallowCopy` or `deepCopy` answers the receiver too (0.20.1, S59; up to
+0.20.0 a writable copy), and so does the generic copy of a value collection.
 `withKey:` and `withValue:` answer a new `Association` and leave the
 receiver unchanged; `key:`, `value:` and `key:value:` signal
 `ModificationForbidden`, never a silent no-op:
@@ -4581,6 +4599,27 @@ answers CPython's `math.fsum` of its terms, to the last bit:
 | `findString: aString startingAt: i` | the index (in code points) where `aString` next occurs at or after `i`, or 0; 0 for an empty `aString` and for a start past the end, however large; a start below 1 searches from 1, as in Pharo (`indexOf:startingAt:` still signals `SubscriptOutOfBounds` for it). Its cost is linear in the distance to the match, so `occurrencesOfString:` (non-overlapping, from the left) and `splitOn:` with a String are linear in the receiver (0.18.0). `findString:` is `findString: aString startingAt: 1` |
 | `do:`, `collect:`, `select:`, `first`, `last`, `isEmpty` | the collection protocol, over `Character`s |
 | `printNl` / `displayNl` | print followed by a newline, with / without quotes |
+
+**A `String` with no content.** A string literal, `String new`, `,` and
+every other string operation answer a protoCore string cell. A few routes
+answer an object that inherits from `String` without being one:
+`String basicNew`, `Symbol basicNew`, `String newChild`, and every instance
+of a program's subclass of `String` made with `basicNew` (the only way to
+make one: `MyString new` answers a `String`). Such an object has no content.
+Since 0.20.1 (S55) its `=` is identity, from either side, and `asSymbol` on
+it signals an `Error`; the other receiver-side primitives read it as the
+empty string, so it still answers `isString` true, `size` 0, `isEmpty` true
+and prints as `''`. Up to 0.20.0 every such object was `=` to `''` and to
+every other one, so two of them were the same key in a `Set` or a
+`Dictionary`; that is no longer so. Whether these objects should be refused
+or made real empty strings is open for the maintainer (STATUS S60).
+
+```smalltalk
+String basicNew = ''                  "=> false -- true up to 0.20.0"
+String basicNew = String basicNew     "=> false -- true up to 0.20.0"
+| s | s := String basicNew. s = s       "=> true"
+String basicNew printString           "=> "
+```
 
 A `Character` is written `$a` and answers `asInteger` / `value` (its code
 point), `isVowel`, `isLetter`, `isDigit`, `asUppercase`, `asLowercase`;

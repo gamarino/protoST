@@ -21,11 +21,33 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 - `String =` answers `false`, and `~=` `true`, for an argument that is neither
   a `String` nor a `Symbol`, instead of converting it: `'' = 7`, `'' = nil`,
   `'' = #()` and `'' = $a` were true, while their mirrors (`7 = ''`) were
-  false (STATUS S55; also in 0.19.3). `'abc' = #abc` stays true. A `String
-  newChild`, which has no content, is equal to itself only, and its `asSymbol`
-  signals an error instead of answering nil. An audit of every
-  primitive that reads an argument as a string found no other site that
-  treats a non-string as the empty string: each one refuses it.
+  false (STATUS S55; also in 0.19.3). `'abc' = #abc` stays true. An audit of
+  every primitive that reads an argument as a string found no other site that
+  treats a non-string as the empty string: each one refuses it, or answers
+  without reading it as text (`canUnderstand:` false, `lookupSelector:` nil,
+  a default reason in the debugger).
+  **Visible change:** an object that inherits from `String` without being a
+  string cell has no content, and is now equal to itself only, from either
+  side; its `asSymbol` signals an `Error` instead of answering nil. Such
+  objects are made by `String basicNew`, `Symbol basicNew`, `String
+  newChild` and, above all, `basicNew` on a program's subclass of `String`
+  (the only way to make an instance of one). Up to 0.20.0, `String basicNew
+  = ''`, `String basicNew = String basicNew` and `MyString basicNew =
+  MyString basicNew` were true, so two of them were one key in a `Set` or a
+  `Dictionary`; now they are false. Each still answers `isString` true,
+  `size` 0 and prints as `''`. Whether such objects should be refused or
+  made real empty strings is open (STATUS S60; LANGUAGE.md §12.4).
+- A kernel object born immutable has no writable copy (STATUS S59; since
+  0.20.0 for `Association`, the integer `Interval` and the value
+  collections, and for `NumericInterval`, immutable since this release). A
+  super send from a program's extension method skips the class's own
+  `shallowCopy` and `deepCopy`: `Object`'s `shallowCopy` now answers the
+  immutable receiver itself, and `Object`'s `deepCopy` and the private
+  `__copyWithInstVarValues:` answer another immutable `NumericInterval` built
+  as `from:to:by:` builds it (a zero step is refused), or the receiver for a
+  class that declares no instance variable. Up to 0.20.0 each answered a
+  writable copy. A mutable instance of such a class keeps its ordinary
+  copies.
 - A value has no mutable copy: an instance-side `super shallowCopy` in a
   method of a value class's ordinary superclass answers the value itself
   instead of a writable copy, and `super deepCopy` there answers a new value
@@ -50,7 +72,8 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `NumericInterval basicNew` make no mutable object: built in a method from
   non-literal bounds and read once by `size`, 10 000 evaluations of `1 to: 0`,
   `1 to: 1`, `1 to: 10 by: 4` and `0.0 to: 1.0 by: 0.25` make 0 mutable
-  births each, against 10 000, 10 000, 20 000 and 10 000 in 0.20.0 (the
+  births each (construction: the Fraction arithmetic of a Fraction range's
+  `size` and elements still makes mutable `Fraction`s), against 10 000, 10 000, 20 000 and 10 000 in 0.20.0 (the
   second birth of `1 to: 10 by: 4` was the `Fraction` 9/4 its `size` made;
   `size` now divides integer bounds with `//`). Answers as a collection are
   unchanged (conformance `numeric-interval-collection-pins.st`). Visible
@@ -64,15 +87,24 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 - The generic `basicNew` of an ordinary class runs no value-class test again
   (maintainer decision 1b on the 0.20.0 open items): 0.20.0's per-call
-  own-attribute read (+461 instructions per `basicNew`) is gone, and the
+  own-attribute read (+461 instructions per `basicNew`, the figure of the
+  0.20.0 release report `benchmarks/reports/2026-12-30-release-0.20.0-values.md`,
+  open item 1) is gone, and the
   instruction count of `births.st basicnew` per iteration is that of 0.19.3
   once the loop's own change is taken out. A value class is still refused on
   every route: a send finds the refusals bound on its metaclass, and a
   class-side super send that skips them reaches an allocator that refuses
   it, because a value class never holds the instance template `basicNew`
   clones (its births use a template cached apart). `newChild` keeps a
-  cheaper per-call test (the mark read alone, about -360 instructions per
-  call against 0.20.0).
+  cheaper per-call test (the mark read alone, about 355 fewer instructions
+  per call than 0.20.0).
+- One cost is added: the generic `shallowCopy` (and so `copy` of an object
+  without a `shallowCopy` of its own) reads the value-class mark of the
+  receiver's class on every call, so that a value, or a kernel object born
+  immutable, answers itself (STATUS S56, S59): +150 to +170 instructions on
+  about 6 700 against 0.20.0 (+2.3 to +2.6 % across the 0.20.1
+  measurements), of which S59's widening of the same read is about 12. Only
+  a receiver whose class owns the mark is asked about its cell.
 
 ## 0.20.0 — 2026-12-31
 

@@ -7,6 +7,9 @@ over twelve values of mixed kinds, every pair is symmetric, and every pair
 that = answers true for hashes alike."
 Object subclass: #Spoof.
 Spoof >> asString  ^ ''.
+Object subclass: #Agreeable.
+Agreeable >> = anObject  ^ true.
+Agreeable >> hash  ^ 0.
 | failures check values blank |
 failures := OrderedCollection new.
 check := [:label :actual :expected |
@@ -18,8 +21,14 @@ check value: 'empty = $a' value: ('' = $a) value: false.
 check value: 'empty = 1.0' value: ('' = 1.0) value: false.
 check value: 'empty = ByteArray' value: ('' = (ByteArray new: 0)) value: false.
 check value: 'empty = Spoof' value: ('' = Spoof new) value: false.
+"An argument whose own = answers true for everything does not make String =
+true: String = reads only its argument's representation. The mirror,
+Agreeable new = '', is the argument's own = and answers true."
+check value: 'empty = Agreeable' value: ('' = Agreeable new) value: false.
+check value: 'abc = Agreeable' value: ('abc' = Agreeable new) value: false.
+check value: 'Agreeable = empty' value: (Agreeable new = '') value: true.
 check value: 'abc = 7' value: ('abc' = 7) value: false.
-check value: '7 = 7' value: ('7' = 7) value: false.
+check value: '''7'' = 7' value: ('7' = 7) value: false.
 check value: 'a = $a' value: ('a' = $a) value: false.
 check value: 'empty ~= 7' value: ('' ~= 7) value: true.
 check value: 'empty ~= nil' value: ('' ~= nil) value: true.
