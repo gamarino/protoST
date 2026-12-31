@@ -3,7 +3,7 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
-## 0.20.0 — 2026-12-30
+## 0.20.0 — 2026-12-31
 
 Explicit state II: value classes, immutable value collections and fewer hidden
 mutables. **Requires protoCore 3.6.1** and **protoIO 0.8.0** at build time,

@@ -292,7 +292,7 @@ protoST and protoCore of its date.
 
 ## Status
 
-protoST 0.20.0 (2026-12-30) is the current release, explicit state II: value
+protoST 0.20.0 (2026-12-31) is the current release, explicit state II: value
 classes, fixed at birth ([`docs/LANGUAGE.md`](docs/LANGUAGE.md) §4.14); the
 value collections `ValueSequence`, `ValueMap` and `ValueSet` (§9.11); the
 `#{ … }` value literal; and fewer hidden mutables (read-only literal arrays,

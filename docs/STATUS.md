@@ -14,7 +14,7 @@ bug is fixed, move it to *Closed items* with the fixing commit SHA. When a
 relevant checklist line. When a new divergence is discovered, give it a fresh
 stable id and file it in the right bucket.
 
-- **Version:** 0.20.0 (2026-12-30). Built from source it needs protoCore
+- **Version:** 0.20.0 (2026-12-31). Built from source it needs protoCore
   3.6.1 or later below 4.0 and protoIO 0.8.0 or a later 0.8.x.
 - **Test suite:** 1918 `ctest` cases on Linux against an installed protoCore
   package; 1918/1918 passing on 2026-12-30 for 0.20.0 built against protoCore
