@@ -243,14 +243,21 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
   `interval-no-mutable.st`, `interval-copy-is-value.st`). The other intervals
   (`NumericInterval`) stay ordinary mutable objects. One visible change, listed
   under Changed.
-- **`basicNew` keeps 0.19.3's cost, and so does `new` on an `Association`
-  subclass.** The value-class refusal in the `basicNew` and `newChild`
-  primitives reads its mark through a symbol interned once at bootstrap; it
-  interned the name on every call, about 480 cycles (`Point x:y:` was 12 %
-  slower). `Association new` is a class-side primitive, as its `basicNew`
-  is: for a user subclass it allocates and sends `initialize` once, where a
-  Smalltalk `new` with `super new` cost 4.9 times 0.19.3's. Figures in
-  `benchmarks/reports/2026-12-30-release-0.20.0-values.md`.
+- **`basicNew` is 18 to 23 % slower than in 0.19.3, and `new` on an
+  `Association` subclass 1.16 to 1.29 times 0.19.3's.** Both had been worse
+  earlier in this cycle. The value-class refusal in the `basicNew` and
+  `newChild` primitives interned its mark's name on every call (about 480
+  cycles; `Point x:y:` was 12 % slower); it now reads a symbol interned once
+  at bootstrap, and what remains is the refusal's own read: +461
+  instructions and about +200 to +245 cycles per `basicNew` (+18 to +23 %),
+  `Point x:y:` +3 to +6 %. `Association new` is a class-side primitive, as
+  its `basicNew` is; a Smalltalk `new` with `super new` had cost a subclass
+  4.9 times 0.19.3's birth. For a user subclass the primitive resolves
+  `basicNew` and `initialize` by lookup, as the frame-free `new` does: a
+  `basicNew` the subclass defines is sent, and `initialize` is sent unless
+  the method found is `^ self`. A birth is about 1 470 cycles against
+  0.19.3's 1 190 (×1.16 to ×1.29 per round, ×1.23 on average). Figures in
+  `benchmarks/reports/2026-12-30-release-0.20.0-values.md` §8 and §9.
 
 ### Documentation
 

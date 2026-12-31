@@ -26,3 +26,5 @@ load check (fix round, discriminating 1 old): 23:15:38 pgrep=[] 2.54 2.41 2.64 3
 load check (fix round, discriminating 1 new): 23:15:43 pgrep=[] 2.42 2.39 2.63 2/3265 1831226
 load check (fix round, discriminating 2 old): 23:15:48 pgrep=[] 2.30 2.36 2.62 3/3264 1831721
 load check (fix round, discriminating 2 new): 23:15:53 pgrep=[] 2.84 2.47 2.66 3/3287 1832590
+load check (fix round 2, perf-fix2 assoc-sub): 23:25:03 pgrep=[] 1.83 2.12 2.31 4/3267 1906535
+load check (fix round 2, perf-fix2b assoc-sub after initialize skip): 23:26:45 pgrep=[] 1.72 2.06 2.27 1/3347 1927214
