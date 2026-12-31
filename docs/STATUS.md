@@ -14,8 +14,18 @@ bug is fixed, move it to *Closed items* with the fixing commit SHA. When a
 relevant checklist line. When a new divergence is discovered, give it a fresh
 stable id and file it in the right bucket.
 
-- **Test suite:** 1697 `ctest` cases on Linux; 1697/1697 passing on
-  2026-12-28 for 0.19.3 built against protoCore 3.7.2 (with its example
+- **Version:** 0.20.0 (2026-12-30). Built from source it needs protoCore
+  3.6.1 or later below 4.0 and protoIO 0.8.0 or a later 0.8.x.
+- **Test suite:** 1918 `ctest` cases on Linux against an installed protoCore
+  package; 1918/1918 passing on 2026-12-30 for 0.20.0 built against protoCore
+  3.7.2 and protoIO 0.8.0 (the three `umd/` tests are not among them: they
+  need protoCore's example geometry module).
+  The same suite against the floor, protoCore 3.6.1: 1917 passing and one
+  skipped (`cli_binary_lock_protobase`, which needs a protoIO checkout next to
+  the source). The 750 cases of the `tsan` label pass under ThreadSanitizer
+  with no report, and so do the closure and actor conformance programs.
+  0.19.3 registered 1697 cases with that module, 1697/1697 passing on
+  2026-12-28 built against protoCore 3.7.2 (with its example
   geometry module) and protoIO 0.8.0, and 1694/1694 against the protoCore 3.6.2 and protoIO 0.8.0 packages
   in ubuntu:24.04 (the two CPython interop cases skip there: no `msgpack`).
   0.19.2 passed 1694/1694 and 1691/1691 the same two ways.
@@ -78,7 +88,7 @@ stable id and file it in the right bucket.
   well, `docs/INSTALLATION.md`, "Windows (MSVC)"). `cli_concurrent_first_call`
   (S19) gates CI again since 0.6.3. The history of earlier counts is in
   `CHANGELOG.md`.
-- **protoCore, protoIO:** 0.19.3, like 0.13.0 to 0.19.2, requires protoCore
+- **protoCore, protoIO:** 0.20.0, like 0.13.0 to 0.19.3, requires protoCore
   3.6.1 or later, below 4.0 (`ProtoObject::newClone`), and protoIO 0.8.0 or a
   later 0.8.x at build time (0.16.1 to 0.17.6 required 0.7.1 or a later
   0.7.x). Its `.deb` is built against protoCore 3.6.2 and
@@ -119,7 +129,8 @@ stable id and file it in the right bucket.
   that a collection's pause no longer grows with the number of threads);
   precedence and
   details in [`KNOWN_ISSUES.md`](../KNOWN_ISSUES.md) K5.
-- **Last verified:** 2026-12-12, by the test suite above (0.17.5 built
+- **Last verified:** 2026-12-30, by the 0.20.0 suite above. Before that,
+  2026-12-12 (0.17.5 built
   against protoCore 3.7.0 and protoIO 0.7.1, 1637/1637). Before that,
   2026-11-13 (0.10.0, against
   protoCore 3.6.0 and protoIO 0.5.0). Also 2026-11-13 (0.9.1, against
@@ -171,11 +182,11 @@ are noted where useful.
 - [x] Integer literals, float literals, character literals, string literals,
       symbol literals *(f1-complete)*
 - [x] Flat array-literal syntax `#( … )`; since 0.20.0 a literal array is
-      read-only (D76) *(unreleased)*
+      read-only (D76) *(0.20.0)*
 - [x] Dynamic-array syntax `{ … }`
-- [x] The value literal `#{ … }`, a `ValueSequence` (D78) *(unreleased)*
+- [x] The value literal `#{ … }`, a `ValueSequence` (D78) *(0.20.0)*
 - [x] Value-class declarations `valueSubclass:` / `derivedNames:` (D74)
-      *(unreleased)*
+      *(0.20.0)*
 - [x] Operators, the `>>` method marker, cascades `;`
 - [x] Class declarations (`subclass:` / `instanceVariableNames:`)
 - [x] Method definitions (unary / binary / keyword selector patterns)
@@ -238,7 +249,7 @@ are noted where useful.
       `deepCopy` (a filled `shallowCopy` would expose or overwrite set
       constants). Tests: `tests/conformance/16-explicit-state/`, the
       `IvarModifiers:` unit cases, the `tsan`-labelled concurrency cases.
-- [x] **Value classes** *(0.20.0, explicit state II; unreleased)* —
+- [x] **Value classes** *(0.20.0, explicit state II)* —
       `valueSubclass:` declares a class whose instances are complete at birth
       and never change: a generated constructor, readers, a pre-birth
       `initialize` that validates and derives fields (automatic chaining,
@@ -269,7 +280,7 @@ are noted where useful.
       every loop form, inlined or sent; the resumed value is true unless it
       is false, as in Pharo (0.10.0)
 
-- [x] **Sealed closure environments** *(0.20.0, unreleased)* — a method or
+- [x] **Sealed closure environments** *(0.20.0)* — a method or
       block none of whose captured variables is assigned once a block reads
       them keeps them in frame locals and builds one immutable environment
       per activation (`SEAL_CAPTURED`, 67), so making the closure creates no
@@ -305,7 +316,7 @@ are noted where useful.
 - [x] `Array`, `OrderedCollection`, `Interval`, `Set`, `Bag`, `Dictionary`,
       `Association`
 - [x] **Value collections** `ValueSequence`, `ValueMap` and `ValueSet`
-      *(0.20.0, unreleased)*: immutable, with updates that answer new values
+      *(0.20.0)*: immutable, with updates that answer new values
       and refused mutators (LANGUAGE.md §9.10, §9.11; D75). Since 0.20.0 a
       literal `Array` (D76), every kernel `Association` (D77) and an integer
       `Interval` (LANGUAGE.md §9.5) are born immutable too. Details under
@@ -398,7 +409,7 @@ are noted where useful.
       "Values, versions and retries" (values, no freeze, a value in an
       atomic variable, the one pattern table, the habits that make needless
       mutables, each measured), and chapter 8 §8.10, "Value collections"
-      *(unreleased)*
+      *(0.20.0)*
 - [x] **The comprehensive example set** — 44 complete, idiomatic, runnable
       protoST programs under `examples/`, grouped by theme (`basics/`,
       `blocks/`, `collections/`, `exceptions/`, `nonlocal/`, `actors/`,
@@ -647,39 +658,39 @@ are noted where useful.
       S49) *(0.16.1)*
 - [x] Private diagnostics that count mutables, `__mutableBirthCount` and
       `__mutableHandleCount`, for the "no mutable" acceptance of explicit
-      state II (`docs/debugging.md`, Counting mutables) *(unreleased)*
+      state II (`docs/debugging.md`, Counting mutables) *(0.20.0)*
 - [x] Value-class declarations: `valueSubclass:` and `derivedNames:`, the
       message forms, `isValueClass`, `#field` from `instVarModifierOf:`, and
       the declaration checks V1–V4, V7, V18–V20 (LANGUAGE.md §4.14.1, D74)
-      *(unreleased)*
+      *(0.20.0)*
 - [x] Value-class birth: the generated constructor (one immutable object per
       birth, no mutable), the readers on a hidden parent, and the refusals
-      V5, V6 and V8 (LANGUAGE.md §4.14.2, D74) *(unreleased)*
+      V5, V6 and V8 (LANGUAGE.md §4.14.2, D74) *(0.20.0)*
 - [x] Pre-birth `initialize`: fields as temporaries, automatic chaining root
       first, `RETURN_FIELDS`, and the rules V9–V12 (LANGUAGE.md §4.14.3,
-      §4.14.4, D74) *(unreleased)*
+      §4.14.4, D74) *(0.20.0)*
 - [x] Value updates, equality and copies: `withX:`, `withAll:` (V14–V17),
       `=`, `hash`, `copy`, `shallowCopy` and `deepCopy`, none of which makes
       a mutable; V8 for `withX:` and `withAll:` (LANGUAGE.md §4.14.5,
-      §4.14.6, D74) *(unreleased)*
+      §4.14.6, D74) *(0.20.0)*
 - [x] `ValueSequence`, an immutable sequence: the constructors (up to eight
       `with:`), the update protocol answering new values with the identity
       rule, the refused mutators (VC1), conversions sharing the snapshot,
       `ValueSequence` species for the derived protocol, and VC2 for
       subclassing it or declaring its name (LANGUAGE.md §9.10, §9.11.1, D75)
-      *(unreleased)*
+      *(0.20.0)*
 - [x] `ValueMap` and `ValueSet`, immutable hashed collections over
       protoCore's hashed map: constructors, the update protocol with the
       identity rule, the refused mutators (VC1), VC3 for a malformed
       `withAll:`, `=` and a slot-word `hash` that agrees with it, the
       species of the derived protocol, conversions sharing map and count,
       VC2, and a value class's `withAll:` taking a `ValueMap` (LANGUAGE.md
-      §9.11.2–§9.11.5, §4.14.5, D75) *(unreleased)*
+      §9.11.2–§9.11.5, §4.14.5, D75) *(0.20.0)*
 - [x] Read-only literal arrays: `#( ... )` compiles to `MAKE_LITERAL_ARRAY`
       (68), an immutable `Array` that makes no mutable; `at:put:`, `sort`
       and `sort:` on it signal `ModificationForbidden` (VC4), and every
       collection write site compares the answer of its write with the
-      receiver (LANGUAGE.md §2.9, §9.10, D76) *(unreleased)*
+      receiver (LANGUAGE.md §2.9, §9.10, D76) *(0.20.0)*
 - [x] Range replacement on `Array` and `OrderedCollection`:
       `replaceFrom:to:with:`, `replaceFrom:to:with:startingAt:` and
       `copyReplaceFrom:to:with:`, built from protoCore list slices (O(log n),
@@ -687,7 +698,7 @@ are noted where useful.
       sequence); a literal `Array`, a `SortedCollection` and a `ValueSequence`
       refuse the writers, and a `ValueSequence` answers
       a new one to `copyReplaceFrom:to:with:` (LANGUAGE.md §9.4.1)
-      *(unreleased)*
+      *(0.20.0)*
 - [x] `Association`s are values: every one the kernel makes (`->`,
       `Association key:value:`, `new` and `basicNew`, `associations`,
       `associationsDo:`, the MessagePack decoder) is born immutable from
@@ -695,11 +706,11 @@ are noted where useful.
       `withValue:` answer a new one; `key:`, `value:` and `key:value:` on
       it signal `ModificationForbidden` (VC5), while a user subclass's
       `new` makes a mutable instance they write (LANGUAGE.md §9.9, D77)
-      *(unreleased)*
+      *(0.20.0)*
 - [x] The value literal `#{ ... }`: it compiles to `MAKE_VALUE_SEQUENCE`
       (69) and answers a `ValueSequence` born immutable, with no mutable
       `Array` first; a brace stays a mutable `Array` (LANGUAGE.md §2.9,
-      §9.11.1, D78) *(unreleased)*
+      §9.11.1, D78) *(0.20.0)*
 - [x] Integer `Interval`s are born immutable: `to:` / `to:by:` with native
       bounds, their `copy` and `shallowCopy` (another immutable object) and
       `Interval basicNew` make no mutable; a `NumericInterval` and a user
@@ -707,7 +718,7 @@ are noted where useful.
       Accepted exception to addendum §5.5 ("no visible change"):
       `instVarNamed:put:` on such an `Interval`, which wrote any name up to
       0.19.3 (also the variables of a redeclared `Interval`), now signals
-      `ModificationForbidden` *(unreleased)*
+      `ModificationForbidden` *(0.20.0)*
 
 ---
 
@@ -809,9 +820,9 @@ during the 2026-05-20 audit.
 
 | Id | What | Resolution | Commit |
 |----|------|------------|--------|
-| S54 | **A program temporary spelled like a compiler-hidden local shared its slot.** The compiler gave its own frame slots names (`__deopt_box__`, `__deopt_scope__`, `__cascade_tmp_<n>`, `__td_i_<n>`, `__td_end_<n>`, `__nn_<n>`, `__bt_<n>`, `__dy_coll_<n>`, `__dy_blk_<n>`, `__dy_n_<n>`, `__dy_i_<n>`, and on the explicit state II branch `__sealed__`) in the same table as the program's names, and declaring one returned an existing entry. A temporary with such a name (legal source: nothing reserves `__` names) and the hidden slot were one slot: `| __deopt_box__ y | __deopt_box__ := 3. y := 5. ^ { f ifTrue: [y]. __deopt_box__ }` answered `#(5 nil)` for a non-Boolean `f` instead of `#(5 3)`, a de-optimised `ifTrue:` with a `__deopt_scope__` temporary failed with `doesNotUnderstand: +`, and a `__sealed__` temporary skipped the seal of a closure environment and leaked it (`#(nil 3)`, `#(7 an Object)`; also in 0.19.3 for every name but `__sealed__`). | Every hidden slot is now declared by `Compiler::declareHiddenLocal`, recorded in `Scope::hiddenSlots` (for the listings and the debugger) and never in the name table, so no identifier of the program reaches it; the emitted code of a program without such names is unchanged (every VM listing identical). Tests: `06-blocks/hidden-locals-are-not-program-variables.st` (twelve cases, one per hidden slot kind) and the unit case `Sealed captures: a program temporary named __sealed__ is its own variable`. | `41108ea` |
+| S54 | **A program temporary spelled like a compiler-hidden local shared its slot.** The compiler gave its own frame slots names (`__deopt_box__`, `__deopt_scope__`, `__cascade_tmp_<n>`, `__td_i_<n>`, `__td_end_<n>`, `__nn_<n>`, `__bt_<n>`, `__dy_coll_<n>`, `__dy_blk_<n>`, `__dy_n_<n>`, `__dy_i_<n>`, and during the development of 0.20.0 `__sealed__`) in the same table as the program's names, and declaring one returned an existing entry. A temporary with such a name (legal source: nothing reserves `__` names) and the hidden slot were one slot: `| __deopt_box__ y | __deopt_box__ := 3. y := 5. ^ { f ifTrue: [y]. __deopt_box__ }` answered `#(5 nil)` for a non-Boolean `f` instead of `#(5 3)`, a de-optimised `ifTrue:` with a `__deopt_scope__` temporary failed with `doesNotUnderstand: +`, and a `__sealed__` temporary skipped the seal of a closure environment and leaked it (`#(nil 3)`, `#(7 an Object)`; also in 0.19.3 for every name but `__sealed__`). | Every hidden slot is now declared by `Compiler::declareHiddenLocal`, recorded in `Scope::hiddenSlots` (for the listings and the debugger) and never in the name table, so no identifier of the program reaches it; the emitted code of a program without such names is unchanged (every VM listing identical). Tests: `06-blocks/hidden-locals-are-not-program-variables.st` (twelve cases, one per hidden slot kind) and the unit case `Sealed captures: a program temporary named __sealed__ is its own variable`. | `41108ea` |
 | S53 | **A collection class object was read as an empty collection.** `#(1) , Array` (also `OrderedCollection`, `Set`, `Dictionary`, `Bag`) answered `#(1)`, `(OrderedCollection withAll: Array) asArray` answered `#()`, `ValueSequence withAll: Array` answered an empty `ValueSequence`, and a value's `withAll: Array` or `withAll: Dictionary` answered the receiver, a silent no-op on an update; `Float fsum: Array` answered `0.0` and `MessagePack encode: Array` the bytes of an empty array. Separately, an `Interval` or `NumericInterval` subclass instance whose `size` is not an Integer recursed to `stack depth exceeded` or failed inside `<=:` (S52 described a refusal). | **Cause:** the arm of `isListBacked` for an instance with no element store, and the Set and Dictionary detectors and `isArrayOrOrdered` (read by `fsum:` and `MessagePack`), matched by prototype chain, which the class object satisfies; an unreadable interval fell through to its inherited `do:`. **Fix:** one test, `isClassObject` (the object owns `__class_name__`), used by those detectors, the interval reader and the `ValueSequence` conversions; an unreadable interval is refused in the interval arm itself. Each path signals its usual refusal: `collection does not understand iteration`, V17, VC6, or the `fsum:` or `MessagePack` refusal of an argument it cannot read. Tests: `09-collections/class-object-not-a-collection.st` and `interval-unreadable-refused.st`, `16-explicit-state/value-withAll-class-object.st`, `18-value-collections/vseq-class-object-refused.st`, `12-builtins/float-fsum-class-object-refused.st`, `15-binary/msgpack_errors_class_object.st`. | `a725d65`, `824ba8e` |
-| S52 | **A collection primitive read a `NumericInterval` as empty.** `#(1) , (0.5 to: 2)` answered `#(1)` instead of `#(1 0.5 1.5)`, and `OrderedCollection withAll: (0.5 to: 2)` and `addAll:` of one added nothing (also in 0.19.3). Separately, on the explicit state II branch, `ValueSequence withAll: Interval` and a value's `withAll: Interval` (the class object) signalled a plain `Error: an Interval answered no Integer size`. | **Cause:** the shared iteration core `forEachElement` (`collection_prims.cpp`) took every `Interval` descendant for a native one; a `NumericInterval` (Float or Fraction bounds, or an empty interval) has no native bounds, so the defaults were read and no element answered. **Fix:** `forEachElement` and `collectionElementsWithoutMutable` share one test for the native bounds and one reader that computes the elements through the interval's own `size` and `at:`. The reader answers "not readable" for the class object and for a `size` that is not an Integer, so the caller's refusal applies: V17, VC6, or `collection does not understand iteration` (so `#(1) , Interval` now signals instead of answering `#(1)`). Tests: `09-collections/interval-computed-as-argument.st`, `16-explicit-state/value-withAll-interval-class.st`, `18-value-collections/vseq-interval-class-refused.st`. | `d158c18` |
+| S52 | **A collection primitive read a `NumericInterval` as empty.** `#(1) , (0.5 to: 2)` answered `#(1)` instead of `#(1 0.5 1.5)`, and `OrderedCollection withAll: (0.5 to: 2)` and `addAll:` of one added nothing (also in 0.19.3). Separately, during the development of 0.20.0, `ValueSequence withAll: Interval` and a value's `withAll: Interval` (the class object) signalled a plain `Error: an Interval answered no Integer size`. | **Cause:** the shared iteration core `forEachElement` (`collection_prims.cpp`) took every `Interval` descendant for a native one; a `NumericInterval` (Float or Fraction bounds, or an empty interval) has no native bounds, so the defaults were read and no element answered. **Fix:** `forEachElement` and `collectionElementsWithoutMutable` share one test for the native bounds and one reader that computes the elements through the interval's own `size` and `at:`. The reader answers "not readable" for the class object and for a `size` that is not an Integer, so the caller's refusal applies: V17, VC6, or `collection does not understand iteration` (so `#(1) , Interval` now signals instead of answering `#(1)`). Tests: `09-collections/interval-computed-as-argument.st`, `16-explicit-state/value-withAll-interval-class.st`, `18-value-collections/vseq-interval-class-refused.st`. | `d158c18` |
 | S43 | **The ThreadSanitizer job failed intermittently on `cli_nested_wait_progress`, and the tests beside it with it.** The chain of 5,000 (S40) printed its `deadlock: too many nested waits` error but did not exit within the 900 s bound, and the tests that ran beside it under `ctest -j2` (`cli_actor_stress`, `cli_concurrent_first_call`, `cli_gc_shutdown_stress`, `cli_gc_reclaims`, `cli_gc_recursion_reclaims`) timed out from starvation: CI 43871555979, 44095239062, 44311963261 (all on main) and 44537814515. Passing runs took 125-330 s for the same test. | **Cause:** a wait nested in a block past the helping cap (`waitHelping`) noticed every change by polling, `ProtoThread::sleepFor(ctx, 200)`, which takes microseconds, and the shutdown loop of `workerLoop` polled the same way. Each of up to 256 capped workers woke 5,000 times a second and left and re-entered the stop-the-world quorum on every round. A poll cannot lose a wakeup, and none was lost (no other wait reads these states; libstdc++ 13's `std::counting_semaphore` is not used, S19). The cost grows with wall time times threads, so the threads doing the work got a small share of the CPU, and a slower build (TSan) polled for longer. Measured on the 5,000 chain: release, 1.47 M `clock_nanosleep` calls and 69 % of the samples in the sleep path; TSan on four CPUs, 158 s and 617 CPU-seconds, of which 51 s after the error. With only the back-off raised to 20 ms (an experiment, not kept): 19 s and 41 CPU-seconds. **Fix:** a capped wait with nothing to run and no verdict to make parks on a per-thread slot (`STRuntime::beginCappedPark` / `endCappedPark`, a futex through `std::atomic::wait`), off the GC quorum, and is woken by exactly the changes its loop reacted to: its Future published by `settleFuture` (targeted, `wakeCappedWaitersFor`), a task queued, and an epoch end or a change of the pool's size, ceiling, capped count or shutdown while a deadlock verdict is possible (`wakeCappedIfJudgeable`). The waiter registers and then reads its conditions again; the waker writes and then reads the registrations; both sides are sequentially consistent. At shutdown the workers wait for the remaining capped waits on `workerSem`, and the last `leaveCappedWait` releases them. The 5,000 chain now takes 11.4 s and 23 CPU-seconds under TSan on four CPUs (release: 1.3 s and 2.5 CPU-seconds, from 3 s and 17). Sizing the test down for TSan was not chosen: the cost was the runtime's, and every program with many capped waits paid it. Test: `cli_capped_wait_parks` (`tsan` label): a capped wait of 2 s on a timer must report between 1 and 100 idle rounds (`PROTOST_WORKER_STATS=1`); it reported 7,450 before the fix and 2 after. The count depends on events, not on time or build speed. `cli_nested_wait_progress` and `cli_capped_wait_parks` passed 30 times each in a loop under TSan on four CPUs. | `f8d0df5` |
 | S44 | **`asSortedCollection:` on an empty collection signalled `sort: needs an Array or an OrderedCollection (use sorted)`.** `#() asSortedCollection: [:a :b \| a <= b]`, `Set new asSortedCollection`, `OrderedCollection new asSortedCollection: ...`, and the same on an empty `Bag`, `Dictionary`, `Interval` or `String`. Found by protoBaseST at 0.12.0, which used `sorted:` instead. | **Cause:** `asSortedCollection:` builds its result with `SortedCollection sortBlock:`, which uses `basicNew`, so the result had no element store; `addAll:` of an empty receiver added nothing, and the `sort:` after it refused a receiver with no store. A non-empty receiver gave the result a store on its first add. **Fix:** S42 (`a110ba5`, 0.14.0), which made a storeless `Array`, `OrderedCollection` or `Bag` an empty list-backed collection; S42's test covered only `#() asSortedCollection` without a block. Test: `09-collections/empty-conversions.st`, every reported form, the sort block of an empty conversion kept for later adds, and `asBag`, `asSet`, `asOrderedCollection`, `asArray`, `sorted` and `sorted:` on empty receivers. It fails against 0.12.0 and against this tree with S42's `isListBacked` change reverted, with the reported error. | `a110ba5`, `12dbcc3` (test) |
 | S45 | **A program that ended with the worker pool paused while a capped wait was pending could hang in `~STRuntime`'s join.** Found by the adversarial review of S43 (I1). `WorkerPool stopProcessing`, then the program ends while a wait past the helping cap (S40) still needs an actor turn: with `PROTOST_WORKERS=1`, `exit_capped_pending.st pause` hung in 12 of 30 runs, and `gate` (a worker already in the pause gate) in 30 of 30. | **Cause:** two holes in shutdown under a pause. (1) A regression of 0.14.1: the shutdown workers park on `workerSem` (S43), and `enqueueReady` skips the release while paused, so a turn made ready by the pending wait's settle woke no worker; 0.14.0's shutdown loop polled and ran it. (2) Older: a worker held in the pause gate waits on `pauseCV`, whose predicate checks `shutdown`, but the destructor never notified it. **Fix:** the destructor ends the pause (under `pauseMutex`, then `notify_all`) before it stores `shutdown`; the one-permit-per-worker release that follows covers any release skipped while paused. The review's comment on the spare permits the shutdown loop uses up (M4) is in `workerLoop`. Test: `cli_exit_capped_pending` (`tsan` label), the three cases `plain`, `pause` and `gate`; `gate` fails in every run before the fix, `pause` in a share of runs (no hook orders the shutdown against the settle without changing the code under test): after the fix 60/60 `pause`, 30/30 `gate`, 30/30 `plain`, and the review's probes 0/60, 0/20 and 0/60 hangs. | `c44e76a` |
@@ -844,7 +855,7 @@ during the 2026-05-20 audit.
 | S23 | A chain of handlers that each re-signal (`[self relay: n - 1] on: Error do: [:e \| Error signal: 'level']`, or `pass`, `outer`, `signal`, `signal:` in the handler) did not finish once it reached the engine nesting limit: 498 levels took 0.08 s, 499 or more did not finish (killed after 20 s and after 2 min). | **Cause** (gdb on the live process, and a trace of the handlers run): a handler block needs a nested engine of its own; at the limit it could not start, and the limit's `std::runtime_error` left the handler's `signal` untranslated. Every primitive boundary it crossed on the way down translated it into a new `Error` and searched the handler stack again; a boundary inside an earlier handler found the handlers above it enabled again (the unwind had already left them) and ran them a second time, each of which hit the limit again, so the number of handler runs doubled with every level. **Fix:** `signal` checks for room before it runs a handler (`ExecutionEngine::canStartNestedEngine`); without room it raises the limit's `Error` there, finds its handler and throws `NestingLimitUnwind` to that handler's `on:do:`, which runs the handler on a fresh limit `Error` with the engines the unwind released (`src/runtime/NestingLimitUnwind.h`). Each handler runs at most once; 499, 500, 1,000 and 10,000 levels finish in 0.07-0.11 s. Tests: `08-exceptions/nesting-limit-in-re-signalling-handler-chain`, `08-exceptions/nesting-limit-in-passing-handler-chain` (both failed before: no result in 20 s); `08-exceptions/unwind-through-nested-handler-blocks` goes back to 498 levels. | `9cdc9b4` |
 | S20 | A subclass of a kernel class could not read the instance variables it inherits: `IOStream subclass: #LabelledStream …` with a method reading `fd`, or `WriteStream subclass: #PeekStream` reading `buffer`, failed to compile with `undeclared variable`, because the compiler knew only the instance variables of classes compiled in the same module. | Every compiled class is recorded in a process-wide registry that the next compilation starts from, and the CLI builds the runtime (which compiles the kernel) before compiling the script; the compiled module is kept alive past the runtime, because workers may still run its methods during shutdown. Tests: `04-object-model/inherited_kernel_ivars` (failed before), `04-object-model/undeclared_still_rejected`. | `e966c8a` |
 | S21 | `IOStream>>next` and `next:` counted bytes, not characters, and split a multi-byte UTF-8 character (`printf 'éab'` gave `$Ã`, then `'©a'`). | They read whole UTF-8 characters (`__fdReadChars:count:`); `nextByteCount:` keeps a byte-counted read for HTTP bodies. Test: `conformance/14-io/utf8_characters` (failed before). | `504bf27` (0.5.0) |
-| D63 | **`setInstVar:from:to:` was deprecated from 0.17.0 to 0.19.3.** It was an alias of `compareAndSet:from:to:`, with its name and modifier checks, that printed warning W1 once per process on standard error. | **Removed in 0.20.0** (explicit-state spec §13.1, addendum A14): a send is `MessageNotUnderstood` (`doesNotUnderstand: setInstVar:from:to: (receiver class: Object)`); use `compareAndSet:from:to:`. The W1 flag and the `cli_setinstvar_deprecation` test are retired (the script is kept, unregistered), and conformance 85 (`_retired-setinstvar-alias.st`, kept, not run) is replaced by 86 (`16-explicit-state/setinstvar-removed.st`). protoBaseST has no call left (it migrated in 0.5.0). | `feat/explicit-state-ii` (0.20.0) |
+| D63 | **`setInstVar:from:to:` was deprecated from 0.17.0 to 0.19.3.** It was an alias of `compareAndSet:from:to:`, with its name and modifier checks, that printed warning W1 once per process on standard error. | **Removed in 0.20.0** (explicit-state spec §13.1, addendum A14): a send is `MessageNotUnderstood` (`doesNotUnderstand: setInstVar:from:to: (receiver class: Object)`); use `compareAndSet:from:to:`. The W1 flag and the `cli_setinstvar_deprecation` test are retired (the script is kept, unregistered), and conformance 85 (`_retired-setinstvar-alias.st`, kept, not run) is replaced by 86 (`16-explicit-state/setinstvar-removed.st`). protoBaseST has no call left (it migrated in 0.5.0). | (tag v0.20.0) |
 | D12b | `protost file.st` printed the value of the script's last top-level statement (its `displayString`) after the program ran, so a script whose last line was `x printNl.` showed `x` twice. Listed as an intentional deviation until 0.4.0. | Retired: a script now shows only what it prints. `protost --print-last file.st` keeps the old behaviour (the conformance runner and the documentation runner's value annotations use it); `-e` and the REPL still show the value of what they evaluate. The tutorial examples that relied on the echo now print their result with `displayNl`. | `ce66d08` (0.4.1) |
 | S19 | `cli_concurrent_first_call` hung intermittently (about one launch in 1,000 under load). | **Evidence: a gdb capture of the live hung process** (`PROTOST_ALLOW_PTRACE=1`, `tools/s19_stack_sample.sh`). It shows `~STRuntime` joining a worker parked in `std::counting_semaphore::acquire()` with a permit available, the other workers gone — a lost wakeup in libstdc++ 13's semaphore (it notifies only when the count was 0; a waiter that slept on a stale non-zero count misses later releases). Replaced by `protoST::Semaphore` (sleeps only on 0, every release notifies), which removes the mechanism the capture shows. Supporting evidence only: 3,000 launches under background load, 0 hung, against 2 hangs in about 2,600 launches before; at a rate of about one in 1,000, a clean run of that length is not proof on its own. | `06e1009` |
 | S18 | A debugger unit test waited on the terminal when `ctest` ran with stdin open. | The test gives the session its own input stream; the full suite passes with and without `< /dev/null`. | `1d79f15` |

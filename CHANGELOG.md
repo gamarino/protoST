@@ -3,7 +3,13 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
-## Unreleased
+## 0.20.0 — 2026-12-30
+
+Explicit state II: value classes, immutable value collections and fewer hidden
+mutables. **Requires protoCore 3.6.1** and **protoIO 0.8.0** at build time,
+both unchanged; protoCore 3.7.2 is recommended. **Breaking:** literal arrays
+are read-only, `Association`s are values, `setInstVar:from:to:` is removed and
+`ValueSequence`, `ValueMap` and `ValueSet` are new globals.
 
 ### Added
 
@@ -259,6 +265,45 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
   0.19.3's 1 190 (×1.16 to ×1.29 per round, ×1.23 on average). Figures in
   `benchmarks/reports/2026-12-30-release-0.20.0-values.md` §8 and §9.
 
+- **The value churn gate passes** (`benchmarks/value_churn_gate.py`, report
+  `benchmarks/reports/2026-12-30-release-0.20.0-values.md`, DEV12, against
+  0.19.3 on protoCore 3.7.2). Time of a fixed batch of allocations after
+  rounds of 500 000 updates, last rounds over first: the mutable baseline
+  (`(Array new: 2) at: 1 put:`) grows by 1.63 to 1.84 times; updates of a
+  `ValueSequence`, a value class (birth and `withX:`) and a `ValueMap` stay
+  between 0.85 and 1.02, with 0 mutable births.
+- **The inventory transaction of protoBaseST** (not changed, no value class
+  declared yet) goes from 5,711 to 3,320 mutable births per commit (second
+  run 5,765 to 3,365), 42 % fewer: captured environments -81 %, array
+  literals and braces -51 %, `Association`s and integer `Interval`s to 0.
+- **The plain path** (`perf stat` cycles, startup subtracted): `instances.st`
+  and `vm_ops.st` are unchanged in total; startup is 4.9 to 5.5 % slower (the
+  kernel grew); `attr_lookup` is 4 % slower and a hand-written reader 10 to
+  12 % slower with fewer instructions, **unexplained** (instruction-cache,
+  iTLB and branch misses are ruled out). `micro/closures.st` runs in 0.67 of
+  the cycles, which is not the sealed environments' effect alone: its mutable
+  control speeds up as much, for a cause not identified.
+- **Value classes cost** (cycles per iteration): a birth without
+  `initialize` 2 436, about 0.4 of an ordinary constructor; an `initialize`
+  adds about 1 200 (a nested engine per birth); a generated reader is about
+  16 % slower than a hand-written one (it pushes a frame).
+- **Not covered:** `d associations` still makes one mutable per call (the
+  answered `Array`; its `Association`s are values), and integer ranges that
+  are empty, hold one element or have a stride that misses the stop remain
+  mutable `NumericInterval`s (10 000 to 20 000 births per 10 000
+  evaluations).
+
+### Tests
+
+- `ctest` registers 1918 cases when protoCore's example geometry module is not
+  built (1694 for 0.19.3 the same way), all passing on 2026-12-30 against
+  protoCore 3.7.2 and protoIO 0.8.0, and against the floor protoCore 3.6.1
+  (1917 passed, 1 skipped for want of a sibling protoIO checkout). New conformance directories:
+  `18-value-collections/` and the explicit state II programs of
+  `16-explicit-state/`. The concurrency programs, including the sealed closure
+  environments and the values shared between actors, pass under
+  ThreadSanitizer.
+
 ### Documentation
 
 - **The tutorial teaches values.** Chapter 11 gains §11.5, "Values,
@@ -289,6 +334,11 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
 
 ### Follow-up
 
+- **protoBaseST's migration to values** (its own release). Values are fixed at
+  birth: there is no post-birth write-once field and no `lazyNames:`
+  (maintainer, addendum §11 answer 1). Its atoms become value classes by
+  drawing their oid at construction and keeping the saved state and the memo
+  in a commit-level or space-level map.
 - **protoBaseST and read-only literals (D76).** The literal-array refusal was
   run against protoBaseST's own programs (commit 43d9427, from a copy): 594
   `.st` files of `tests/` (less `tests/audit` and `tests/interop`) and
