@@ -287,7 +287,7 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
   [nil]` make no mutable, within a slack of 16 (conformance
   `sealed-capture-no-mutable.st`). In the protoBaseST commit of addendum
   §1.1 (`count_mutables.st`, 2 measured commits after 20, references drawn
-  per commit), captured environments fall from 1,895 (0.19.3) to 345, and
+  per commit; Task 12, sealed environments alone), captured environments fall from 1,895 (0.19.3) to 345, and
   all references from 5,621 to 4,027 (repeat runs: 1,894 to 369, 5,619 to
   4,290).
 - **Integer `Interval`s are born immutable** (addendum §5.5, C4). The native

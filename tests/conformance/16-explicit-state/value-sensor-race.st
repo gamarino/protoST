@@ -9,7 +9,9 @@
  final Gauge is checked too: its high is the largest value any writer drew,
  recomputed from the same seeds, and its count is 10,000: count is a field
  every record: increments, so an update that update:with: lost (a writer
- overwriting a newer version) would leave it short."
+ overwriting a newer version) would leave it short. The violation count is
+ a sanity check: a snapshot is one immutable value that passed initialize, so
+ it holds by construction; the count of 10,000 is the acceptance."
 Object valueSubclass: #Gauge instanceVariableNames: 'low high last count'.
 
 Gauge >> initialize
