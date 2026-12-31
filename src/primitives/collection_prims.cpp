@@ -3157,10 +3157,12 @@ const proto::ProtoObject* prim_Interval_do(STRuntime& rt, proto::ProtoContext* c
 
 // =====================  Interval copies and basicNew  ======================
 //
-// The generic shallowCopy and basicNew answer mutable objects; for Interval
-// itself both answer an immutable one (addendum §5.5). A copy is still
-// another object, as before. An instance of a program's subclass of Interval
-// is an ordinary mutable object and keeps the generic behaviour.
+// The generic basicNew answers a mutable object; for Interval itself it
+// answers an immutable one (addendum §5.5), and so does Interval's
+// shallowCopy, whose copy is still another object, as before. The generic
+// shallowCopy, which a super send from an extension method reaches, answers
+// an immutable Interval itself (S59). An instance of a program's subclass of
+// Interval is an ordinary mutable object and keeps the generic behaviour.
 
 // anInterval __copyInterval → another immutable Interval with the same bounds
 // (private; Interval>>shallowCopy of collection.st sends it when the receiver's
@@ -3239,6 +3241,26 @@ const proto::ProtoObject* prim_Interval_classImmutableFrom(STRuntime& rt, proto:
     if (n == 0) return tmpl->newClone(ctx, /*isMutable=*/false);
     return tmpl->setAttributes(ctx, n, keys, values);
 }
+
+} // namespace (the definition below is exported through CollectionSupport.h)
+
+const proto::ProtoObject* copyNumericIntervalWithFields(STRuntime& rt, proto::ProtoContext* ctx,
+                                                        const proto::ProtoObject* r,
+                                                        const std::vector<const proto::ProtoString*>& keys,
+                                                        const std::vector<const proto::ProtoObject*>& values) {
+    static const char* const names[3] = {"_iv_start", "_iv_stop", "_iv_step"};
+    const proto::ProtoObject* args[3];
+    for (int i = 0; i < 3; ++i) {
+        const proto::ProtoString* key = proto::ProtoString::createSymbol(ctx, names[i]);
+        const proto::ProtoObject* v = r->getOwnAttributeDirect(ctx, key);
+        for (std::size_t j = 0; j < keys.size(); ++j)
+            if (keys[j] == key) v = values[j];
+        args[i] = v ? v : PROTO_NONE;
+    }
+    return prim_Interval_classImmutableFrom(rt, ctx, rt.bootstrap().numericIntervalClass, args, 3);
+}
+
+namespace {
 
 // =====================  Number iteration — to:/to:by:/to:do:/to:by:do:  ====
 //

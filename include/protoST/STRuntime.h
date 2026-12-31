@@ -483,6 +483,9 @@ private:
     // 00-manifest.txt) into this runtime's globals. Throws std::runtime_error
     // naming file and line when a kernel file does not parse, compile or run.
     void loadKernel();
+    // Captures, pins and marks the kernel's NumericInterval (loadKernel, right
+    // after collection.st declares it).
+    void captureNumericInterval();
     // S37: tells the compiler the class names the runtime built in C++ (see
     // Compiler::publishNativeClasses).
     void publishNativeClasses();

@@ -65,7 +65,11 @@ const proto::ProtoObject* instanceTemplate(STRuntime& rt, proto::ProtoContext* c
 // The template a value class's generated constructor writes its fields on
 // (addendum A3): the same layout as instanceTemplate's, cached apart under
 // `__value_template__`, so that a value class never holds a template that
-// newInstance would clone.
+// newInstance would clone. It has a second user, which is no value class:
+// the kernel's NumericInterval, whose immutable births
+// (__immutableIntervalFrom:to:by:, collection_prims.cpp) write start, stop
+// and step on it (0.20.1). A refusal or any other value-class-only
+// assumption added here would break every non-native range.
 const proto::ProtoObject* valueTemplate(STRuntime& rt, proto::ProtoContext* ctx,
                                         const proto::ProtoObject* cls);
 

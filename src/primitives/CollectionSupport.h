@@ -35,6 +35,16 @@ const proto::ProtoObject* makeArrayInstance(STRuntime& rt, proto::ProtoContext* 
 // refused by the write sites below.
 const proto::ProtoObject* makeImmutableArrayInstance(STRuntime& rt, proto::ProtoContext* ctx,
                                                      const proto::ProtoList* data);
+// `r __copyWithInstVarValues: anArray` on the kernel's immutable
+// NumericInterval `r` (S59): another one built as from:to:by: builds it
+// (__immutableIntervalFrom:to:by:), from `r`'s start, stop and step, each
+// replaced by the value given under its `_iv_` key in `keys` (interned
+// symbols, parallel to `values`). A zero step is refused, as from:to:by:
+// refuses it. The values are held by the caller.
+const proto::ProtoObject* copyNumericIntervalWithFields(STRuntime& rt, proto::ProtoContext* ctx,
+                                                        const proto::ProtoObject* r,
+                                                        const std::vector<const proto::ProtoString*>& keys,
+                                                        const std::vector<const proto::ProtoObject*>& values);
 // Signals ModificationForbidden for a write of `selector` that `receiver`
 // refused (protoCore answered another object than the receiver): VC4 for an
 // Array, the generic VC1 for a value collection, VC5 for an Association

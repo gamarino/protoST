@@ -1,6 +1,7 @@
 #include "runtime/ClassedErrorSignal.h"
 #include "runtime/NativeError.h"
 #include "runtime/ListIndex.h"
+#include "runtime/ValueClass.h"
 #include "protoST/STRuntime.h"
 #include "protoST/primitives.h"
 #include "runtime/BlockCode.h"
@@ -3667,6 +3668,7 @@ void STRuntime::loadKernel() {
         } catch (const std::exception& ex) {
             throw NativeError("kernel: " + file.string() + ": " + nativeErrorText(ex));
         }
+        if (name == "collection.st") captureNumericInterval();
     }
     // From here on, classes are declared by user code (see __subclassNamed:).
     if (auto* g = globals()) {
@@ -3698,17 +3700,25 @@ void STRuntime::loadKernel() {
             ->setAttribute(rootCtx(), ptrRegistryKey(rootCtx(), uce), uce);
         b.unsetConstantErrorClass = uce;
     }
-    // The kernel's NumericInterval (Bootstrap::numericIntervalClass), pinned
-    // the same way: the only receiver __immutableIntervalFrom:to:by: accepts,
-    // whatever the global is bound to later.
+}
+
+// The kernel's NumericInterval (Bootstrap::numericIntervalClass), pinned in
+// the live registry as the classes loadKernel captures are: the only receiver
+// __immutableIntervalFrom:to:by: accepts, whatever the global is bound to
+// later. Marked as a kernel class whose own instances are born immutable
+// (S59). Called right after collection.st, which declares it, so a later
+// kernel file may build a non-native range at load time (N5).
+void STRuntime::captureNumericInterval() {
+    Bootstrap& b = impl_->bootstrap;
+    const proto::ProtoObject* g = globals();
     const proto::ProtoObject* ni = g
         ? g->getOwnAttributeDirect(rootCtx(), proto::ProtoString::createSymbol(rootCtx(), "NumericInterval"))
         : nullptr;
-    if (ni && ni != PROTO_NONE && impl_->liveRegistry) {
-        const_cast<proto::ProtoObject*>(impl_->liveRegistry)
-            ->setAttribute(rootCtx(), ptrRegistryKey(rootCtx(), ni), ni);
-        b.numericIntervalClass = ni;
-    }
+    if (!ni || ni == PROTO_NONE || !impl_->liveRegistry) return;
+    const_cast<proto::ProtoObject*>(impl_->liveRegistry)
+        ->setAttribute(rootCtx(), ptrRegistryKey(rootCtx(), ni), ni);
+    b.numericIntervalClass = ni;
+    markKernelValueClass(*this, rootCtx(), ni);
 }
 
 // F5-M1: Read, parse, compile, and execute a module file. Wraps the classes

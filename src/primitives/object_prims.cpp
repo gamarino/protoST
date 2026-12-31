@@ -1778,6 +1778,18 @@ const proto::ProtoObject* prim_Object_superclass(STRuntime& rt, proto::ProtoCont
     return PROTO_NONE;
 }
 
+// Whether `r`, a receiver the generic shallowCopy answered unchanged (an
+// immutable object or a non-object), is a value: an object whose first
+// parent owns the value-class mark (S56). A class or a metaclass is mutable,
+// so the caller never asks about one.
+static bool isValueReceiver(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r) {
+    if (!r || r == PROTO_NONE || r == PROTO_TRUE || r == PROTO_FALSE) return false;
+    if (r->isInteger(ctx) || r->isFloat(ctx) || r->asString(ctx)) return false;
+    const proto::ProtoObject* parent = r->getFirstParent(ctx);
+    if (!parent || parent == PROTO_NONE) return false;
+    return ownsValueClassMark(rt, ctx, parent);
+}
+
 // recv shallowCopy → a new instance of the same class holding the same
 // instance-variable values. Values (numbers, strings, nil, booleans) answer
 // themselves. Collections copy their element storage attribute, which is an
@@ -1787,18 +1799,22 @@ const proto::ProtoObject* prim_Object_superclass(STRuntime& rt, proto::ProtoCont
 // with the original's class-side methods and class-instance variables (D52),
 // so the two classes' class sides evolve independently and `copy class
 // soleInstance` is the copy.
-// Whether `r` is a value: an object, not a class or a metaclass (which own
-// `__metaclass__`), whose first parent owns the value-class mark (S56).
-static bool isValueReceiver(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r) {
-    if (!r || r == PROTO_NONE || r == PROTO_TRUE || r == PROTO_FALSE) return false;
-    if (r->isInteger(ctx) || r->isFloat(ctx) || r->asString(ctx)) return false;
-    const proto::ProtoObject* parent = r->getFirstParent(ctx);
-    if (!parent || parent == PROTO_NONE) return false;
-    const proto::ProtoObject* meta = r->getOwnAttributeDirect(ctx, rt.bootstrap().sym.metaclass);
-    if (meta && meta != PROTO_NONE) return false;
-    return ownsValueClassMark(rt, ctx, parent);
-}
-
+//
+// A value or a kernel object born immutable has no mutable copy: the
+// primitive answers it itself (S56, S59). An instance-side super send
+// reaches it past the class's own copies: past a value's generated
+// shallowCopy (V5, §5.6), and from a program's extension method past the
+// kernel's shallowCopy of an Association, an Interval, a NumericInterval or
+// a value collection. Two reads decide it. The first is the one S56 already
+// paid on every copy: the value-class mark of the receiver's first parent,
+// which a value class and those kernel classes own (ValueClass.h); an
+// ordinary object stops there. The second asks protoCore about the cell
+// itself (receiverIsWritable, the state primitives' probe), so a mutable
+// instance of such a class (a class-side `super basicNew`, a class copy's
+// instance) keeps its ordinary copy. The probe publishes a state on a
+// mutable cell, so it runs only behind the mark. A class object is excluded
+// first: a value subclass's first parent is a value class too. A literal
+// Array (D76) keeps its writable copy: Array owns no mark.
 const proto::ProtoObject* prim_Object_shallowCopy(STRuntime& rt, proto::ProtoContext* ctx,
                                                   const proto::ProtoObject* r,
                                                   const proto::ProtoObject* const*, int) {
@@ -1809,12 +1825,8 @@ const proto::ProtoObject* prim_Object_shallowCopy(STRuntime& rt, proto::ProtoCon
     const Bootstrap& b = rt.bootstrap();
     const proto::ProtoObject* meta = r->getOwnAttributeDirect(ctx, b.sym.metaclass);
     const bool isClass = meta && meta != PROTO_NONE && !isMetaclass(b, ctx, r);
-    // A value has no mutable copy (V5, §5.6): its generated shallowCopy
-    // answers the value itself, and so does this primitive, which an
-    // instance-side super send skipping the generated one reaches (S56). A
-    // value's first parent is its class, a value class; a class object is
-    // excluded first (a value subclass's first parent is a value class too).
-    if (!isClass && ownsValueClassMark(rt, ctx, parent)) return r;
+    if (!isClass && ownsValueOrKernelValueMark(rt, ctx, parent) && !receiverIsWritable(rt, ctx, r))
+        return r;
     const proto::ProtoObject* copy = parent->newChild(ctx, /*isMutable=*/true);
     TransientPin pinCopy(ctx, copy);
     struct Sink { const proto::ProtoObject* copy; const proto::ProtoString* skip; };
@@ -2595,12 +2607,22 @@ const proto::ProtoObject* prim_Object_copyWithInstVarValues(STRuntime& rt,
         values.push_back(v);
     }
     const proto::ProtoObject* copy = prim_Object_shallowCopy(rt, ctx, r, nullptr, 0);
-    // A value (spec §5.8, S56), whose shallowCopy is the value itself: never
-    // a copy written after birth, but a new value built through its class's
-    // constructor, as the generated deepCopy answers. Reached from
-    // Object>>deepCopy by a super send that skips the generated one. Only a
-    // receiver that is its own copy is asked, so an ordinary copy pays nothing.
+    // A receiver that is its own copy (an immutable one) is never written
+    // after birth: the answer is a new object built through its class's own
+    // immutable construction, as the class's deepCopy answers (S56, S59).
+    // Reached from Object>>deepCopy by a super send that skips the class's
+    // own deepCopy, or sent directly. Only a receiver that is its own copy is
+    // asked, so an ordinary copy pays nothing.
+    //   - A value (spec §5.8): through its class's constructor.
+    //   - The kernel's NumericInterval: as from:to:by: builds it.
+    //   - Every other kernel object born immutable (an Association, an
+    //     Interval, a value collection) declares no instance variable, so
+    //     nothing is replaced and the answer is the receiver itself, below.
+    //   - Any other immutable receiver with fields to replace has no such
+    //     construction and is refused (ModificationForbidden, below).
     if (copy == r && isValueReceiver(rt, ctx, r)) return copyValueWithFields(rt, ctx, r, keys, values);
+    if (copy == r && cls == rt.bootstrap().numericIntervalClass && cls)
+        return copyNumericIntervalWithFields(rt, ctx, r, keys, values);
     if (keys.empty()) return copy;
     TransientPin pinCopy(ctx, copy);
     if (copy == r || copy->setAttributes(ctx, static_cast<unsigned>(keys.size()), keys.data(),

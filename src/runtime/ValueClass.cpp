@@ -1072,6 +1072,17 @@ const proto::ProtoObject* copyValueWithFields(STRuntime& rt, proto::ProtoContext
     return constructValue(rt, ctx, cls, args.data(), static_cast<int>(args.size()));
 }
 
+void markKernelValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    const Bootstrap& b = rt.bootstrap();
+    cls->setAttribute(ctx, valueClassKey(b), reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass));
+}
+
+bool ownsValueOrKernelValueMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    const Bootstrap& b = rt.bootstrap();
+    const proto::ProtoObject* mark = cls->getOwnAttributeDirect(ctx, valueClassKey(b));
+    return mark == PROTO_TRUE || mark == reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass);
+}
+
 bool ownsValueOrPendingMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
     const proto::ProtoObject* mark = cls->getOwnAttributeDirect(ctx, valueClassKey(rt.bootstrap()));
     return mark == PROTO_TRUE || mark == PROTO_FALSE;

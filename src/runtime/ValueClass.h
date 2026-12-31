@@ -202,11 +202,16 @@ const proto::ProtoObject* valueProtocolHolder(proto::ProtoContext* ctx,
 std::string valueWriteRefusalText(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
                                   const std::string& field);
 
-// The value-class mark `__value_class__` a class owns has three states:
-// absent (an ordinary class), true (a value class) and false (a pending
+// The value-class mark `__value_class__` a class owns has four states:
+// absent (an ordinary class), true (a value class), false (a pending
 // class: the class a compiler-emitted __valueSubclassNamed: or
 // __valueSubclass:uses: built, which __declareValueClass:fields:derived:
-// declares in place; 0.20.1, S58).
+// declares in place; 0.20.1, S58) and the symbol `__kernel_value_class__`
+// (a kernel class whose own instances are born immutable: Association,
+// Interval, NumericInterval, ValueSequence, ValueMap, ValueSet; 0.20.1, S59).
+// Every reader of the first three compares with true or false, so a kernel
+// class is no value class: it has no generated protocol, `isValueClass`
+// answers false, and its allocators are its own.
 //
 // V5 below dispatch: throws a ClassedErrorSignal (Error) with the V5 text
 // when `cls` is a value class (it owns `__value_class__`), or with the
@@ -226,6 +231,16 @@ void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const pro
 // one own-attribute read, no check that `cls` is an object. The caller has
 // one in hand (the first parent of an object, say).
 bool ownsValueClassMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// Marks `cls` as a kernel class whose own instances are born immutable (the
+// fourth state above). Called at kernel load only.
+void markKernelValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// Whether the object `cls` owns the value-class mark true or the kernel
+// value-class mark: the class of an instance that may be immutable, whose
+// copy the generic shallowCopy asks the instance's cell about (S56, S59).
+// The same one own-attribute read as ownsValueClassMark.
+bool ownsValueOrKernelValueMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
 
 // `r __copyWithInstVarValues: anArray` on a value `r` (spec §5.8, S56): a new
 // value of `r`'s class built through its constructor from `r`'s fields, each

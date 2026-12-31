@@ -299,6 +299,7 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     out.sym.instVarNames          = S("__instvar_names__");
     out.sym.hasConstants          = S("__has_constants__");
     out.sym.valueClass            = S("__value_class__");
+    out.sym.kernelValueClass      = S("__kernel_value_class__");
     out.sym.valueCache            = S("__value_cache__");
     out.sym.priority        = S("__priority__");
     out.sym.data            = S("__data__");
@@ -391,6 +392,14 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
             *slot = bare->setAttributes(ctx, 2, names, values);
         }
     }
+    // The kernel classes whose own instances are born immutable (S59). The
+    // kernel's NumericInterval is marked when collection.st has declared it
+    // (STRuntime::captureNumericInterval).
+    for (const proto::ProtoObject* cls : {out.associationProto, out.intervalProto,
+                                          out.valueSequenceProto, out.valueMapProto,
+                                          out.valueSetProto})
+        const_cast<proto::ProtoObject*>(cls)->setAttribute(
+            ctx, out.sym.valueClass, reinterpret_cast<const proto::ProtoObject*>(out.sym.kernelValueClass));
 }
 
 bool isCharacterValue(proto::ProtoContext* ctx, const proto::ProtoObject* v) {

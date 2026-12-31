@@ -289,7 +289,8 @@ struct Bootstrap {
         const proto::ProtoString* instanceTemplate      = nullptr;  // __instance_template__
         const proto::ProtoString* instanceTemplateEpoch = nullptr;  // __instance_template_epoch__
         // A value class's template (InstanceTemplate.h, valueTemplate): read
-        // by every value birth.
+        // by every value birth, and by every birth of the kernel's
+        // NumericInterval, which is no value class (0.20.1).
         const proto::ProtoString* valueTemplate         = nullptr;  // __value_template__
         const proto::ProtoString* valueTemplateEpoch    = nullptr;  // __value_template_epoch__
         const proto::ProtoString* instVarNames          = nullptr;  // __instvar_names__
@@ -299,6 +300,10 @@ struct Bootstrap {
         // The mark a value class owns (ValueClass.cpp, ownsValueMark): read
         // by every basicNew / newChild refusal check and every value birth.
         const proto::ProtoString* valueClass            = nullptr;  // __value_class__
+        // The value of that mark on a kernel class whose own instances are
+        // born immutable (ValueClass.h, markKernelValueClass): an interned
+        // symbol, never true or false, so the class is no value class.
+        const proto::ProtoString* kernelValueClass      = nullptr;  // __kernel_value_class__
         // A value class's construction cache (ValueClass.cpp, valueCache):
         // read by every value birth, update, = and hash.
         const proto::ProtoString* valueCache            = nullptr;  // __value_cache__
