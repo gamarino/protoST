@@ -242,6 +242,11 @@ enum class Op : uint8_t {
     // Its writers signal ModificationForbidden (VC4). A brace `{…}` keeps
     // MAKE_ARRAY.
     MAKE_LITERAL_ARRAY  = 68, // arg = n, the number of elements (wide)
+    // Explicit state II (0.20.0, addendum §5.6, C5, D78): a value literal
+    // `#{…}`. Pops n values as MAKE_ARRAY does and pushes a ValueSequence
+    // over them (makeValueSequence): one immutable object, no mutable. Its
+    // mutators signal ModificationForbidden (VC1).
+    MAKE_VALUE_SEQUENCE = 69, // arg = n, the number of elements (wide)
     // Prefix carrying the next-higher byte of the following instruction's
     // operand, for operands above 255 (constant indices, slots, jumps).
     EXTEND          = 254,

@@ -173,6 +173,42 @@ TEST_CASE("Parser: frozen array literal #(1 2 'a')", "[parser]") {
     REQUIRE(arr->children[2]->kind == NodeKind::StringLit);
 }
 
+// Explicit state II (addendum §5.6, D78): `#{ e1. e2 }` is parsed as a brace
+// whose node is a ValueSeqLit; it nests and holds any expression.
+TEST_CASE("parser reads #{ a. b } as a ValueSeqLit with two children", "[parser]") {
+    Parser P("#{ a. b }.");
+    auto m = P.parseModule(); REQUIRE(P.errors().empty());
+    auto& v = m->children[0];
+    REQUIRE(v->kind == NodeKind::ValueSeqLit);
+    REQUIRE(v->children.size() == 2);
+    REQUIRE(v->children[0]->kind == NodeKind::Identifier);
+    REQUIRE(v->children[1]->kind == NodeKind::Identifier);
+}
+
+TEST_CASE("parser reads nested and mixed #{ ... } literals", "[parser]") {
+    Parser P("#{ #{ 1 }. #(1 2). { 3 }. 'k' -> 4. #{ } }.");
+    auto m = P.parseModule(); REQUIRE(P.errors().empty());
+    auto& v = m->children[0];
+    REQUIRE(v->kind == NodeKind::ValueSeqLit);
+    REQUIRE(v->children.size() == 5);
+    REQUIRE(v->children[0]->kind == NodeKind::ValueSeqLit);
+    REQUIRE(v->children[0]->children.size() == 1);
+    REQUIRE(v->children[1]->kind == NodeKind::ArrayLit);
+    REQUIRE(v->children[2]->kind == NodeKind::DynArrayLit);
+    REQUIRE(v->children[3]->kind == NodeKind::BinarySend);
+    REQUIRE(v->children[4]->kind == NodeKind::ValueSeqLit);
+    REQUIRE(v->children[4]->children.empty());
+}
+
+TEST_CASE("parser refuses #{ inside a literal array and an unclosed #{", "[parser]") {
+    Parser P1("#(1 #{ 2 }).");
+    P1.parseModule();
+    REQUIRE(!P1.errors().empty());
+    Parser P2("#{ 1. 2");
+    P2.parseModule();
+    REQUIRE(!P2.errors().empty());
+}
+
 TEST_CASE("Parser: unary method", "[parser]") {
     Parser P("Counter >> increment value := value + 1.");
     auto m = P.parseModule(); REQUIRE(P.errors().empty());

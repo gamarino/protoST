@@ -368,6 +368,12 @@ Token Lexer::nextImpl_() {
             Token t; t.kind = TokenKind::HashLBracket; t.text = "#[";
             t.line = line_; t.column = col_; advance(); advance(); return t;
         }
+        // Explicit state II (addendum §5.6, D78): `#{` opens a value-sequence
+        // literal; before 0.20.0 it was a malformed symbol.
+        if (lookahead() == '{') {
+            Token t; t.kind = TokenKind::HashLBrace; t.text = "#{";
+            t.line = line_; t.column = col_; advance(); advance(); return t;
+        }
         return lexSymbol();
     }
     if (c == '\'') return lexString();

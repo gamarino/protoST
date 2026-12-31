@@ -347,16 +347,23 @@ ast::NodePtr Parser::parsePrimary() {
         }
         case TokenKind::LBracket:
             return parseBlock();
-        case TokenKind::LBrace: {
+        // A brace `{ e1. e2 }`, or (explicit state II, addendum §5.6, D78)
+        // the value literal `#{ e1. e2 }`, parsed the same way: each element
+        // is an expression evaluated at run time.
+        case TokenKind::LBrace:
+        case TokenKind::HashLBrace: {
             Token open = current_; advance();
+            const bool value = open.kind == TokenKind::HashLBrace;
             NestedExpressionScope nested(*this);
-            auto arr = ast::makeNode(ast::NodeKind::DynArrayLit, open.line, open.column);
+            auto arr = ast::makeNode(value ? ast::NodeKind::ValueSeqLit : ast::NodeKind::DynArrayLit,
+                                     open.line, open.column);
             while (current_.kind != TokenKind::RBrace && current_.kind != TokenKind::EndOfFile) {
                 auto e = parseExpression();
                 if (e) arr->children.push_back(std::move(e));
                 if (!match(TokenKind::Period)) break;
             }
-            consume(TokenKind::RBrace, "expected '}' to close dynamic array");
+            consume(TokenKind::RBrace, value ? "expected '}' to close value-sequence literal"
+                                             : "expected '}' to close dynamic array");
             return arr;
         }
         case TokenKind::HashLParen: {

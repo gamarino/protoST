@@ -42,6 +42,7 @@ void emit(std::ostringstream& os, const Node& n, int depth) {
             return;
         }
         case NodeKind::DynArrayLit:   os << "(dyn-array";   emitChildren(os, n, depth); os << ")"; return;
+        case NodeKind::ValueSeqLit:   os << "(value-seq";   emitChildren(os, n, depth); os << ")"; return;
         case NodeKind::Assignment:    os << "(assign " << n.text;
                                        if (!n.children.empty()) { os << " "; emit(os, *n.children[0], depth); }
                                        os << ")"; return;

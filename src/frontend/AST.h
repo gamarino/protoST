@@ -16,6 +16,7 @@ enum class NodeKind : uint8_t {
     ArrayLit,        // #(...)
     ByteArrayLit,    // #[...]: the bytes, already checked, in `text`
     DynArrayLit,     // {...}
+    ValueSeqLit,     // #{...}: a brace answering a ValueSequence (D78)
     Identifier,
     Self, Super, ThisContext,
     Assignment,

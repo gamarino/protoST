@@ -100,6 +100,15 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `ValueSequence` of values from a `ValueMap`. `asValueMap` / `asDictionary`
   and `asValueSet` / `asSet` convert without copying entries. A value
   class's `withAll:` takes a `ValueMap`.
+- **The value literal `#{ ... }`** (D78, `docs/LANGUAGE.md` §2.9, §9.11.1,
+  approved by the maintainer): `#{ x. x + 1 }` evaluates its elements as a
+  brace does and answers a `ValueSequence` in one immutable birth (new
+  opcode `MAKE_VALUE_SEQUENCE`, 69), with no mutable `Array` first; `#{ }`
+  is the empty sequence, and the literal nests and holds literal arrays,
+  braces and associations (`#{ 'k' -> v }` makes no mutable at all). Its
+  mutators are refused as any `ValueSequence`'s (VC1). A brace `{ ... }`
+  still answers a mutable `Array`. `#{` was a malformed-symbol error
+  before, so no program changes meaning.
 - **MessagePack encodes value collections** (`docs/LANGUAGE.md` §12.12.3):
   `MessagePack encode:` writes a `ValueSequence` as an array and a
   `ValueMap` as a map, the same bytes as the `Array` and the `Dictionary`

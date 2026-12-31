@@ -2159,7 +2159,8 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             return;
         }
         case NodeKind::ArrayLit:
-        case NodeKind::DynArrayLit: {
+        case NodeKind::DynArrayLit:
+        case NodeKind::ValueSeqLit: {
             // COL-a: collection literals lower to a sequence of element
             // pushes followed by MAKE_ARRAY N. The MAKE_ARRAY engine handler
             // pops the N values (oldest-first → element 0) and pushes a fresh
@@ -2177,10 +2178,16 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             // with MAKE_LITERAL_ARRAY N instead, a read-only Array that
             // creates no mutable; a nested literal is an ArrayLit child, so
             // it is read-only too. A brace keeps MAKE_ARRAY (a mutable Array).
+            //
+            // Explicit state II (addendum §5.6, C5, D78): a value literal
+            // `#{...}` evaluates its children as a brace does and ends with
+            // MAKE_VALUE_SEQUENCE N, one immutable ValueSequence birth.
             for (const auto& child : n.children) {
                 if (child) emitExpr(m, *child);
             }
-            m.emitWide(n.kind == NodeKind::ArrayLit ? Op::MAKE_LITERAL_ARRAY : Op::MAKE_ARRAY,
+            m.emitWide(n.kind == NodeKind::ArrayLit      ? Op::MAKE_LITERAL_ARRAY
+                       : n.kind == NodeKind::ValueSeqLit ? Op::MAKE_VALUE_SEQUENCE
+                                                         : Op::MAKE_ARRAY,
                        static_cast<unsigned int>(n.children.size()),
                        currentLine_);
             return;

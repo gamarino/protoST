@@ -255,7 +255,8 @@ alphabet `+ - * / = ~ < > & | @ ,`.
 
 ### 2.9 Array-literal syntax
 
-Two bracketed forms produce arrays:
+Two bracketed forms produce arrays, and a third produces a value
+sequence:
 
 - `#( ... )` — a **literal array**. Its elements are *compile-time literals
   only*: integers (including negative literals), floats, strings, characters,
@@ -266,6 +267,15 @@ Two bracketed forms produce arrays:
   elements; `#(#(1 2) #(3 4))` has two).
 - `{ ... }` — a **dynamic array**. Its elements are arbitrary expressions
   separated by `.`; each is evaluated at runtime when the literal is reached.
+- `#{ ... }` — a **value literal** (0.20.0, deviation D78). Its elements are
+  written and evaluated exactly as a brace's, and it answers a
+  `ValueSequence` ([§9.11](#911-value-collections)): one immutable object,
+  born without a mutable `Array` first. `#{ }` is the empty sequence. It
+  nests (`#{ #{ 1 }. 2 }`) and its elements may be literal arrays, braces or
+  any other expression; a brace element is still a mutable `Array`. Inside a
+  literal array `#( ... )`, whose elements are compile-time literals, `#{` is
+  a compile error. GNU Smalltalk spells binding literals `#{Name}`; protoST
+  has no binding literals, and `#{` always opens a value literal.
 
 ```smalltalk
 #(1 2 3)                 "literal array of three integers"
@@ -273,10 +283,20 @@ Two bracketed forms produce arrays:
 { 1 + 1. 2 * 2. x }      "dynamic array — elements computed at runtime"
 { }                      "the empty dynamic array"
 #()                      "the empty literal array"
+#{ 1 + 1. x }            "a ValueSequence — elements computed at runtime"
 ```
 
-Both forms produce an `Array` (see [§9](#9-collections)), built afresh on
-every evaluation. They differ in one way (0.20.0, deviation D76): **a literal
+```smalltalk
+#{ 1 + 1. 3 } class                                 "=> ValueSequence"
+#{ 1 + 1. 3 } = (ValueSequence with: 2 with: 3)     "=> true"
+#{ } isEmpty                                        "=> true"
+[#{ 1 } at: 1 put: 2]
+  on: ModificationForbidden
+  do: [:e | e messageText]                          "=> 'a ValueSequence is a value: at:put: cannot change it; answer a new one with withAt:put:'"
+```
+
+The first two forms produce an `Array` (see [§9](#9-collections)), built
+afresh on every evaluation. They differ in one way (0.20.0, deviation D76): **a literal
 array is read-only**, as in Pharo. `#( ... )` answers an `Array` that refuses
 every write: `at:put:`, `sort`, `sort:`, `replaceFrom:to:with:` and
 `replaceFrom:to:with:startingAt:` signal `ModificationForbidden`
@@ -310,6 +330,8 @@ those of any `Array`, and a literal creates no mutable object. `copy` (and
 | `[ ]` | block delimiters |
 | `{ }` | dynamic-array delimiters |
 | `#(` | literal-array opener |
+| `#[` | byte-array opener |
+| `#{` | value-literal opener (a `ValueSequence`, closed by `}`; 0.20.0, D78) |
 | `\|` | block/method local-variable separator (also the binary operator) |
 | `:` | block-argument prefix |
 | `>>` | method-definition marker |
@@ -3405,8 +3427,17 @@ An ordered, 1-indexed, immutable sequence, a `SequenceableCollection`.
 | `ValueSequence withAll: aCollection` | the elements of any collection, in its iteration order |
 
 Eight `with:` keywords cover a record of up to eight fields without a brace
-`{…}`, which would make a mutable `Array` first. Values are not interned:
-whether two empty sequences are `==` is not promised.
+`{…}`, which would make a mutable `Array` first. The value literal `#{ e1.
+e2. … }` ([§2.9](#29-array-literal-syntax), 0.20.0, D78) evaluates its
+elements as a brace does and answers a `ValueSequence` of any length in one
+immutable birth (the instruction `MAKE_VALUE_SEQUENCE`), with no mutable
+`Array` first; a brace `{…}` still answers a mutable `Array`. Values are not
+interned: whether two empty sequences are `==` is not promised.
+
+```smalltalk
+#{ 'a' -> 1. 'b' -> 2 } first key                   "=> 'a'"
+#{ 1. 2 } = (ValueSequence withAll: {1. 2})         "=> true"
+```
 
 The reads are `at:`, `first`, `last`, `size`, `isEmpty`, `notEmpty`,
 `includes:`, `indexOf:`, and the iteration protocol of §9.2 (`do:`,
