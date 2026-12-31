@@ -2100,6 +2100,20 @@ const proto::ProtoObject* prim_Assoc_withValue(STRuntime& rt, proto::ProtoContex
     return makeAssociation(rt, ctx, r->getAttribute(ctx, assocKeyKey(rt)), a[0]);
 }
 
+// Association basicNew → nil -> nil, an immutable Association: Association
+// itself has no uninitialised mutable form (D77, as ValueSequence basicNew,
+// D75). A user subclass's basicNew falls through to the generic allocator
+// (prim_Behavior_basicNew: the value-class refusal, then the class's
+// instance template), an ordinary mutable instance.
+const proto::ProtoObject* prim_Assoc_classBasicNew(STRuntime& rt, proto::ProtoContext* ctx,
+                                                   const proto::ProtoObject* cls,
+                                                   const proto::ProtoObject* const*, int) {
+    if (cls == rt.bootstrap().associationProto)
+        return makeAssociation(rt, ctx, PROTO_NONE, PROTO_NONE);
+    refuseValueInstantiation(rt, ctx, cls);
+    return newInstance(rt, ctx, cls);
+}
+
 // Association __key: aKey value: aValue → a new immutable Association
 // (private; the class-side key:value: and new of collection.st send it when
 // the receiver is Association itself, so the birth does not depend on how
@@ -3388,6 +3402,8 @@ void installCollectionPrimitives(STRuntime& rt) {
                   primitiveMethod<prim_Assoc_withValue>);
     bindClassPrimitive(rt, b.associationProto, "__key:value:",
                        primitiveMethod<prim_Assoc_classKeyValue>);
+    bindClassPrimitive(rt, b.associationProto, "basicNew",
+                       primitiveMethod<prim_Assoc_classBasicNew>);
     // `aKey -> aValue` builds an Association — bound on Object so any object
     // is a valid association key.
     bindPrimitive(rt, b.objectProto, "->",

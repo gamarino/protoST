@@ -3240,14 +3240,18 @@ it).
 
 **An `Association` is a value** (STATUS D77). Every one the kernel makes is
 born immutable, with its key and value written once: `->`,
-`Association key:value:`, `Association new` (key and value `nil`),
-`associations`, `associationsDo:` and the MessagePack decoder. Making one
-creates no protoCore mutable. `withKey:` and `withValue:` answer a new
-`Association` and leave the receiver unchanged; `key:`, `value:` and
-`key:value:` signal `ModificationForbidden`, never a silent no-op:
+`Association key:value:`, `Association new` and `Association basicNew` (key
+and value `nil`), `associations`, `associationsDo:` and the MessagePack
+decoder. Making one creates no protoCore mutable. `copy` and `shallowCopy`
+answer the receiver, and `deepCopy` answers a new `Association` of the deep
+copies of key and value, as for value classes and value collections.
+`withKey:` and `withValue:` answer a new `Association` and leave the
+receiver unchanged; `key:`, `value:` and `key:value:` signal
+`ModificationForbidden`, never a silent no-op:
 
 ```smalltalk
 ((1 -> 2) withValue: 3) value                        "=> 3"
+| a | a := 1 -> 2. a copy == a                       "=> true"
 ((1 -> 2) withKey: 0) printString                    "=> '0->2'"
 [(1 -> 2) value: 3] on: ModificationForbidden do: [ :e | e messageText ]  "=> 'an Association is a value: value: cannot change it; answer a new one with withValue:'"
 [(1 -> 2) key: 3 value: 4] on: ModificationForbidden do: [ :e | e messageText ]  "=> 'an Association is a value: key:value: cannot change it; answer a new one with ->'"
@@ -3262,7 +3266,9 @@ reached a dictionary: nothing a dictionary does changes.
 The refusal is by representation, not by class: an instance of a **user
 subclass** of `Association` made with `new` (or `basicNew`) through its own
 class is an ordinary mutable instance, and `key:`, `value:` and `key:value:`
-write it:
+write it (its `copy`, `shallowCopy` and `deepCopy` are the ordinary ones).
+`withKey:` and `withValue:` on such an instance answer a plain `Association`,
+a value, not an instance of the subclass:
 
 ```smalltalk
 Association subclass: #Slot instanceVariableNames: ''.

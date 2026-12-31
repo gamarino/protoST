@@ -137,10 +137,11 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
 - **`Association`s are values** (D77, `docs/LANGUAGE.md` §9.9, approved by
   the maintainer). Every `Association` the kernel makes (`->`,
-  `Association key:value:`, `Association new`, `associations`,
-  `associationsDo:`, the MessagePack decoder) is born immutable in one write
-  and makes no mutable object. New `withKey:` and `withValue:` answer a new
-  `Association`. `key:`, `value:` and `key:value:` on one signal
+  `Association key:value:`, `Association new`, `Association basicNew`,
+  `associations`, `associationsDo:`, the MessagePack decoder) is born
+  immutable in one write and makes no mutable object; `copy` and
+  `shallowCopy` answer the receiver and `deepCopy` a new value. New
+  `withKey:` and `withValue:` answer a new `Association`. `key:`, `value:` and `key:value:` on one signal
   `ModificationForbidden`: `an Association is a value: value: cannot change
   it; answer a new one with withValue:` (`withKey:` for `key:`, `->` for
   `key:value:`), and write nothing. `key`, `value`, `=`, `hash`, printing and
@@ -150,7 +151,8 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   instance and keeps writing. **Breaking** for code that writes into an
   `Association` (`a value: 3`): write `a := a withValue: 3`, or a new `->`.
   `key:value:` on a user subclass now writes both attributes at once and no
-  longer sends `key:` and `value:`.
+  longer sends `key:` and `value:`, as Pharo's `key:value:` assigns both
+  directly.
 
 - `derivedNames:` and `valueSubclass:` in a class declaration are no longer
   parse errors (`unknown keyword in class declaration`), and a top-level
