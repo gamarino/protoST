@@ -1,0 +1,48 @@
+Association subclass: #Pair.
+Object subclass: #Dropper.
+Dropper class >> drop | p | p := Smalltalk at: #Victim ifAbsent: [nil]. p ifNotNil: [:pair | Smalltalk at: #Victim put: nil. pair value: nil. 1 to: 300000 do: [:k | Array with: 7 with: k]]
+Object valueSubclass: #Base instanceVariableNames: 'y'.
+Base >> initialize  Dropper drop
+Base valueSubclass: #Box instanceVariableNames: 'x'.
+Smalltalk at: #B put: (Box y: 0 x: 0). Smalltalk at: #Bad put: 0. 0
+Smalltalk at: #Victim put: (Pair key: #x value: (Array with: 40 + 1 with: 1)). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+Smalltalk at: #NB put: ((Smalltalk at: #B) withAll: { Smalltalk at: #Victim }). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+(Smalltalk at: #NB) x printNl. ((Smalltalk at: #NB) x = (Array with: 40 + 1 with: 1)) ifFalse: [Smalltalk at: #Bad put: (Smalltalk at: #Bad) + 1]. 0
+Smalltalk at: #Victim put: (Pair key: #x value: (Array with: 40 + 2 with: 2)). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+Smalltalk at: #NB put: ((Smalltalk at: #B) withAll: { Smalltalk at: #Victim }). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+(Smalltalk at: #NB) x printNl. ((Smalltalk at: #NB) x = (Array with: 40 + 2 with: 2)) ifFalse: [Smalltalk at: #Bad put: (Smalltalk at: #Bad) + 1]. 0
+Smalltalk at: #Victim put: (Pair key: #x value: (Array with: 40 + 3 with: 3)). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+Smalltalk at: #NB put: ((Smalltalk at: #B) withAll: { Smalltalk at: #Victim }). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+(Smalltalk at: #NB) x printNl. ((Smalltalk at: #NB) x = (Array with: 40 + 3 with: 3)) ifFalse: [Smalltalk at: #Bad put: (Smalltalk at: #Bad) + 1]. 0
+Smalltalk at: #Victim put: (Pair key: #x value: (Array with: 40 + 4 with: 4)). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+Smalltalk at: #NB put: ((Smalltalk at: #B) withAll: { Smalltalk at: #Victim }). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+(Smalltalk at: #NB) x printNl. ((Smalltalk at: #NB) x = (Array with: 40 + 4 with: 4)) ifFalse: [Smalltalk at: #Bad put: (Smalltalk at: #Bad) + 1]. 0
+Smalltalk at: #Victim put: (Pair key: #x value: (Array with: 40 + 5 with: 5)). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+Smalltalk at: #NB put: ((Smalltalk at: #B) withAll: { Smalltalk at: #Victim }). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+(Smalltalk at: #NB) x printNl. ((Smalltalk at: #NB) x = (Array with: 40 + 5 with: 5)) ifFalse: [Smalltalk at: #Bad put: (Smalltalk at: #Bad) + 1]. 0
+Smalltalk at: #Victim put: (Pair key: #x value: (Array with: 40 + 6 with: 6)). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+Smalltalk at: #NB put: ((Smalltalk at: #B) withAll: { Smalltalk at: #Victim }). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+(Smalltalk at: #NB) x printNl. ((Smalltalk at: #NB) x = (Array with: 40 + 6 with: 6)) ifFalse: [Smalltalk at: #Bad put: (Smalltalk at: #Bad) + 1]. 0
+Smalltalk at: #Victim put: (Pair key: #x value: (Array with: 40 + 7 with: 7)). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+Smalltalk at: #NB put: ((Smalltalk at: #B) withAll: { Smalltalk at: #Victim }). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+(Smalltalk at: #NB) x printNl. ((Smalltalk at: #NB) x = (Array with: 40 + 7 with: 7)) ifFalse: [Smalltalk at: #Bad put: (Smalltalk at: #Bad) + 1]. 0
+Smalltalk at: #Victim put: (Pair key: #x value: (Array with: 40 + 8 with: 8)). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+Smalltalk at: #NB put: ((Smalltalk at: #B) withAll: { Smalltalk at: #Victim }). 0
+1 to: 200000 do: [:k | Array with: 7 with: k]. 0
+(Smalltalk at: #NB) x printNl. ((Smalltalk at: #NB) x = (Array with: 40 + 8 with: 8)) ifFalse: [Smalltalk at: #Bad put: (Smalltalk at: #Bad) + 1]. 0
+(Smalltalk at: #Bad) printNl. 0

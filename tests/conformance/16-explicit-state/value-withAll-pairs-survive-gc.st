@@ -11,8 +11,10 @@
  and the new value be born over a recycled cell (a wrong field or a
  crash). On the release build this program did not fail before the fix: the
  field past the prefix was not reclaimed during the initializer, so it guards
- the fix rather than reproducing the loss (vmap-withall-pairs-survive-gc.st
- reproduces it for ValueMap withAll:).
+ the fix rather than reproducing the loss. The reproducer is the CLI test
+ cli_repl_value_withall_pairs_gc (tests/cli/test_cli_repl_value_withall_pairs_gc.sh),
+ which splits the same shape into REPL inputs and crashed 562e6b1;
+ vmap-withall-pairs-survive-gc.st reproduces it for ValueMap withAll:.
  The answer counts the rounds whose new value lost the field."
 Association subclass: #Pair.
 Object subclass: #Dropper.

@@ -214,14 +214,18 @@ are read-only, `Association`s are values, `setInstVar:from:to:` is removed and
     pairs read from the argument's `Association`s as raw pointers while user
     code ran (`=`, `hash`, a pre-birth `initialize`). A user subclass of
     `Association` is mutable (D77), so that code could empty one and a
-    collection free its old value: under `PROTOCORE_HEAP_LIMIT_CELLS` the
-    `ValueMap` case crashed. The pairs are now gathered into one pinned
+    collection free its old value: under `PROTOCORE_HEAP_LIMIT_CELLS` both
+    crashed (the value case when split into REPL inputs, CLI test
+    `cli_repl_value_withall_pairs_gc`). The pairs are now gathered into one pinned
     immutable list before any user code runs.
   - `reversed`, `reverse`, `with:collect:`, `withIndexCollect:`, `sorted`
     and `sorted:` of a `ValueSequence` answered a mutable `Array` (built
     through an `OrderedCollection`); they answer a `ValueSequence` and make
     no mutable. `reversed` of an `Array` or an `Interval` still answers an
-    `Array`.
+    `Array`. `withIndexCollect:` (and so `with:collect:`) of a `ValueSequence`
+    with an argument that is not a block now signals `Error: a block was
+    expected here, but the argument is not a block`, as `sorted:` does,
+    where it signalled `MessageNotUnderstood: value:value:`.
   - `ValueSequence newChild` (and `ValueMap`, `ValueSet`) answered a mutable
     child of the kernel class; it signals VC2, as subclassing one does.
   - The private, compiler-emitted `__declareValueClass:fields:derived:`
