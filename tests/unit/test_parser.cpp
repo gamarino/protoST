@@ -207,6 +207,9 @@ TEST_CASE("parser refuses #{ inside a literal array and an unclosed #{", "[parse
     Parser P2("#{ 1. 2");
     P2.parseModule();
     REQUIRE(!P2.errors().empty());
+    REQUIRE(P2.errors()[0].message == "expected '}' to close value-sequence literal");
+    REQUIRE(P2.errors()[0].line == 1);
+    REQUIRE(P2.errors()[0].column == 8);   // the end of the source
 }
 
 TEST_CASE("Parser: unary method", "[parser]") {

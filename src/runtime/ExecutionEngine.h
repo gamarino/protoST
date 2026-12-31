@@ -17,6 +17,7 @@ namespace protoST {
 
 class STRuntime;
 class BytecodeModule;
+class TransientPin;
 class EntryContext;
 class DebuggerRuntime;
 struct Bootstrap;
@@ -363,6 +364,23 @@ private:
         f.sp -= count - 1u;
         push(f, last);
     }
+    // MAKE_LITERAL_ARRAY and MAKE_VALUE_SEQUENCE (explicit state II): pop the
+    // top n operands into a new list (the first pushed is element 1), held by
+    // `pin`, which the caller keeps alive across the birth that consumes the
+    // list. Out of line on purpose: forced inline, it changed GCC's register
+    // allocation across runLoop's MAKE_ARRAY handler; out of line, that
+    // handler keeps its instruction sequence (objdump, Task 16 report).
+    // MAKE_ARRAY keeps its own copy of the gather for the same reason.
+    // Neither caller is a fast-path opcode, and each already calls newList
+    // and appendLast, so the call adds nothing measurable.
+#if defined(_MSC_VER)
+    __declspec(noinline)
+#else
+    __attribute__((noinline))
+#endif
+    const proto::ProtoList* gatherOperandList(
+        proto::ProtoContext* ctx, Frame& f, unsigned int n, TransientPin& pin,
+        const char* insufficient);
 #undef PROTOST_ENGINE_INLINE
     [[noreturn]] void operandStackOverflow(const Frame& f);
     [[noreturn]] static void operandStackUnderflow(const char* what);

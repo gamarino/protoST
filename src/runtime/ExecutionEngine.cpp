@@ -400,6 +400,28 @@ ExecutionEngine::opAt(const Frame& f, unsigned int depth) const {
     // depth 0 == top of stack.
     return ctx_->getAutomaticLocal(opStackBase(f) + f.sp - 1 - depth);
 }
+// The element gather of MAKE_LITERAL_ARRAY and MAKE_VALUE_SEQUENCE, the same
+// as MAKE_ARRAY's (which keeps its own copy, so its instruction sequence does
+// not change). Rooting: the n values stay in their operand slots, reachable,
+// until the list holding them exists; the list is held by `pin` from its
+// birth and re-pinned after each append (appendLast allocates, and the GC
+// may run there); only then are the operands popped. The caller keeps `pin`
+// alive across the birth that consumes the list, and its handler ends with
+// DISPATCH_SCOPED() (S25). Out of line on purpose (ExecutionEngine.h).
+const proto::ProtoList*
+ExecutionEngine::gatherOperandList(proto::ProtoContext* ctx, Frame& f, unsigned int n,
+                                   TransientPin& pin, const char* insufficient) {
+    if (f.sp < n) throw NativeError(insufficient);
+    const proto::ProtoList* data = ctx->newList();
+    pin.reset(reinterpret_cast<const proto::ProtoObject*>(data));
+    for (unsigned int i = 0; i < n; ++i) {
+        const proto::ProtoObject* v = opAt(f, n - 1 - i);
+        data = data->appendLast(ctx, v ? v : PROTO_NONE);
+        pin.reset(reinterpret_cast<const proto::ProtoObject*>(data));
+    }
+    for (unsigned int i = 0; i < n; ++i) pop(f);
+    return data;
+}
 
 // ---------------------------------------------------------------------------
 // Instance-variable write groups
@@ -3395,21 +3417,12 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 SPILL_FRAME();
                 Frame& f = *fp;
                 // Explicit state II (addendum §5.3, C2): a literal `#(...)`.
-                // The elements are gathered exactly as MAKE_ARRAY gathers
-                // them; the answer is the read-only Array (one immutable
+                // The elements are gathered as MAKE_ARRAY gathers them
+                // (gatherOperandList); the answer is the read-only Array (one immutable
                 // object, no mutable), so a write into it signals VC4.
-                if (f.sp < arg)
-                    throw NativeError("MAKE_LITERAL_ARRAY with insufficient stack");
-                const proto::ProtoList* data = ctx->newList();
-                TransientPin pinData(
-                    ctx, reinterpret_cast<const proto::ProtoObject*>(data));
-                for (unsigned int i = 0; i < arg; ++i) {
-                    const proto::ProtoObject* v = opAt(f, arg - 1 - i);
-                    data = data->appendLast(ctx, v ? v : PROTO_NONE);
-                    pinData.reset(
-                        reinterpret_cast<const proto::ProtoObject*>(data));
-                }
-                for (unsigned int i = 0; i < arg; ++i) pop(f);
+                TransientPin pinData(ctx, nullptr);
+                const proto::ProtoList* data = gatherOperandList(
+                    ctx, f, arg, pinData, "MAKE_LITERAL_ARRAY with insufficient stack");
                 const proto::ProtoObject* arr =
                     makeImmutableArrayInstance(rt_, ctx, data);
                 push(f, arr ? arr : PROTO_NONE);
@@ -3420,23 +3433,13 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 SPILL_FRAME();
                 Frame& f = *fp;
                 // Explicit state II (addendum §5.6, C5, D78): a value literal
-                // `#{...}`. The elements are gathered exactly as MAKE_ARRAY
-                // gathers them (they stay in their operand slots, reachable,
-                // until the list exists, and the list is pinned across each
-                // append); the answer is one ValueSequence birth through
-                // makeValueSequence, never makeArrayInstance: no mutable.
-                if (f.sp < arg)
-                    throw NativeError("MAKE_VALUE_SEQUENCE with insufficient stack");
-                const proto::ProtoList* data = ctx->newList();
-                TransientPin pinData(
-                    ctx, reinterpret_cast<const proto::ProtoObject*>(data));
-                for (unsigned int i = 0; i < arg; ++i) {
-                    const proto::ProtoObject* v = opAt(f, arg - 1 - i);
-                    data = data->appendLast(ctx, v ? v : PROTO_NONE);
-                    pinData.reset(
-                        reinterpret_cast<const proto::ProtoObject*>(data));
-                }
-                for (unsigned int i = 0; i < arg; ++i) pop(f);
+                // `#{...}`. The elements are gathered as MAKE_ARRAY gathers
+                // them (gatherOperandList); the answer is one ValueSequence
+                // birth through makeValueSequence, never makeArrayInstance:
+                // no mutable.
+                TransientPin pinData(ctx, nullptr);
+                const proto::ProtoList* data = gatherOperandList(
+                    ctx, f, arg, pinData, "MAKE_VALUE_SEQUENCE with insufficient stack");
                 const proto::ProtoObject* seq = makeValueSequence(rt_, ctx, data);
                 push(f, seq ? seq : PROTO_NONE);
                 DISPATCH_SCOPED();
