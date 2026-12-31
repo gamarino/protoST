@@ -88,13 +88,22 @@ void refuseValueCollectionChild(STRuntime& rt, proto::ProtoContext* ctx, const p
 // compilation (F4-U2) to allocate a new class prototype whose parent is the
 // receiver — i.e. `Object subclass: #Foo` desugars to `Object newChild`.
 // A value class is made only by its generated constructor (V5), and a value
-// collection is never a parent (VC2).
+// collection is never a parent (VC2). A send to a value class finds the
+// refusal bound on its metaclass first; this primitive refuses one itself
+// for a class-side super send that starts its lookup above that metaclass.
+// It is the one allocator that keeps a per-call test: it makes a plain child,
+// with no per-class cache whose cold path could hold the refusal, as the
+// instance template holds basicNew's (InstanceTemplate.h). The test is the
+// cheapest one, the mark read alone: the primitive is bound on Behavior, so
+// its receiver is a class or a metaclass, an object, as basicNew's is when
+// newInstance reads its template without a check.
 const proto::ProtoObject* prim_Object_newChild(STRuntime& rt,
                                                 proto::ProtoContext* ctx,
                                                 const proto::ProtoObject* r,
                                                 const proto::ProtoObject* const*,
                                                 int) {
-    refuseValueInstantiation(rt, ctx, r);
+    if (r && r != PROTO_NONE && ownsValueOrPendingMark(rt, ctx, r))
+        refuseValueInstantiation(rt, ctx, r);
     refuseValueCollectionChild(rt, ctx, r);
     return r->newChild(ctx, /*isMutable=*/true);
 }
@@ -111,12 +120,13 @@ const proto::ProtoObject* prim_Behavior_basicNew(STRuntime& rt,
                                                  const proto::ProtoObject* r,
                                                  const proto::ProtoObject* const*,
                                                  int) {
-    // A value class is made only by its generated constructor (V5), also
-    // when a class-side `super basicNew` skips the refusals on its metaclass.
-    // The frame-free `new` (ExecutionEngine::quickNew) calls newInstance
-    // directly; it never reaches a value class, whose `basicNew` lookup finds
-    // the metaclass's refusal first.
-    refuseValueInstantiation(rt, ctx, r);
+    // A value class is made only by its generated constructor (V5). A send
+    // to one finds the refusal bound on its metaclass; a class-side super
+    // send that starts its lookup above that metaclass reaches this primitive
+    // and is refused by newInstance, on the cold path of the instance
+    // template, which a value class always takes (InstanceTemplate.h). The
+    // warm path of an ordinary class runs no value-class test (0.20.1,
+    // maintainer decision 1b).
     return newInstance(rt, ctx, r);
 }
 
@@ -591,6 +601,13 @@ void refuseClassCreation(STRuntime& rt, proto::ProtoContext* ctx, const proto::P
         TransientPin pinMixins(ctx, reinterpret_cast<const proto::ProtoObject*>(mixins));
         const proto::proto_ulong n = mixins->getSize(ctx);
         for (proto::proto_ulong i = 0; i < n; ++i) refuseValueCollection(mixins->getAt(ctx, listIndex(i)));
+    }
+    // S58: a class still being declared as a value class is no parent yet.
+    refusePendingValueParent(rt, ctx, superCls);
+    if (mixins) {
+        TransientPin pinMixins(ctx, reinterpret_cast<const proto::ProtoObject*>(mixins));
+        const proto::proto_ulong n = mixins->getSize(ctx);
+        for (proto::proto_ulong i = 0; i < n; ++i) refusePendingValueParent(rt, ctx, mixins->getAt(ctx, listIndex(i)));
     }
     if (kind == DeclaredKind::Mutable) {
         auto refuseValueParent = [&](const proto::ProtoObject* parent) {
@@ -1392,7 +1409,9 @@ const proto::ProtoObject* addBehaviorToClass(STRuntime& rt,
     }
     // Explicit-state spec §5.1: a value class gains only mixins without
     // instance variables (V2), and a mutable class never gains a value class
-    // as a parent (V3). Checked before anything changes.
+    // as a parent (V3). Checked before anything changes. A class still being
+    // declared as a value class is no mixin yet (S58).
+    refusePendingValueParent(rt, ctx, mixin);
     if (isValueClass(rt, ctx, oldCls))
         checkValueClassMixin(rt, ctx, oldCls, mixin);
     else
@@ -1759,6 +1778,18 @@ const proto::ProtoObject* prim_Object_superclass(STRuntime& rt, proto::ProtoCont
     return PROTO_NONE;
 }
 
+// Whether `r`, a receiver the generic shallowCopy answered unchanged (an
+// immutable object or a non-object), is a value: an object whose first
+// parent owns the value-class mark (S56). A class or a metaclass is mutable,
+// so the caller never asks about one.
+static bool isValueReceiver(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r) {
+    if (!r || r == PROTO_NONE || r == PROTO_TRUE || r == PROTO_FALSE) return false;
+    if (r->isInteger(ctx) || r->isFloat(ctx) || r->asString(ctx)) return false;
+    const proto::ProtoObject* parent = r->getFirstParent(ctx);
+    if (!parent || parent == PROTO_NONE) return false;
+    return ownsValueClassMark(rt, ctx, parent);
+}
+
 // recv shallowCopy → a new instance of the same class holding the same
 // instance-variable values. Values (numbers, strings, nil, booleans) answer
 // themselves. Collections copy their element storage attribute, which is an
@@ -1768,6 +1799,22 @@ const proto::ProtoObject* prim_Object_superclass(STRuntime& rt, proto::ProtoCont
 // with the original's class-side methods and class-instance variables (D52),
 // so the two classes' class sides evolve independently and `copy class
 // soleInstance` is the copy.
+//
+// A value or a kernel object born immutable has no mutable copy: the
+// primitive answers it itself (S56, S59). An instance-side super send
+// reaches it past the class's own copies: past a value's generated
+// shallowCopy (V5, §5.6), and from a program's extension method past the
+// kernel's shallowCopy of an Association, an Interval, a NumericInterval or
+// a value collection. Two reads decide it. The first is the one S56 already
+// paid on every copy: the value-class mark of the receiver's first parent,
+// which a value class and those kernel classes own (ValueClass.h); an
+// ordinary object stops there. The second asks protoCore about the cell
+// itself (receiverIsWritable, the state primitives' probe), so a mutable
+// instance of such a class (made by newChild, D81, or an instance of a class
+// copy) keeps its ordinary copy. The probe publishes a state on a mutable
+// cell, so it runs only behind the mark. A class object is excluded
+// first: a value subclass's first parent is a value class too. A literal
+// Array (D76) keeps its writable copy: Array owns no mark.
 const proto::ProtoObject* prim_Object_shallowCopy(STRuntime& rt, proto::ProtoContext* ctx,
                                                   const proto::ProtoObject* r,
                                                   const proto::ProtoObject* const*, int) {
@@ -1778,6 +1825,8 @@ const proto::ProtoObject* prim_Object_shallowCopy(STRuntime& rt, proto::ProtoCon
     const Bootstrap& b = rt.bootstrap();
     const proto::ProtoObject* meta = r->getOwnAttributeDirect(ctx, b.sym.metaclass);
     const bool isClass = meta && meta != PROTO_NONE && !isMetaclass(b, ctx, r);
+    if (!isClass && ownsValueOrKernelValueMark(rt, ctx, parent) && !receiverIsWritable(rt, ctx, r))
+        return r;
     const proto::ProtoObject* copy = parent->newChild(ctx, /*isMutable=*/true);
     TransientPin pinCopy(ctx, copy);
     struct Sink { const proto::ProtoObject* copy; const proto::ProtoString* skip; };
@@ -2236,15 +2285,14 @@ void declareValue(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObj
     declareValueClass(rt, ctx, cls, fields, derived);
 }
 
-// The private mark of a class that __valueSubclassNamed: or
-// __valueSubclass:uses: built for a textual declaration, which
-// __declareValueClass:fields:derived: consumes: the declaration may make
-// only such a class, or a class that is already a value class (a
-// redeclaration), a value class. An existing mutable class, which may have
-// mutable instances, is never converted (final review of 0.20.0, A M2).
-const proto::ProtoString* valuePendingKey(proto::ProtoContext* ctx) {
-    return proto::ProtoString::createSymbol(ctx, "__value_pending__");
-}
+// A class that __valueSubclassNamed: or __valueSubclass:uses: built for a
+// textual declaration is pending: it owns the value-class mark as false
+// (ValueClass.h), which __declareValueClass:fields:derived: turns to true.
+// The declaration may make only such a class, or a class that is already a
+// value class (a redeclaration), a value class. An existing mutable class,
+// which may have mutable instances, is never converted (final review of
+// 0.20.0, A M2), and a pending class makes no instance and is no parent
+// before its declaration (S58), so none exists to convert.
 
 // The message forms: `superCls valueSubclass: #Name [instanceVariableNames: f]
 // [derivedNames: d] [uses: m]`.
@@ -2339,7 +2387,7 @@ const proto::ProtoObject* prim_Behavior_valueSubclassNamed(STRuntime& rt, proto:
     if (g && g->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__kernel_loaded__"))
                  == PROTO_TRUE)
         cls->setAttribute(ctx, userKey, PROTO_TRUE);
-    cls->setAttribute(ctx, valuePendingKey(ctx), PROTO_TRUE);
+    markPendingValueClass(rt, ctx, cls);
     return cls;
 }
 
@@ -2355,7 +2403,7 @@ const proto::ProtoObject* prim_Behavior_valueSubclassUses(STRuntime& rt, proto::
     const proto::ProtoObject* cls = makeSubclassWithMixins(rt, ctx, r, a[0], a[1], /*bind=*/false, DeclaredKind::Value);
     if (cls && cls != PROTO_NONE && proto::ProtoObject::isCellPointer(cls) && !cls->isInteger(ctx)) {
         TransientPin pinCls(ctx, cls);
-        cls->setAttribute(ctx, valuePendingKey(ctx), PROTO_TRUE);
+        markPendingValueClass(rt, ctx, cls);
     }
     return cls;
 }
@@ -2374,13 +2422,13 @@ const proto::ProtoObject* prim_Behavior_declareValueClass(STRuntime& rt, proto::
     if (!a[0] || a[0] == PROTO_NONE || a[0]->isInteger(ctx) || a[0]->asString(ctx)
         || r->hasParent(ctx, a[0]) == 0)
         throw NativeError(std::string(kSelector) + ": the superclass is not a parent of the receiver");
-    const bool pending = r->getOwnAttributeDirect(ctx, valuePendingKey(ctx)) == PROTO_TRUE;
+    const bool pending = isPendingValueClass(rt, ctx, r);
     const bool redeclared =
         r->getOwnAttributeDirect(ctx, proto::ProtoString::createSymbol(ctx, "__value_class__")) == PROTO_TRUE;
     if (!pending && !redeclared)
         throw NativeError(std::string(kSelector) + ": the receiver was not built by a value-class declaration");
+    // declareValueClass sets the mark to true: the class is no longer pending.
     declareValue(rt, ctx, r, a[0], a[1], a[2], kSelector);
-    if (pending) const_cast<proto::ProtoObject*>(r)->setAttribute(ctx, valuePendingKey(ctx), PROTO_FALSE);
     return r;
 }
 
@@ -2548,9 +2596,6 @@ const proto::ProtoObject* prim_Object_copyWithInstVarValues(STRuntime& rt,
     if (n != names.size())
         throw NativeError("__copyWithInstVarValues: expects " + std::to_string(names.size())
                           + " values, got " + std::to_string(n));
-    const proto::ProtoObject* copy = prim_Object_shallowCopy(rt, ctx, r, nullptr, 0);
-    if (n == 0) return copy;
-    TransientPin pinCopy(ctx, copy);
     // The keys are interned symbols (perennial); the values stay reachable
     // through anArray, which the caller's frame holds.
     std::vector<const proto::ProtoString*> keys;
@@ -2561,7 +2606,25 @@ const proto::ProtoObject* prim_Object_copyWithInstVarValues(STRuntime& rt,
         keys.push_back(proto::ProtoString::createSymbol(ctx, ("_iv_" + names[i]).c_str()));
         values.push_back(v);
     }
+    const proto::ProtoObject* copy = prim_Object_shallowCopy(rt, ctx, r, nullptr, 0);
+    // A receiver that is its own copy (an immutable one) is never written
+    // after birth: the answer is a new object built through its class's own
+    // immutable construction, as the class's deepCopy answers (S56, S59).
+    // Reached from Object>>deepCopy by a super send that skips the class's
+    // own deepCopy, or sent directly. Only a receiver that is its own copy is
+    // asked, so an ordinary copy pays nothing.
+    //   - A value (spec §5.8): through its class's constructor.
+    //   - The kernel's NumericInterval: as from:to:by: builds it.
+    //   - Every other kernel object born immutable (an Association, an
+    //     Interval, a value collection) declares no instance variable, so
+    //     nothing is replaced and the answer is the receiver itself, below.
+    //   - Any other immutable receiver with fields to replace has no such
+    //     construction and is refused (ModificationForbidden, below).
+    if (copy == r && isValueReceiver(rt, ctx, r)) return copyValueWithFields(rt, ctx, r, keys, values);
+    if (copy == r && cls == rt.bootstrap().numericIntervalClass && cls)
+        return copyNumericIntervalWithFields(rt, ctx, r, keys, values);
     if (keys.empty()) return copy;
+    TransientPin pinCopy(ctx, copy);
     if (copy == r || copy->setAttributes(ctx, static_cast<unsigned>(keys.size()), keys.data(),
                                          values.data()) != copy)
         throw ClassedErrorSignal("ModificationForbidden",

@@ -50,14 +50,51 @@ class STRuntime;
 
 // The template `basicNew` clones for instances of `cls`, building and caching
 // it when the class has none or a stale one. nullptr when `cls` is not an
-// object (then there is nothing to clone).
+// object (then there is nothing to clone), and for the six kernel classes
+// whose own instances are born immutable (S61), which never hold one.
+//
+// A value class (explicit-state spec §5.2, V5) has no such template: building
+// one is refused with the V5 text, so none is ever published on a value class
+// and every allocation of one takes the cold path, where the refusal is. This
+// closes every route to a mutable instance of a value class (a class-side
+// super send that skips the refusals on its metaclass, a kernel class-side
+// allocator, the frame-free `new`) without a test on the warm path of an
+// ordinary class.
 const proto::ProtoObject* instanceTemplate(STRuntime& rt, proto::ProtoContext* ctx,
                                            const proto::ProtoObject* cls);
 
+// The template a value class's generated constructor writes its fields on
+// (addendum A3): the same layout as instanceTemplate's, cached apart under
+// `__value_template__`, so that a value class never holds a template that
+// newInstance would clone. It has a second user, which is no value class:
+// the kernel's NumericInterval, whose immutable births
+// (__immutableIntervalFrom:to:by:, collection_prims.cpp) write start, stop
+// and step on it (0.20.1). A refusal or any other value-class-only
+// assumption added here would break every non-native range.
+const proto::ProtoObject* valueTemplate(STRuntime& rt, proto::ProtoContext* ctx,
+                                        const proto::ProtoObject* cls);
+
 // A new mutable instance of `cls`: a clone of its template, or, when it has
-// none, a plain mutable child.
+// none, a plain mutable child. Refuses a value class (see instanceTemplate).
+// For one of the six kernel classes whose own instances are born immutable
+// it answers their immutable empty form instead (S61), as their own basicNew
+// does; a program's subclass of one gets an ordinary mutable instance. A
+// program's subclass of String or Symbol gets '' (S60).
 const proto::ProtoObject* newInstance(STRuntime& rt, proto::ProtoContext* ctx,
                                       const proto::ProtoObject* cls);
+
+// newInstance for an allocator that writes its own state on the instance
+// before anyone sees it (a generated constant constructor, an Exception
+// class's signal and signal:): the same template and the same value-class
+// refusal, but no empty form, which could not hold that state. A class
+// that owns the kernel mark (the kernel classes whose instances are born
+// immutable or are string cells, and a copy of one) is refused (S64): such
+// a class composed with Exception (`Association addBehavior: Error`) would
+// otherwise get a writable instance. A class that inherits from one, String
+// included (a program's subclass, a mixin), owns no mark and gets a plain
+// mutable child, as before S60 (STATUS D81).
+const proto::ProtoObject* newInstanceToFill(STRuntime& rt, proto::ProtoContext* ctx,
+                                            const proto::ProtoObject* cls);
 
 // Invalidates every template: called when any class declares instance
 // variables.

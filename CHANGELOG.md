@@ -3,6 +3,143 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
+## 0.20.1 — 2026-12-31
+
+The maintainer's decisions on the 0.20.0 open items. `String =` is symmetric
+(S55); a value class is refused by dispatch, and the generic `basicNew` runs the
+instructions of 0.19.3 again; a `NumericInterval` is born immutable; the holes
+S56 to S59 are closed; `String basicNew` answers `''` (S60) and `basicNew` of
+the kernel classes born immutable answers their empty form by every route
+(S61); rulings 2a, 4a and 5a are recorded.
+
+### Documentation
+
+- Maintainer rulings of 2026-12-31 on the 0.20.0 open items. Criterion 5 of the
+  0.20.0 addendum (§6.2) is read as "no mutable per `Association`":
+  `associations` answers a mutable `Array` and `associationsDo:` makes none
+  (STATUS D77). The extra cycles per read and send of 0.20.0 are recorded as an
+  informational, unexplained item for a later performance track (STATUS
+  P-0.20.0-1). The four `conformance-allow.txt` justifications for
+  `ValueClass.cpp` are approved as false positives. The entries of that file
+  follow the lines 0.20.1 moved.
+
+### Fixed
+
+- `String =` answers `false`, and `~=` `true`, for an argument that is neither
+  a `String` nor a `Symbol`, instead of converting it: `'' = 7`, `'' = nil`,
+  `'' = #()` and `'' = $a` were true, while their mirrors (`7 = ''`) were
+  false (STATUS S55; also in 0.19.3). `'abc' = #abc` stays true. An audit of
+  every primitive that reads an argument as a string found no other site that
+  treats a non-string as the empty string: each one refuses it, or answers
+  without reading it as text (`canUnderstand:` false, `lookupSelector:` nil,
+  a default reason in the debugger).
+  **Visible change:** an object that inherits from `String` without being a
+  string cell has no content, and is now equal to itself only, from either
+  side; its `asSymbol` signals an `Error` instead of answering nil. Since
+  S60 (below) only `String newChild` makes one, and, on a program's
+  subclass of `String`, a generated constant constructor and the
+  class-side `signal:` of one composed with `Exception` (STATUS D81). Up to 0.20.0 `String newChild = String
+  newChild` was true, so two of them were one key in a `Set` or a
+  `Dictionary`; now it is false. Each still answers `isString` true, `size`
+  0 and prints as `''` (LANGUAGE.md §12.4).
+- `String basicNew` answers `''`, as `String new` does, by every route,
+  a class-side extension method's `super basicNew` included (STATUS S60, the
+  maintainer's decision of 2026-12-31), so it is `=` to every empty `String`
+  and `asSymbol` and `,` work on it. **Visible change:** `basicNew` on
+  `Symbol` and on a program's subclass of `String` or `Symbol` answers `''`
+  too, a `String` (a string's class is always `String`, and protoST has no
+  empty `Symbol`), where 0.20.0 answered a contentless instance of the
+  class.
+- `basicNew` of the six kernel classes whose own instances are born
+  immutable (`Association`, `Interval`, `NumericInterval`, `ValueSequence`,
+  `ValueMap`, `ValueSet`) answers their immutable empty form by every route
+  (STATUS S61, the maintainer's option a of 2026-12-31): a class-side
+  extension method's `super basicNew`, which skips the class's own
+  `basicNew`, answered a mutable instance whose `instVarNamed:put:` wrote
+  (since 0.20.0). These classes never hold an instance template now, so the
+  generic allocator's cold path answers their empty form, and each class's
+  own `basicNew` answers the same one. No test is added to the warm path of
+  an ordinary class; `births.st basicnew` measures a small shift of about
+  +3 instructions per iteration on about 2 356 (+2.4 to +3.2 by the median
+  of 6 rounds, `assoc-sub` +2.8 to +4.3), within the ±5 target. A program's subclass of
+  one stays mutable. `newChild` on `Association`, `Interval` and
+  `NumericInterval` still answers an ordinary mutable child, recorded as the
+  deviation STATUS D81: a class declaration sends it to the superclass.
+- A kernel class whose instances are born immutable (the six above, and
+  `String` and `Symbol`), given `Exception` behaviour with `addBehavior:
+  Error`, no longer makes a writable instance through the class-side
+  `signal` and `signal:`: they signal `Association makes only immutable
+  instances: signal and a constant constructor, which fill a new instance,
+  make none` (STATUS S64; since 0.20.0).
+- A kernel object born immutable has no writable copy (STATUS S59; since
+  0.20.0 for `Association`, the integer `Interval` and the value
+  collections, and for `NumericInterval`, immutable since this release). A
+  super send from a program's extension method skips the class's own
+  `shallowCopy` and `deepCopy`: `Object`'s `shallowCopy` now answers the
+  immutable receiver itself, and `Object`'s `deepCopy` and the private
+  `__copyWithInstVarValues:` answer another immutable `NumericInterval` built
+  as `from:to:by:` builds it (a zero step is refused), or the receiver for a
+  class that declares no instance variable. Up to 0.20.0 each answered a
+  writable copy. A mutable instance of such a class keeps its ordinary
+  copies.
+- A value has no mutable copy: an instance-side `super shallowCopy` in a
+  method of a value class's ordinary superclass answers the value itself
+  instead of a writable copy, and `super deepCopy` there answers a new value
+  built through the constructor, as the value's own `deepCopy` does, instead
+  of a writable copy (STATUS S56; since 0.20.0).
+- A value class composed with Exception behaviour (`uses: {Exception}` or
+  `addBehavior: Error`) is no longer instantiated by the class-side `signal`
+  and `signal:`, which made a mutable value (STATUS S57; since 0.20.0).
+- The class a textual `valueSubclass:` declaration builds makes no instance
+  and is no superclass or mixin until its declaration completes; an instance
+  made of it before survived as a mutable instance of the value class (STATUS
+  S58; since 0.20.0, reachable through the compiler-emitted
+  `__valueSubclassNamed:`).
+
+### Changed
+
+- **A `NumericInterval` is born immutable** (maintainer decision 3b on the
+  0.20.0 open items; addendum §5.5), as the integer `Interval` is since
+  0.20.0. The ranges the native `Interval` cannot hold (empty or
+  single-element, an inexact stride, Float, Fraction or LargeInteger bounds),
+  their `copy` and `shallowCopy` (another `NumericInterval`) and
+  `NumericInterval basicNew` make no mutable object: built in a method from
+  non-literal bounds and read once by `size`, 10 000 evaluations of `1 to: 0`,
+  `1 to: 1`, `1 to: 10 by: 4` and `0.0 to: 1.0 by: 0.25` make 0 mutable
+  births each (construction: the Fraction arithmetic of a Fraction range's
+  `size` and elements still makes mutable `Fraction`s), against 10 000, 10 000, 20 000 and 10 000 in 0.20.0 (the
+  second birth of `1 to: 10 by: 4` was the `Fraction` 9/4 its `size` made;
+  `size` now divides integer bounds with `//`). Answers as a collection are
+  unchanged (conformance `numeric-interval-collection-pins.st`). Visible
+  change, the same accepted exception to "no visible change" as the integer
+  `Interval`'s: `instVarNamed:put:` on a `NumericInterval`, which wrote the
+  variable up to 0.20.0, signals `ModificationForbidden`, and so does
+  `setFrom:to:by:` on `NumericInterval basicNew`. An instance of a program's
+  subclass of `NumericInterval` stays an ordinary mutable object.
+
+### Performance
+
+- The generic `basicNew` of an ordinary class runs no value-class test again
+  (maintainer decision 1b on the 0.20.0 open items): 0.20.0's per-call
+  own-attribute read (+461 instructions per `basicNew`, the figure of the
+  0.20.0 release report `benchmarks/reports/2026-12-30-release-0.20.0-values.md`,
+  open item 1) is gone, and the
+  instruction count of `births.st basicnew` per iteration is that of 0.19.3
+  once the loop's own change is taken out. A value class is still refused on
+  every route: a send finds the refusals bound on its metaclass, and a
+  class-side super send that skips them reaches an allocator that refuses
+  it, because a value class never holds the instance template `basicNew`
+  clones (its births use a template cached apart). `newChild` keeps a
+  cheaper per-call test (the mark read alone, about 355 fewer instructions
+  per call than 0.20.0).
+- One cost is added: the generic `shallowCopy` (and so `copy` of an object
+  without a `shallowCopy` of its own) reads the value-class mark of the
+  receiver's class on every call, so that a value, or a kernel object born
+  immutable, answers itself (STATUS S56, S59): +150 to +170 instructions on
+  about 6 700 against 0.20.0 (+2.3 to +2.6 % across the 0.20.1
+  measurements), of which S59's widening of the same read is about 12. Only
+  a receiver whose class owns the mark is asked about its cell.
+
 ## 0.20.0 — 2026-12-31
 
 Explicit state II: value classes, immutable value collections and fewer hidden

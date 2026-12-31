@@ -599,7 +599,9 @@ const proto::ProtoObject* constructWithConstants(STRuntime& rt, proto::ProtoCont
     // The instance (as basicNew makes it), and one write of the given
     // constants on the fresh, unpublished object; never nil (§6.2): a nil
     // argument leaves its constant unset.
-    const proto::ProtoObject* instance = newInstance(rt, ctx, cls);
+    // newInstanceToFill: this write is the instance's state, so a program's
+    // subclass of String gets an object to write, not '' (S60).
+    const proto::ProtoObject* instance = newInstanceToFill(rt, ctx, cls);
     TransientPin pinInstance(ctx, instance);
     std::vector<const proto::ProtoString*> names;
     std::vector<const proto::ProtoObject*> given;

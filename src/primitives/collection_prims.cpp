@@ -2117,14 +2117,12 @@ const proto::ProtoObject* prim_Assoc_withValue(STRuntime& rt, proto::ProtoContex
 // Association basicNew → nil -> nil, an immutable Association: Association
 // itself has no uninitialised mutable form (D77, as ValueSequence basicNew,
 // D75). A user subclass's basicNew falls through to the generic allocator
-// (prim_Behavior_basicNew: the value-class refusal, then the class's
-// instance template), an ordinary mutable instance.
+// (newInstance: the class's instance template, whose cold path refuses a
+// value class), an ordinary mutable instance.
 const proto::ProtoObject* prim_Assoc_classBasicNew(STRuntime& rt, proto::ProtoContext* ctx,
                                                    const proto::ProtoObject* cls,
                                                    const proto::ProtoObject* const*, int) {
-    if (cls == rt.bootstrap().associationProto)
-        return makeAssociation(rt, ctx, PROTO_NONE, PROTO_NONE);
-    refuseValueInstantiation(rt, ctx, cls);
+    if (cls == rt.bootstrap().associationProto) return kernelImmutableEmptyForm(rt, ctx, cls);
     return newInstance(rt, ctx, cls);
 }
 
@@ -2135,7 +2133,8 @@ const proto::ProtoObject* prim_Assoc_classBasicNew(STRuntime& rt, proto::ProtoCo
 // the two sends would be: a class-side basicNew the subclass (or a class
 // between it and Association) defines is sent, and only when the lookup finds
 // Association's own basicNew primitive is the instance allocated here
-// directly (the value-class refusal, then the class's instance template).
+// directly (the class's instance template, whose cold path refuses a value
+// class).
 // initialize is resolved the same way: the send is skipped only when the
 // method the lookup finds has the body `^ self`, so a non-empty override
 // anywhere runs; a receiver that does not understand it gets
@@ -2148,14 +2147,12 @@ const proto::ProtoObject* prim_Assoc_classNew(STRuntime& rt, proto::ProtoContext
                                               const proto::ProtoObject* cls,
                                               const proto::ProtoObject* const*, int) {
     const Bootstrap& b = rt.bootstrap();
-    if (cls == b.associationProto)
-        return makeAssociation(rt, ctx, PROTO_NONE, PROTO_NONE);
+    if (cls == b.associationProto) return kernelImmutableEmptyForm(rt, ctx, cls);
     const proto::ProtoObject* out = nullptr;
     const proto::ProtoObject* alloc =
         methodHolder(b, ctx, cls)->getAttribute(ctx, b.sym.basicNew);
     if (alloc && alloc != PROTO_NONE
         && alloc->asMethod(ctx) == primitiveMethod<prim_Assoc_classBasicNew>) {
-        refuseValueInstantiation(rt, ctx, cls);
         out = newInstance(rt, ctx, cls);
     } else {
         bool understood = false;
@@ -3158,10 +3155,12 @@ const proto::ProtoObject* prim_Interval_do(STRuntime& rt, proto::ProtoContext* c
 
 // =====================  Interval copies and basicNew  ======================
 //
-// The generic shallowCopy and basicNew answer mutable objects; for Interval
-// itself both answer an immutable one (addendum §5.5). A copy is still
-// another object, as before. An instance of a program's subclass of Interval
-// is an ordinary mutable object and keeps the generic behaviour.
+// The generic basicNew answers a mutable object; for Interval itself it
+// answers an immutable one (addendum §5.5), and so does Interval's
+// shallowCopy, whose copy is still another object, as before. The generic
+// shallowCopy, which a super send from an extension method reaches, answers
+// an immutable Interval itself (S59). An instance of a program's subclass of
+// Interval is an ordinary mutable object and keeps the generic behaviour.
 
 // anInterval __copyInterval → another immutable Interval with the same bounds
 // (private; Interval>>shallowCopy of collection.st sends it when the receiver's
@@ -3171,7 +3170,7 @@ const proto::ProtoObject* prim_Interval_copy(STRuntime& rt, proto::ProtoContext*
                                              const proto::ProtoObject* const*, int) {
     const proto::ProtoObject* start = nativeIntervalStart(rt, ctx, r);
     // Interval basicNew: no bounds to copy.
-    if (!start) return rt.bootstrap().intervalProto->newChild(ctx, /*isMutable=*/false);
+    if (!start) return kernelImmutableEmptyForm(rt, ctx, rt.bootstrap().intervalProto);
     return makeIntervalInstance(rt, ctx, start->asLong(ctx),
                                 intervalAttr(rt, ctx, r, intervalStopKey(rt), 0),
                                 intervalAttr(rt, ctx, r, intervalStepKey(rt), 1));
@@ -3179,14 +3178,115 @@ const proto::ProtoObject* prim_Interval_copy(STRuntime& rt, proto::ProtoContext*
 
 // Interval basicNew → an immutable Interval without bounds, which reads as
 // empty, as the mutable one did. A user subclass's basicNew falls through to
-// the generic allocator (the value-class refusal, then the instance template).
+// the generic allocator (the instance template, whose cold path refuses a
+// value class).
 const proto::ProtoObject* prim_Interval_classBasicNew(STRuntime& rt, proto::ProtoContext* ctx,
                                                       const proto::ProtoObject* cls,
                                                       const proto::ProtoObject* const*, int) {
-    if (cls == rt.bootstrap().intervalProto)
-        return rt.bootstrap().intervalProto->newChild(ctx, /*isMutable=*/false);
-    refuseValueInstantiation(rt, ctx, cls);
+    if (cls == rt.bootstrap().intervalProto) return kernelImmutableEmptyForm(rt, ctx, cls);
     return newInstance(rt, ctx, cls);
+}
+
+// aClass __immutableIntervalFrom: start to: stop by: step → an immutable
+// instance of aClass whose instance variables start, stop and step hold the
+// arguments, written in one setAttributes on the class's immutable instance
+// template (the value template, cached on the class), so the birth makes no
+// mutable (0.20.1, maintainer decision 3b; addendum §5.5). Private: the
+// kernel's NumericInterval class sends it for NumericInterval itself (its
+// from:to:by:, basicNew and shallowCopy); a program's subclass keeps the
+// mutable instance basicNew makes. A nil argument leaves its variable unset,
+// as basicNew does. The arguments stay rooted by the sender's frame.
+//
+// No rule reserves `__` selectors, so a program can send it too: every
+// receiver but the kernel's NumericInterval, compared by identity with the
+// class captured at kernel load, is refused (Interval and a program's
+// subclass of either would get a malformed or an immutable instance), and so
+// is a zero SmallInteger or Float step, with from:to:by:'s text. A zero of
+// another numeric kind is left to from:to:by:, the only kernel sender that
+// passes a program's step, whose `aStep = 0` test runs first.
+const proto::ProtoObject* prim_Interval_classImmutableFrom(STRuntime& rt, proto::ProtoContext* ctx,
+                                                           const proto::ProtoObject* cls,
+                                                           const proto::ProtoObject* const* a,
+                                                           int argc) {
+    if (argc != 3) throw NativeError("__immutableIntervalFrom:to:by: expects 3 args");
+    const Bootstrap& b = rt.bootstrap();
+    if (!b.numericIntervalClass || cls != b.numericIntervalClass) {
+        const proto::ProtoObject* n = cls ? cls->getOwnAttributeDirect(ctx, b.sym.className) : nullptr;
+        const proto::ProtoString* str = n && n != PROTO_NONE ? n->asString(ctx) : nullptr;
+        throw ClassedErrorSignal("Error",
+            "__immutableIntervalFrom:to:by: builds only the kernel's NumericInterval, not "
+            + (str ? str->toStdString(ctx) : std::string("this class")) + "; send from:to:by:");
+    }
+    const proto::ProtoObject* step = a[2];
+    if (step && step != PROTO_NONE
+        && ((step->isInteger(ctx) && proto::isSmallInt(step) && proto::asSmallInt(step) == 0)
+            || (step->isFloat(ctx) && step->asDouble(ctx) == 0.0)))
+        throw ClassedErrorSignal("Error", "the step of an Interval must not be zero");
+    const proto::ProtoObject* tmpl = valueTemplate(rt, ctx, cls);
+    if (!tmpl) throw NativeError("__immutableIntervalFrom:to:by: expects a class");
+    TransientPin pinTmpl(ctx, tmpl);
+    static const char* const names[3] = {"_iv_start", "_iv_stop", "_iv_step"};
+    const proto::ProtoString* keys[3];
+    const proto::ProtoObject* values[3];
+    unsigned n = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (!a[i] || a[i] == PROTO_NONE) continue;
+        keys[n] = proto::ProtoString::createSymbol(ctx, names[i]);   // interned: perennial
+        values[n] = a[i];
+        ++n;
+    }
+    if (n == 0) return tmpl->newClone(ctx, /*isMutable=*/false);
+    return tmpl->setAttributes(ctx, n, keys, values);
+}
+
+} // namespace (the definition below is exported through CollectionSupport.h)
+
+const proto::ProtoObject* copyNumericIntervalWithFields(STRuntime& rt, proto::ProtoContext* ctx,
+                                                        const proto::ProtoObject* r,
+                                                        const std::vector<const proto::ProtoString*>& keys,
+                                                        const std::vector<const proto::ProtoObject*>& values) {
+    static const char* const names[3] = {"_iv_start", "_iv_stop", "_iv_step"};
+    const proto::ProtoObject* args[3];
+    for (int i = 0; i < 3; ++i) {
+        const proto::ProtoString* key = proto::ProtoString::createSymbol(ctx, names[i]);
+        const proto::ProtoObject* v = r->getOwnAttributeDirect(ctx, key);
+        for (std::size_t j = 0; j < keys.size(); ++j)
+            if (keys[j] == key) v = values[j];
+        args[i] = v ? v : PROTO_NONE;
+    }
+    return prim_Interval_classImmutableFrom(rt, ctx, rt.bootstrap().numericIntervalClass, args, 3);
+}
+
+const proto::ProtoObject* kernelImmutableEmptyForm(STRuntime& rt, proto::ProtoContext* ctx,
+                                                   const proto::ProtoObject* cls) {
+    const Bootstrap& b = rt.bootstrap();
+    if (!cls || cls == PROTO_NONE) return nullptr;
+    if (cls == b.associationProto) return makeAssociation(rt, ctx, PROTO_NONE, PROTO_NONE);
+    if (cls == b.intervalProto) return b.intervalProto->newChild(ctx, /*isMutable=*/false);
+    if (b.numericIntervalClass && cls == b.numericIntervalClass) {
+        const proto::ProtoObject* none[3] = {PROTO_NONE, PROTO_NONE, PROTO_NONE};
+        return prim_Interval_classImmutableFrom(rt, ctx, cls, none, 3);
+    }
+    if (cls == b.valueSequenceProto) return makeValueSequence(rt, ctx, ctx->newList());
+    if (cls == b.valueMapProto) return makeValueMap(rt, ctx, ctx->newMap(), 0);
+    if (cls == b.valueSetProto) return makeValueSet(rt, ctx, ctx->newMap(), 0);
+    // String, Symbol and a program's subclass of either: a string cell,
+    // whose class is always String (S60). A chain read, past the identity
+    // tests: no ordinary class reaches it on a warm path.
+    if (b.stringProto && inheritsFromProto(ctx, cls, b.stringProto, b.objectProto))
+        return ctx->fromUTF8String("");
+    return nullptr;
+}
+
+namespace {
+
+// String basicNew (and Symbol's, and a program subclass's) → '' (S60): a
+// String has no uninitialised form, and protoST has no empty Symbol, so a
+// Symbol answers the empty String, as Symbol new does.
+const proto::ProtoObject* prim_String_classBasicNew(STRuntime& rt, proto::ProtoContext* ctx,
+                                                    const proto::ProtoObject*,
+                                                    const proto::ProtoObject* const*, int) {
+    return kernelImmutableEmptyForm(rt, ctx, rt.bootstrap().stringProto);
 }
 
 // =====================  Number iteration — to:/to:by:/to:do:/to:by:do:  ====
@@ -3361,6 +3461,8 @@ void installCollectionPrimitives(STRuntime& rt) {
                   primitiveMethod<prim_Interval_copy>);
     bindClassPrimitive(rt, b.intervalProto, "basicNew",
                   primitiveMethod<prim_Interval_classBasicNew>);
+    bindClassPrimitive(rt, b.intervalProto, "__immutableIntervalFrom:to:by:",
+                  primitiveMethod<prim_Interval_classImmutableFrom>);
 
     // --- Number iteration — bound on numberProto, inherited by all numbers -
     // COL-e: `to:` / `to:by:` build a lazy Interval; `to:do:` / `to:by:do:`
@@ -3493,6 +3595,8 @@ void installCollectionPrimitives(STRuntime& rt) {
                        primitiveMethod<prim_Assoc_classKeyValue>);
     bindClassPrimitive(rt, b.associationProto, "basicNew",
                        primitiveMethod<prim_Assoc_classBasicNew>);
+    bindClassPrimitive(rt, b.stringProto, "basicNew",
+                       primitiveMethod<prim_String_classBasicNew>);
     bindClassPrimitive(rt, b.associationProto, "new",
                        primitiveMethod<prim_Assoc_classNew>);
     // `aKey -> aValue` builds an Association — bound on Object so any object

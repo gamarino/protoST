@@ -29,6 +29,7 @@
 namespace proto {
 class ProtoContext;
 class ProtoObject;
+class ProtoString;
 } // namespace proto
 
 namespace protoST {
@@ -201,12 +202,91 @@ const proto::ProtoObject* valueProtocolHolder(proto::ProtoContext* ctx,
 std::string valueWriteRefusalText(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
                                   const std::string& field);
 
-// V5 inside the allocating primitives (basicNew, newChild): throws a
-// ClassedErrorSignal (Error) with the V5 text when `cls` is a value class
-// (it owns `__value_class__`), so a send that skips the refusals bound on the
-// metaclass (`super basicNew` in a class-side method) makes no instance
-// either. One own-attribute read otherwise.
+// The value-class mark `__value_class__` a class owns has four states:
+// absent (an ordinary class), true (a value class), false (a pending
+// class: the class a compiler-emitted __valueSubclassNamed: or
+// __valueSubclass:uses: built, which __declareValueClass:fields:derived:
+// declares in place; 0.20.1, S58) and the symbol `__kernel_value_class__`
+// (a kernel class whose own instances are born immutable: Association,
+// Interval, NumericInterval, ValueSequence, ValueMap, ValueSet; 0.20.1, S59;
+// and String and Symbol, whose instances are string cells, since S60: the
+// generic shallowCopy answers a string cell before it reads the mark).
+// Every reader of the first three compares with true or false, so a kernel
+// class is no value class: it has no generated protocol, `isValueClass`
+// answers false, and its allocators are its own.
+//
+// V5 below dispatch: throws a ClassedErrorSignal (Error) with the V5 text
+// when `cls` is a value class (it owns `__value_class__`), or with the
+// pending text when `cls` is pending (an instance made before the
+// declaration would survive it as a mutable instance of the value class),
+// so a send that
+// skips the refusals bound on the metaclass (a class-side super send) makes
+// no instance either. One own-attribute read otherwise. Made on the cold
+// path of the instance template (InstanceTemplate.h), which a value class
+// always takes, through mayBuildInstanceTemplate below, and by the newChild
+// primitive once its own mark read
+// (ownsValueClassMark) found the mark, since newChild has no cache to hang
+// the refusal on; the generic basicNew of an ordinary class never calls it
+// (0.20.1, maintainer decision 1b).
 void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// The cold path of the instance template (InstanceTemplate.h): makes
+// refuseValueInstantiation's refusals, from the same one mark read, and
+// answers whether an instance template may be built for `cls`. False for a
+// kernel class whose own instances are born immutable (the kernel mark,
+// S61) and for a program's subclass of String or Symbol (a chain read, S60):
+// such a class never holds an instance template, so every generic
+// allocation of it (a class-side super send to basicNew included) reaches
+// newInstance's no-template path, which answers its immutable empty form
+// (kernelImmutableEmptyForm, CollectionSupport.h). True otherwise.
+bool mayBuildInstanceTemplate(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// S64: throws a ClassedErrorSignal (Error), `Association makes only
+// immutable instances: signal and a constant constructor, which fill a new
+// instance, make none`, when `cls` owns the kernel mark. Called by
+// newInstanceToFill (InstanceTemplate.h) when the class has no template.
+void refuseKernelValueFill(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// Whether the object `cls` owns the value-class mark (`__value_class__`):
+// one own-attribute read, no check that `cls` is an object. The caller has
+// one in hand (the first parent of an object, say).
+bool ownsValueClassMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// Marks `cls` as a kernel class whose own instances are born immutable (the
+// fourth state above). Called at kernel load only.
+void markKernelValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// Whether the object `cls` owns the value-class mark true or the kernel
+// value-class mark: the class of an instance that may be immutable, whose
+// copy the generic shallowCopy asks the instance's cell about (S56, S59).
+// The same one own-attribute read as ownsValueClassMark.
+bool ownsValueOrKernelValueMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// `r __copyWithInstVarValues: anArray` on a value `r` (spec §5.8, S56): a new
+// value of `r`'s class built through its constructor from `r`'s fields, each
+// replaced by the value given under its `_iv_` key in `keys` (interned
+// symbols, parallel to `values`); a derived field is recomputed by the
+// initializers, which run. This is what Object>>deepCopy answers for a
+// value, as the generated deepCopy does. The values are held by the caller.
+const proto::ProtoObject* copyValueWithFields(STRuntime& rt, proto::ProtoContext* ctx,
+                                              const proto::ProtoObject* r,
+                                              const std::vector<const proto::ProtoString*>& keys,
+                                              const std::vector<const proto::ProtoObject*>& values);
+
+// Whether the object `cls` is a value class or a pending one: the same one
+// own-attribute read, no check that `cls` is an object (newChild's test).
+bool ownsValueOrPendingMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// Whether `cls` is a pending value class (see above), and the mark that
+// makes it one.
+bool isPendingValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+void markPendingValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// V3 and V2 before the declaration (S58): a pending class is no superclass or
+// mixin of a class of either kind, which would otherwise be a mutable class
+// under a value class once it is declared. Throws a ClassedErrorSignal
+// (Error).
+void refusePendingValueParent(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* parent);
 
 // Whether installing `methodObj` under `selector` on the class `cls` (its
 // instance side) installs a pre-birth initialize (spec §5.3, addendum A6, A7):

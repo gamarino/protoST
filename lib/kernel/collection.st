@@ -594,8 +594,8 @@ Interval >> species
   ^ Array.
 
 "An Interval is immutable, so the copy of one is too (another object, as
- before). copy reaches this through Object >> copy. A subclass instance,
- NumericInterval included, keeps the ordinary copy."
+ before). copy reaches this through Object >> copy. NumericInterval has its
+ own; an instance of a program's subclass keeps the ordinary copy."
 Interval >> shallowCopy
   self class == Interval ifTrue: [^ self __copyInterval].
   ^ super shallowCopy.
@@ -612,10 +612,26 @@ Interval >> increment
 
 Interval subclass: #NumericInterval instanceVariableNames: 'start stop step'.
 
+"A NumericInterval is immutable too (0.20.1): from:to:by:, basicNew and
+ shallowCopy build one by a single write of its three variables, never
+ through a mutable, and instVarNamed:put: on one is refused. An instance of a
+ program's subclass is an ordinary mutable object: basicNew and
+ setFrom:to:by: build it, and its class's constants are checked."
 NumericInterval class >> from: aStart to: aStop by: aStep
   aStep = 0 ifTrue: [^ self error: 'the step of an Interval must not be zero'].
+  self == NumericInterval ifTrue: [^ self __immutableIntervalFrom: aStart to: aStop by: aStep].
   ^ self __checkConstructed: (self basicNew setFrom: aStart to: aStop by: aStep)
       selector: #from:to:by:.
+
+NumericInterval class >> basicNew
+  "Without bounds, as the mutable one was."
+  self == NumericInterval ifTrue: [^ self __immutableIntervalFrom: nil to: nil by: nil].
+  ^ super basicNew.
+
+NumericInterval >> shallowCopy
+  "Another immutable NumericInterval with the same bounds."
+  self class == NumericInterval ifTrue: [^ NumericInterval __immutableIntervalFrom: start to: stop by: step].
+  ^ super shallowCopy.
 
 NumericInterval >> setFrom: aStart to: aStop by: aStep
   start := aStart.
@@ -633,7 +649,12 @@ NumericInterval >> increment
   ^ step.
 
 NumericInterval >> size
-  ^ (((stop - start) / step) floor + 1) max: 0.
+  "Integer bounds and step divide with //, which equals (span / step) floor
+   without the Fraction that / answers for an inexact stride."
+  | span |
+  span := stop - start.
+  (span isInteger and: [step isInteger]) ifTrue: [^ (span // step + 1) max: 0].
+  ^ ((span / step) floor + 1) max: 0.
 
 NumericInterval >> isEmpty
   ^ self size = 0.

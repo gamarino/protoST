@@ -35,6 +35,30 @@ const proto::ProtoObject* makeArrayInstance(STRuntime& rt, proto::ProtoContext* 
 // refused by the write sites below.
 const proto::ProtoObject* makeImmutableArrayInstance(STRuntime& rt, proto::ProtoContext* ctx,
                                                      const proto::ProtoList* data);
+// `r __copyWithInstVarValues: anArray` on the kernel's immutable
+// NumericInterval `r` (S59): another one built as from:to:by: builds it
+// (__immutableIntervalFrom:to:by:), from `r`'s start, stop and step, each
+// replaced by the value given under its `_iv_` key in `keys` (interned
+// symbols, parallel to `values`). A zero step is refused, as from:to:by:
+// refuses it. The values are held by the caller.
+const proto::ProtoObject* copyNumericIntervalWithFields(STRuntime& rt, proto::ProtoContext* ctx,
+                                                        const proto::ProtoObject* r,
+                                                        const std::vector<const proto::ProtoString*>& keys,
+                                                        const std::vector<const proto::ProtoObject*>& values);
+
+// The immutable empty form of `cls` when it is one of the kernel classes
+// whose own instances are born immutable (S61), compared by identity:
+// `nil -> nil` for Association, an Interval and a NumericInterval without
+// bounds, and the empty ValueSequence, ValueMap and ValueSet; and '' for
+// String, Symbol and a program's subclass of either (S60, a chain read).
+// The one source of these forms: each class's own basicNew (and new, where
+// it answers the same) answers it, and so does newInstance
+// (InstanceTemplate.h) when the class has no instance template, which these
+// classes never hold. nullptr for every other receiver, a program's
+// subclass of Association, Interval or NumericInterval included.
+const proto::ProtoObject* kernelImmutableEmptyForm(STRuntime& rt, proto::ProtoContext* ctx,
+                                                   const proto::ProtoObject* cls);
+
 // Signals ModificationForbidden for a write of `selector` that `receiver`
 // refused (protoCore answered another object than the receiver): VC4 for an
 // Array, the generic VC1 for a value collection, VC5 for an Association

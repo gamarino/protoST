@@ -34,9 +34,10 @@ const proto::ProtoObject* sendDynamic(STRuntime& rt, proto::ProtoContext* ctx,
 
 namespace {
 
-// The value-class mark comes from the Bootstrap symbol cache: it is read on
-// every basicNew / newChild (the V5 refusal) and every value birth, where
-// interning the name each time cost about 480 cycles per call (Task 18).
+// The value-class mark comes from the Bootstrap symbol cache: it is read by
+// every V5 refusal check (newChild, the cold path of the instance template)
+// and every value birth, where interning the name each time cost about 480
+// cycles per call (Task 18).
 const proto::ProtoString* valueClassKey(const Bootstrap& b) {
     return b.sym.valueClass;
 }
@@ -1019,9 +1020,108 @@ std::string ownValueConstructorOf(STRuntime& rt, proto::ProtoContext* ctx, const
     return ownText(ctx, cls, valueConstructorKey(ctx));
 }
 
+namespace {
+
+// refuseValueInstantiation's refusals for the mark `mark` that `cls` owns.
+void refuseValueOrPendingMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                              const proto::ProtoObject* mark) {
+    if (mark == PROTO_TRUE) refuse(valueInstantiationRefusalText(rt, ctx, cls));
+    if (mark == PROTO_FALSE)
+        refuse(classNameOf(rt.bootstrap(), ctx, cls)
+               + " is being declared as a value class: it makes no instance until its declaration completes");
+}
+
+} // namespace
+
 void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
-    if (isChained(ctx, cls) && ownsValueMark(rt.bootstrap(), ctx, cls))
-        refuse(valueInstantiationRefusalText(rt, ctx, cls));
+    if (!isChained(ctx, cls)) return;
+    refuseValueOrPendingMark(rt, ctx, cls, cls->getOwnAttributeDirect(ctx, valueClassKey(rt.bootstrap())));
+}
+
+bool mayBuildInstanceTemplate(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    if (!isChained(ctx, cls)) return true;
+    const Bootstrap& b = rt.bootstrap();
+    const proto::ProtoObject* mark = cls->getOwnAttributeDirect(ctx, valueClassKey(b));
+    refuseValueOrPendingMark(rt, ctx, cls, mark);
+    if (mark == reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass)) return false;
+    // A program's subclass of String or Symbol owns no mark, and its
+    // instance is a string cell, whose class is always String: it holds no
+    // template either, so a class-side super send to basicNew inherited from
+    // String's metaclass answers '' too (S60). The chain read runs on this
+    // cold path only, so every allocation of such a subclass takes it.
+    return !(b.stringProto && inheritsFromProto(ctx, cls, b.stringProto, b.objectProto));
+}
+
+void refusePendingValueParent(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* parent) {
+    if (isPendingValueClass(rt, ctx, parent))
+        refuse(classNameOf(rt.bootstrap(), ctx, parent)
+               + " is being declared as a value class: it is no superclass or mixin until its declaration completes");
+}
+
+bool isPendingValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    return isChained(ctx, cls) && cls->getOwnAttributeDirect(ctx, valueClassKey(rt.bootstrap())) == PROTO_FALSE;
+}
+
+void markPendingValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    cls->setAttribute(ctx, valueClassKey(rt.bootstrap()), PROTO_FALSE);
+}
+
+bool ownsValueClassMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    return ownsValueMark(rt.bootstrap(), ctx, cls);
+}
+
+const proto::ProtoObject* copyValueWithFields(STRuntime& rt, proto::ProtoContext* ctx,
+                                              const proto::ProtoObject* r,
+                                              const std::vector<const proto::ProtoString*>& keys,
+                                              const std::vector<const proto::ProtoObject*>& values) {
+    const proto::ProtoObject* cls = valueClassOfInstance(rt.bootstrap(), ctx, r, "__copyWithInstVarValues:");
+    const proto::ProtoList* cache = valueCache(rt, ctx, cls);
+    TransientPin pinCache(ctx, asObj(cache));
+    // The receiver's fields in constructor order, each replaced by the value
+    // given under its key; a derived field's value is dropped (initialize
+    // computes it again).
+    std::vector<const proto::ProtoObject*> args = constructorArguments(ctx, cache, r);
+    const proto::ProtoList* layoutKeys = cache->getAt(ctx, listIndex(3))->asList(ctx);
+    const proto::ProtoList* sources = cache->getAt(ctx, listIndex(4))->asList(ctx);
+    const proto::proto_ulong layout = layoutKeys->getSize(ctx);
+    for (std::size_t j = 0; j < keys.size(); ++j)
+        for (proto::proto_ulong i = 0; i < layout; ++i) {
+            if (layoutKeys->getAt(ctx, listIndex(i))->asString(ctx) != keys[j]) continue;
+            const long long source = proto::asSmallInt(sources->getAt(ctx, listIndex(i)));
+            if (source >= 0 && static_cast<std::size_t>(source) < args.size())
+                args[static_cast<std::size_t>(source)] = values[j];
+            break;
+        }
+    return constructValue(rt, ctx, cls, args.data(), static_cast<int>(args.size()));
+}
+
+void refuseKernelValueFill(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    if (!isChained(ctx, cls)) return;
+    const Bootstrap& b = rt.bootstrap();
+    if (cls->getOwnAttributeDirect(ctx, valueClassKey(b))
+        == reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass))
+        refuse(classNameOf(b, ctx, cls)
+               + " makes only immutable instances: signal and a constant constructor, which fill a new instance, make none");
+}
+
+void markKernelValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    const Bootstrap& b = rt.bootstrap();
+    cls->setAttribute(ctx, valueClassKey(b), reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass));
+    // A marked class never holds a usable instance template (S61): one made
+    // before the mark, by an allocation while its kernel file loaded, is
+    // made stale here, and the cold path builds no other.
+    noteInstanceLayoutChanged();
+}
+
+bool ownsValueOrKernelValueMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    const Bootstrap& b = rt.bootstrap();
+    const proto::ProtoObject* mark = cls->getOwnAttributeDirect(ctx, valueClassKey(b));
+    return mark == PROTO_TRUE || mark == reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass);
+}
+
+bool ownsValueOrPendingMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    const proto::ProtoObject* mark = cls->getOwnAttributeDirect(ctx, valueClassKey(rt.bootstrap()));
+    return mark == PROTO_TRUE || mark == PROTO_FALSE;
 }
 
 std::string valueInstantiationRefusalText(STRuntime& rt, proto::ProtoContext* ctx,
@@ -1095,7 +1195,7 @@ const proto::ProtoObject* constructValue(STRuntime& rt, proto::ProtoContext* ctx
     // 4. Birth: one write on the immutable template answers a new immutable
     // object sharing its parent link and shape (addendum A3). With nothing
     // to write, a distinct immutable sibling of the template.
-    const proto::ProtoObject* tmpl = instanceTemplate(rt, ctx, cls);
+    const proto::ProtoObject* tmpl = valueTemplate(rt, ctx, cls);
     if (!tmpl) throw NativeError("the value class " + name() + " has no instance template");
     TransientPin pinTmpl(ctx, tmpl);
     if (names.empty()) return tmpl->newClone(ctx, /*isMutable=*/false);

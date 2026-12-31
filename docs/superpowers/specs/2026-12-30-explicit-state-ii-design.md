@@ -838,6 +838,10 @@ the bounds are written only by this C++ constructor). **Proposed:** one
 No visible change. `NumericInterval` (non-integer bounds, `setFrom:to:by:`)
 is a Smalltalk class and stays as it is (a later value-class candidate, §9).
 
+*Note, 2026-12-31: 0.20.1 changes this (maintainer decision 3b on the 0.20.0
+open items). `NumericInterval` is born immutable, and its `size` over integer
+bounds divides with `//`, so it no longer makes a `Fraction`.*
+
 ### 5.6 C5: brace arrays stay mutable; `#{…}` is a value literal
 
 A brace `{a. b}` is an `Array` the program may write into (`args := {nil.
@@ -979,6 +983,12 @@ assertion is `>= N`. Both hold or fail deterministically.
    and 2 measured commits) is re-measured with `gdb_origin2.py` before and
    after Part C and both tables are written in the release report; the
    expected drop is reported as measured, never estimated.
+
+   *Maintainer note, 2026-12-31 (decision 2a on the 0.20.0 open items): read
+   this criterion as "no mutable per `Association`". `associations` answers a
+   mutable `Array`, as every derived `Array` does, so `d associations` makes
+   one mutable per call (the `Array`) and none per `Association`;
+   `associationsDo:` is the mutable-free route and makes none.*
 6. **Cells are reported.** The W figure, a value-class birth (2 and 6
    fields), `withX:`, and §4.10's rows at n = 2, 5, 100, 10 000, measured with
    `allocatedCellsCount` in a unit test that prints them (`WARN`) and asserts

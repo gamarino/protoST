@@ -2,10 +2,12 @@
 
 #include "runtime/InstanceTemplate.h"
 
+#include "primitives/CollectionSupport.h"
 #include "protoST/STRuntime.h"
 #include "runtime/Bootstrap.h"
 #include "runtime/ListIndex.h"
 #include "runtime/TransientPin.h"
+#include "runtime/ValueClass.h"
 #include "protoCore.h"
 
 #include <atomic>
@@ -89,21 +91,33 @@ long long instanceLayoutEpoch() {
     return g_layoutEpoch.load(std::memory_order_acquire);
 }
 
-const proto::ProtoObject* instanceTemplate(STRuntime& rt, proto::ProtoContext* ctx,
-                                           const proto::ProtoObject* cls) {
+namespace {
+
+// The template of `cls` cached under `key` / `epochKey`, built and published
+// when the class has none or a stale one. `mayBuild` runs on the cold path
+// only, before anything is built; it refuses or answers false for a class
+// that must hold no such template, and then nothing is built or cached: the
+// template of a mutable instance is never built for a value class (it is
+// refused) nor for a kernel class whose instances are born immutable (none).
+template <typename MayBuild>
+const proto::ProtoObject* cachedTemplate(STRuntime& rt, proto::ProtoContext* ctx,
+                                         const proto::ProtoObject* cls,
+                                         const proto::ProtoString* key,
+                                         const proto::ProtoString* epochKey,
+                                         MayBuild mayBuild) {
     if (!cls || cls == PROTO_NONE) return nullptr;
-    const Bootstrap& b = rt.bootstrap();
     // Read the epoch before the cache: a declaration that lands after this
     // load leaves a template marked with the older epoch, which the next
     // basicNew rebuilds.
     const long long epoch = g_layoutEpoch.load(std::memory_order_acquire);
-    const proto::ProtoObject* t = cls->getOwnAttributeDirect(ctx, b.sym.instanceTemplate);
+    const proto::ProtoObject* t = cls->getOwnAttributeDirect(ctx, key);
     if (t && t != PROTO_NONE) {
-        const proto::ProtoObject* e = cls->getOwnAttributeDirect(ctx, b.sym.instanceTemplateEpoch);
+        const proto::ProtoObject* e = cls->getOwnAttributeDirect(ctx, epochKey);
         if (e && proto::isSmallInt(e) && proto::asSmallInt(e) == epoch
             && t->getFirstParent(ctx) == cls)
             return t;
     }
+    if (!mayBuild()) return nullptr;
     // Only an object has attributes to template (newClone answers PROTO_NONE
     // for any other value without allocating). Classes always are objects;
     // this is the cold path, taken once per class and epoch.
@@ -113,16 +127,52 @@ const proto::ProtoObject* instanceTemplate(STRuntime& rt, proto::ProtoContext* c
     // Cache it on the class in one publication. Two threads racing here
     // each publish a valid template; the later one stays. An immutable
     // receiver is not updated in place, so its template is rebuilt per call.
-    const proto::ProtoString* names[2] = {b.sym.instanceTemplate, b.sym.instanceTemplateEpoch};
+    const proto::ProtoString* names[2] = {key, epochKey};
     const proto::ProtoObject* values[2] = {t, ctx->fromLong(epoch)};
     cls->setAttributes(ctx, 2, names, values);
     return t;
+}
+
+} // namespace
+
+const proto::ProtoObject* instanceTemplate(STRuntime& rt, proto::ProtoContext* ctx,
+                                           const proto::ProtoObject* cls) {
+    const Bootstrap& b = rt.bootstrap();
+    // V5: a value class is made only by its generated constructor. The
+    // refusal sits on the cold path, which a value class takes on every call
+    // because its mutable-instance template is never published; an ordinary
+    // class's warm path reads its template and runs no value-class test. A
+    // kernel class whose instances are born immutable takes the same cold
+    // path and gets no template (S61).
+    return cachedTemplate(rt, ctx, cls, b.sym.instanceTemplate, b.sym.instanceTemplateEpoch,
+                          [&] { return mayBuildInstanceTemplate(rt, ctx, cls); });
+}
+
+const proto::ProtoObject* valueTemplate(STRuntime& rt, proto::ProtoContext* ctx,
+                                        const proto::ProtoObject* cls) {
+    const Bootstrap& b = rt.bootstrap();
+    return cachedTemplate(rt, ctx, cls, b.sym.valueTemplate, b.sym.valueTemplateEpoch, [] { return true; });
 }
 
 const proto::ProtoObject* newInstance(STRuntime& rt, proto::ProtoContext* ctx,
                                       const proto::ProtoObject* cls) {
     if (const proto::ProtoObject* t = instanceTemplate(rt, ctx, cls))
         return t->newClone(ctx, /*isMutable=*/true);
+    // No template: a non-object, or one of the six kernel classes whose own
+    // instances are born immutable, which answers its immutable empty form
+    // (S61: a class-side super send to basicNew reaches here past the
+    // class's own basicNew).
+    if (const proto::ProtoObject* empty = kernelImmutableEmptyForm(rt, ctx, cls)) return empty;
+    return cls->newChild(ctx, /*isMutable=*/true);
+}
+
+const proto::ProtoObject* newInstanceToFill(STRuntime& rt, proto::ProtoContext* ctx,
+                                            const proto::ProtoObject* cls) {
+    if (const proto::ProtoObject* t = instanceTemplate(rt, ctx, cls))
+        return t->newClone(ctx, /*isMutable=*/true);
+    // No template: a marked kernel class never holds one, so the refusal
+    // costs nothing on the warm path (S64).
+    refuseKernelValueFill(rt, ctx, cls);
     return cls->newChild(ctx, /*isMutable=*/true);
 }
 

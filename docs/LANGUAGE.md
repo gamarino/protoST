@@ -1930,10 +1930,12 @@ Pt origin x.                       "=> 0"
   non-derived fields), `new:`, `basicNew`, `basicNew:` and `newChild` signal
   an `Error`, `Pt is a value class: make one with x:y:`, as does a kernel
   class-side constructor that would make one. The refusals are bound on the
-  value class's metaclass, and `basicNew` and `newChild` also refuse a value
-  class themselves, so a class-side `super basicNew` or `super newChild`
-  makes no instance either. The 0.19.3 frame-free `new` never runs for a
-  value class: the refusals are found first.
+  value class's metaclass. A class-side `super basicNew`, `super new` or
+  `super newChild`, in a method of the value class or of a class above it,
+  starts its lookup above that metaclass; it makes no instance either: a
+  value class has no template for `basicNew` to clone, so the allocator
+  refuses it, and `newChild` refuses it itself. The 0.19.3 frame-free `new`
+  never runs for a value class: the refusals are found first.
 - **A redeclaration with other fields** replaces the generated methods: the
   constructor takes the new fields and a removed field's reader goes. Values
   born before keep their fields. A value subclass whose constructor is left
@@ -2151,10 +2153,13 @@ argument is itself a value and makes none to build.
   shortcut, as Pharo's field-wise `=` has none: a value whose field is not
   `=` to itself (a Float NaN) is not `=` to itself either.
 - **`copy` and `shallowCopy` answer the receiver.** A value never changes, so
-  a copy is indistinguishable from it, as with a `String` or a number.
+  a copy is indistinguishable from it, as with a `String` or a number. So
+  does `Object`'s `shallowCopy`, reached by a `super shallowCopy` in a method
+  of an ordinary superclass. No route makes a mutable copy of a value.
 - **`deepCopy`** answers a new value of the same class, built through the
   constructor from the `deepCopy` of each non-derived field; its initializers
-  run. It is `=` to the receiver, not `==`.
+  run. It is `=` to the receiver, not `==`. `Object`'s `deepCopy`, reached by
+  a `super deepCopy` in a method of an ordinary superclass, answers the same.
 - `=`, `hash`, `copy`, `shallowCopy` and `deepCopy` live on the hidden
   parent with the readers, so a method on the class overrides them, and a
   value subclass inherits an override of its superclass.
@@ -3192,8 +3197,46 @@ immutable and making it creates no mutable object; its `copy` is another
 `instVarNamed:put:` signals `ModificationForbidden` (up to 0.19.3 it wrote
 the name), while `instVarNamed:` still reads.
 
+Every other range (empty or single-element, an inexact stride, Float,
+Fraction or LargeInteger bounds) is a `NumericInterval`, the kernel's
+`Interval` subclass that keeps its bounds in the instance variables `start`,
+`stop` and `step`. Since 0.20.1 it is immutable as well: `to:`, `to:by:`,
+`from:to:by:`, its `copy` and `shallowCopy` (another `NumericInterval`) and
+`NumericInterval basicNew` (without bounds) make no mutable object, and
+`instVarNamed:put:` on one is refused in the same way (up to 0.20.0 it wrote
+the variable). So is `setFrom:to:by:` on `NumericInterval basicNew`, the
+way Pharo-style code fills a range it allocated: build one with
+`from:to:by:` (or `to:by:`) instead. The Fraction arithmetic of a Fraction
+range's `size` and elements still makes mutable `Fraction`s; the range
+itself is not one. An instance of a program's subclass of `Interval` or
+`NumericInterval` is an ordinary mutable object.
+
+No copy of either is writable (0.20.1, S59). A super send from a program's
+extension method skips the kernel's `shallowCopy` and reaches `Object`'s,
+which answers an immutable receiver itself; `Object`'s `deepCopy` reached
+the same way, and the private `__copyWithInstVarValues:`, answer another
+immutable `NumericInterval` built as `from:to:by:` builds it (an `Interval`
+declares no instance variable, so for it they answer the receiver). Up to
+0.20.0 those routes answered a writable copy. A mutable instance (of a
+program's subclass, say) keeps its ordinary copies.
+
+`basicNew` answers the immutable empty form by every route (0.20.1, S61):
+sent to `Interval` or `NumericInterval`, and through a class-side
+extension method's `super basicNew`, which skips the class's own `basicNew`
+and reaches the generic allocator (up to 0.20.0 that route answered a
+writable instance). The same holds for `Association` (§9.9) and the value
+collections (§9.11). `newChild`, the prototype derivation a class
+declaration sends to the superclass, still answers an ordinary mutable
+child (STATUS D81). A program's subclass stays mutable: its `basicNew`, by
+every route, makes an ordinary instance of the subclass. Its `new` does
+not: `Interval class >> new` answers `from: 1 to: 0`, a kernel
+`NumericInterval`, whatever the receiver (STATUS S63).
+
 ```smalltalk
 [(1 to: 5) instVarNamed: 'zork' put: 9] on: ModificationForbidden do: [:e | e messageText].   "=> 'instVarNamed:put: cannot write the instance variable ''zork'' of an Interval: the receiver is immutable; nothing was written'"
+[(1 to: 0) instVarNamed: 'stop' put: 9] on: ModificationForbidden do: [:e | e messageText].   "=> 'instVarNamed:put: cannot write the instance variable ''stop'' of a NumericInterval: the receiver is immutable; nothing was written'"
+[NumericInterval basicNew setFrom: 1 to: 2 by: 1] on: ModificationForbidden do: [:e | #refused].   "=> #refused"
+((1 to: 10 by: 4) __copyWithInstVarValues: #(5 50 5)) printString   "=> '(5 to: 50 by: 5)'"
 ```
 
 ### 9.6 `Set`
@@ -3307,7 +3350,10 @@ born immutable, with its key and value written once: `->`,
 and value `nil`), `associations`, `associationsDo:` and the MessagePack
 decoder. Making one creates no protoCore mutable. `copy` and `shallowCopy`
 answer the receiver, and `deepCopy` answers a new `Association` of the deep
-copies of key and value, as for value classes and value collections.
+copies of key and value, as for value classes and value collections. A
+super send from a program's extension method that reaches `Object`'s
+`shallowCopy` or `deepCopy` answers the receiver too (0.20.1, S59; up to
+0.20.0 a writable copy), and so does the generic copy of a value collection.
 `withKey:` and `withValue:` answer a new `Association` and leave the
 receiver unchanged; `key:`, `value:` and `key:value:` signal
 `ModificationForbidden`, never a silent no-op:
@@ -3325,6 +3371,12 @@ receiver unchanged; `key:`, `value:` and `key:value:` signal
 protoST's `Dictionary` never held them (it holds a protoCore map, and
 `associations` makes fresh ones), so a write into an `Association` never
 reached a dictionary: nothing a dictionary does changes.
+
+`Association basicNew` answers `nil -> nil` by every route, a class-side
+extension method's `super basicNew` included (0.20.1, S61; up to 0.20.0
+that route answered a writable `Association`); `Association newChild`, the
+prototype derivation a class declaration sends, answers an ordinary
+mutable child (STATUS D81).
 
 The refusal is by representation, not by class: an instance of a **user
 subclass** of `Association` made with `new` (or `basicNew`) through its own
@@ -3421,7 +3473,10 @@ Three rules hold for every value collection:
 A value collection cannot be subclassed: `subclass:` and `valueSubclass:` on
 one, and `newChild` (the prototype derivation), signal `ValueSequence cannot
 be subclassed; hold one in a field of a value class instead` (`ValueMap` and
-`ValueSet` alike). A program that wants
+`ValueSet` alike). `basicNew` answers the empty value collection, as
+`new` does, by every route: a class-side extension method's `super
+basicNew` too (0.20.1, S61; up to 0.20.0 it answered a writable object).
+A program that wants
 a named kind of sequence or map holds one in a field of a value class. The
 three names are reserved: `Object subclass: #ValueMap` signals the same
 error.
@@ -4559,12 +4614,51 @@ answers CPython's `math.fsum` of its terms, to the last bit:
 | `at:put:` | signals `ModificationForbidden`: strings are immutable (D34) |
 | `asInteger` / `asNumber` | the number the string spells (`'42' asInteger` is `42`, `'3.5' asNumber` is `3.5`), or `nil` when it spells none (`'abc' asInteger` is `nil`) |
 | `asSymbol` / `asString` | conversion between `String` and `Symbol` |
-| `=` `~=` `<` `>` | content equality and ordering |
+| `=` `~=` `<` `>` | content equality and ordering. `=` compares a `String` or a `Symbol` argument by content (`'abc' = #abc` is true, and so is `#abc = 'abc'`; equal ones have equal `hash`es) and answers `false` for any other argument, which it never converts: `'' = 7`, `'' = nil`, `'' = $a`, `'a' = $a`, `'7' = 7` are all false, as their mirrors are. `~=` is its exact negation. `<` `>` `<=` `>=` signal an `Error` for a non-string argument (0.20.1, S55) |
 | `copyFrom:to:`, `indexOf:`, `occurrencesOf:`, `includesSubstring:`, `beginsWith:`, `substrings:`, `asUppercase`, `asLowercase`, `trimBoth`, `reversed` | the everyday protocol |
 | `copyFrom: i to: j` | the characters from `i` to `j`, a slice of the receiver's rope that costs O(log n), not a copy of the text; `''` when `j < i`; `SubscriptOutOfBounds` outside `1..size`. `copyFrom: 1 to: self size` answers the receiver itself, as `copy` does: strings are immutable, so sharing is safe (0.18.0) |
 | `findString: aString startingAt: i` | the index (in code points) where `aString` next occurs at or after `i`, or 0; 0 for an empty `aString` and for a start past the end, however large; a start below 1 searches from 1, as in Pharo (`indexOf:startingAt:` still signals `SubscriptOutOfBounds` for it). Its cost is linear in the distance to the match, so `occurrencesOfString:` (non-overlapping, from the left) and `splitOn:` with a String are linear in the receiver (0.18.0). `findString:` is `findString: aString startingAt: 1` |
 | `do:`, `collect:`, `select:`, `first`, `last`, `isEmpty` | the collection protocol, over `Character`s |
 | `printNl` / `displayNl` | print followed by a newline, with / without quotes |
+
+**`String basicNew` is the empty `String`** (0.20.1, S60). A string
+literal, `String new`, `String basicNew`, `,` and every other string
+operation answer a protoCore string cell, so `String basicNew` is `=` to
+`''` and to every other empty `String`, and `,`, `asSymbol` and `hash` work
+on it. Every `basicNew` route answers it: the message itself, `perform:
+#basicNew`, and a class-side `super basicNew` in an extension method, which
+skips `String`'s own `basicNew` and reaches the generic allocator. The rule
+covers `Symbol` and every class that inherits from `String` or `Symbol`, a
+program's subclass or a class given one as a mixin (`uses: {String}`,
+`addBehavior: String`): they answer `''`, a `String`, not an instance of
+their class, as `new` does,
+because a `String`'s content lives in a string cell, whose class is always
+`String`. protoST has no empty `Symbol` (`'' asSymbol` answers `''`, and
+`#''` is no literal), so `Symbol basicNew` is the empty `String` as well.
+Up to 0.20.0 each of these routes answered an object that inherits from
+`String` without being a string cell.
+
+`String newChild` (the prototype derivation, which a class declaration
+`String subclass: #Tag` sends to `String`) still answers such an object.
+So do the two allocators that write an instance's own state before anyone
+sees it, on a class that inherits from `String`: a generated constant
+constructor (`String subclass: #K constantNames: 'a'`, then `K a: 1`) and
+the class-side `signal:` of one composed with `Exception`, which keep what
+they wrote. Such an object has no content: its `=` is identity, from either
+side, and `asSymbol` on it signals an `Error` (0.20.1, S55; up to 0.20.0
+it was `=` to `''` and to every other such object); the other
+receiver-side primitives read it as the empty string, so it answers
+`isString` true, `size` 0 and prints as `''` (STATUS D81). On `String` or `Symbol` itself, given
+`Exception` behaviour with `addBehavior: Error`, `signal:` is refused, as on
+the other kernel classes whose instances are born immutable (0.20.1, S64).
+
+```smalltalk
+String basicNew = ''                  "=> true"
+(String basicNew , 'a') = 'a'         "=> true"
+Symbol basicNew class == String       "=> true"
+String newChild = ''                  "=> false"
+| s | s := String newChild. s = s     "=> true"
+```
 
 A `Character` is written `$a` and answers `asInteger` / `value` (its code
 point), `isVowel`, `isLetter`, `isDigit`, `asUppercase`, `asLowercase`;
@@ -5487,7 +5581,7 @@ commits. Summary as of 0.4.0, updated for changes merged since:
   environment whose captured variables are never assigned after capture,
   and an integer `Interval`, are born immutable; a program cannot tell,
   except that `instVarNamed:put:` on such an `Interval` is refused (§6.3,
-  §9.5).
+  §9.5). Since 0.20.1 a `NumericInterval` is born immutable too (§9.5).
 - **Bytes and timers (0.9.0):** a `ByteArray` is immutable and has no
   `asString`, it is not a collection (D41); a `BinaryFile` has no position
   (D46); MessagePack encodes a Symbol as `str` (D47); `Future` deadlines are
