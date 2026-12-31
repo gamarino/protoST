@@ -53,8 +53,13 @@ namespace {
 // protoCore exposes UTF-8 conversion via ProtoObject::asString(ctx)->toStdString(ctx).
 // There is no direct ProtoObject::asUTF8String; the plan text was off, but the
 // reachable API is equivalent and idiomatic across protoJS/protoPython.
+// An object that is not a string cell (asString answers null) reads as the
+// empty string here; that is the receiver-side reading of a contentless
+// String child (`String newChild`). An argument is never read through this
+// helper unless it was checked first (stringArg, stringContentEquals).
 static inline std::string toUtf8(const proto::ProtoObject* o, proto::ProtoContext* ctx) {
-    return o->asString(ctx)->toStdString(ctx);
+    const proto::ProtoString* s = o && o != PROTO_NONE ? o->asString(ctx) : nullptr;
+    return s ? s->toStdString(ctx) : std::string();
 }
 
 // --- UTF-8 codepoint helpers -------------------------------------------------
@@ -257,19 +262,38 @@ const proto::ProtoObject* prim_StrSize(STRuntime&, proto::ProtoContext* ctx,
     return ctx->fromLong(str ? static_cast<long long>(str->getSize(ctx)) : 0LL);
 }
 
+// String content equality. Only a String or a Symbol (both are protoCore
+// string cells, which asString answers) can be equal to a String; any other
+// argument is unequal and is never converted. Converting it was S55: the
+// conversion of a non-string yields the empty string, so '' = 7 answered
+// true while 7 = '' answered false.
+// A receiver that inherits these primitives without being a string cell
+// (`String newChild`) has no content: it is equal to itself only, as
+// Object's default `=` is, so `String newChild = ''` agrees with
+// `'' = String newChild`.
+bool stringContentEquals(proto::ProtoContext* ctx, const proto::ProtoObject* r,
+                         const proto::ProtoObject* arg) {
+    const proto::ProtoString* lhs = r && r != PROTO_NONE ? r->asString(ctx) : nullptr;
+    if (!lhs) return r == arg;
+    const proto::ProtoString* rhs = arg && arg != PROTO_NONE ? arg->asString(ctx) : nullptr;
+    if (!rhs) return false;
+    return lhs->toStdString(ctx) == rhs->toStdString(ctx);
+}
+
 const proto::ProtoObject* prim_StrEq(STRuntime&, proto::ProtoContext* ctx,
                                       const proto::ProtoObject* r,
                                       const proto::ProtoObject* const* a, int) {
-    return (toUtf8(r, ctx) == toUtf8(a[0], ctx)) ? PROTO_TRUE : PROTO_FALSE;
+    return stringContentEquals(ctx, r, a[0]) ? PROTO_TRUE : PROTO_FALSE;
 }
 
 // D18: `~=` on String — value-inequality. Object's default `~=` is
 // identity-negation, which would wrongly report two distinct equal-valued
-// String objects as unequal; String overrides it to compare contents.
+// String objects as unequal; String overrides it to compare contents. It is
+// the exact negation of `=`, so a non-string argument is always unequal.
 const proto::ProtoObject* prim_StrNe(STRuntime&, proto::ProtoContext* ctx,
                                       const proto::ProtoObject* r,
                                       const proto::ProtoObject* const* a, int) {
-    return (toUtf8(r, ctx) != toUtf8(a[0], ctx)) ? PROTO_TRUE : PROTO_FALSE;
+    return stringContentEquals(ctx, r, a[0]) ? PROTO_FALSE : PROTO_TRUE;
 }
 
 const proto::ProtoObject* prim_PrintNl(STRuntime& rt, proto::ProtoContext* ctx,

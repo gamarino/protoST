@@ -3,6 +3,18 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
+## Unreleased
+
+### Fixed
+
+- `String =` answers `false`, and `~=` `true`, for an argument that is neither
+  a `String` nor a `Symbol`, instead of converting it: `'' = 7`, `'' = nil`,
+  `'' = #()` and `'' = $a` were true, while their mirrors (`7 = ''`) were
+  false (STATUS S55; also in 0.19.3). `'abc' = #abc` stays true. A `String
+  newChild`, which has no content, is equal to itself only. An audit of every
+  primitive that reads an argument as a string found no other site that
+  treats a non-string as the empty string: each one refuses it.
+
 ## 0.20.0 — 2026-12-31
 
 Explicit state II: value classes, immutable value collections and fewer hidden
