@@ -607,8 +607,24 @@ const proto::ProtoObject* valueSetFrom(STRuntime& rt, proto::ProtoContext* ctx, 
 constexpr std::uint64_t kHashModulus = (std::uint64_t{1} << 61) - 1;
 
 std::uint64_t foldHash(std::uint64_t h, std::uint64_t x) {
+#if defined(__SIZEOF_INT128__)
     const unsigned __int128 m = static_cast<unsigned __int128>(h) * 1000003u + (x % kHashModulus);
     return static_cast<std::uint64_t>(m % kHashModulus);
+#else
+    // No 128-bit type (MSVC): (h * c + x) mod M = ((h mod M) * c mod M + x mod M) mod M,
+    // with the product by shift-and-add; every partial sum stays below 2^62, so nothing wraps.
+    std::uint64_t a = h % kHashModulus;
+    std::uint64_t b = 1000003u;
+    std::uint64_t r = 0;
+    while (b) {
+        if (b & 1) { r += a; if (r >= kHashModulus) r -= kHashModulus; }
+        a += a; if (a >= kHashModulus) a -= kHashModulus;
+        b >>= 1;
+    }
+    r += x % kHashModulus;
+    if (r >= kHashModulus) r -= kHashModulus;
+    return r;
+#endif
 }
 
 const proto::ProtoObject* hashedValueHash(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
