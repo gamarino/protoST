@@ -3220,6 +3220,15 @@ declares no instance variable, so for it they answer the receiver). Up to
 0.20.0 those routes answered a writable copy. A mutable instance (of a
 program's subclass, say) keeps its ordinary copies.
 
+`basicNew` answers the immutable empty form by every route (0.20.1, S61):
+sent to `Interval` or `NumericInterval`, and through a class-side
+extension method's `super basicNew`, which skips the class's own `basicNew`
+and reaches the generic allocator (up to 0.20.0 that route answered a
+writable instance). The same holds for `Association` (§9.9) and the value
+collections (§9.11). `newChild`, the prototype derivation a class
+declaration sends to the superclass, still answers an ordinary mutable
+child (STATUS D81), and a program's subclass stays mutable by every route.
+
 ```smalltalk
 [(1 to: 5) instVarNamed: 'zork' put: 9] on: ModificationForbidden do: [:e | e messageText].   "=> 'instVarNamed:put: cannot write the instance variable ''zork'' of an Interval: the receiver is immutable; nothing was written'"
 [(1 to: 0) instVarNamed: 'stop' put: 9] on: ModificationForbidden do: [:e | e messageText].   "=> 'instVarNamed:put: cannot write the instance variable ''stop'' of a NumericInterval: the receiver is immutable; nothing was written'"
@@ -3360,6 +3369,12 @@ protoST's `Dictionary` never held them (it holds a protoCore map, and
 `associations` makes fresh ones), so a write into an `Association` never
 reached a dictionary: nothing a dictionary does changes.
 
+`Association basicNew` answers `nil -> nil` by every route, a class-side
+extension method's `super basicNew` included (0.20.1, S61; up to 0.20.0
+that route answered a writable `Association`); `Association newChild`, the
+prototype derivation a class declaration sends, answers an ordinary
+mutable child (STATUS D81).
+
 The refusal is by representation, not by class: an instance of a **user
 subclass** of `Association` made with `new` (or `basicNew`) through its own
 class is an ordinary mutable instance, and `key:`, `value:` and `key:value:`
@@ -3455,7 +3470,10 @@ Three rules hold for every value collection:
 A value collection cannot be subclassed: `subclass:` and `valueSubclass:` on
 one, and `newChild` (the prototype derivation), signal `ValueSequence cannot
 be subclassed; hold one in a field of a value class instead` (`ValueMap` and
-`ValueSet` alike). A program that wants
+`ValueSet` alike). `basicNew` answers the empty value collection, as
+`new` does, by every route: a class-side extension method's `super
+basicNew` too (0.20.1, S61; up to 0.20.0 it answered a writable object).
+A program that wants
 a named kind of sequence or map holds one in a field of a value class. The
 three names are reserved: `Object subclass: #ValueMap` signals the same
 error.
@@ -4600,25 +4618,33 @@ answers CPython's `math.fsum` of its terms, to the last bit:
 | `do:`, `collect:`, `select:`, `first`, `last`, `isEmpty` | the collection protocol, over `Character`s |
 | `printNl` / `displayNl` | print followed by a newline, with / without quotes |
 
-**A `String` with no content.** A string literal, `String new`, `,` and
-every other string operation answer a protoCore string cell. A few routes
-answer an object that inherits from `String` without being one:
-`String basicNew`, `Symbol basicNew`, `String newChild`, and every instance
-of a program's subclass of `String` made with `basicNew` (the only way to
-make one: `MyString new` answers a `String`). Such an object has no content.
-Since 0.20.1 (S55) its `=` is identity, from either side, and `asSymbol` on
-it signals an `Error`; the other receiver-side primitives read it as the
-empty string, so it still answers `isString` true, `size` 0, `isEmpty` true
-and prints as `''`. Up to 0.20.0 every such object was `=` to `''` and to
-every other one, so two of them were the same key in a `Set` or a
-`Dictionary`; that is no longer so. Whether these objects should be refused
-or made real empty strings is open for the maintainer (STATUS S60).
+**`String basicNew` is the empty `String`** (0.20.1, S60). A string
+literal, `String new`, `String basicNew`, `,` and every other string
+operation answer a protoCore string cell, so `String basicNew` is `=` to
+`''` and to every other empty `String`, and `,`, `asSymbol` and `hash` work
+on it. `basicNew` on a program's subclass of `String` answers `''` too, a
+`String`, not an instance of the subclass, as `new` does: a `String`'s
+content lives in a string cell, whose class is always `String`. protoST has
+no empty `Symbol` (`'' asSymbol` answers `''`, and `#''` is no literal), so
+`Symbol basicNew`, and `basicNew` on a program's subclass of `Symbol`,
+signal an `Error` naming `asSymbol`. Up to 0.20.0 these four answered an
+object that inherits from `String` without being a string cell.
+
+`String newChild` (the prototype derivation, which a class declaration
+`String subclass: #Tag` sends to `String`) still answers such an object, and
+so does a class-side `super basicNew` in an extension method of `String`'s
+metaclass. It has no content: its `=` is identity, from either side, and
+`asSymbol` on it signals an `Error` (0.20.1, S55; up to 0.20.0 it was `=` to
+`''` and to every other such object); the other receiver-side primitives
+read it as the empty string, so it answers `isString` true, `size` 0 and
+prints as `''` (STATUS D81).
 
 ```smalltalk
-String basicNew = ''                  "=> false -- true up to 0.20.0"
-String basicNew = String basicNew     "=> false -- true up to 0.20.0"
-| s | s := String basicNew. s = s       "=> true"
-String basicNew printString           "=> "
+String basicNew = ''                  "=> true"
+(String basicNew , 'a') = 'a'         "=> true"
+String newChild = ''                  "=> false"
+| s | s := String newChild. s = s     "=> true"
+[Symbol basicNew] on: Error do: [:e | e messageText]   "=> 'Symbol basicNew: there is no empty Symbol; send asSymbol to a String'"
 ```
 
 A `Character` is written `$a` and answers `asInteger` / `value` (its code

@@ -50,7 +50,8 @@ class STRuntime;
 
 // The template `basicNew` clones for instances of `cls`, building and caching
 // it when the class has none or a stale one. nullptr when `cls` is not an
-// object (then there is nothing to clone).
+// object (then there is nothing to clone), and for the six kernel classes
+// whose own instances are born immutable (S61), which never hold one.
 //
 // A value class (explicit-state spec §5.2, V5) has no such template: building
 // one is refused with the V5 text, so none is ever published on a value class
@@ -75,6 +76,9 @@ const proto::ProtoObject* valueTemplate(STRuntime& rt, proto::ProtoContext* ctx,
 
 // A new mutable instance of `cls`: a clone of its template, or, when it has
 // none, a plain mutable child. Refuses a value class (see instanceTemplate).
+// For one of the six kernel classes whose own instances are born immutable
+// it answers their immutable empty form instead (S61), as their own basicNew
+// does; a program's subclass of one gets an ordinary mutable instance.
 const proto::ProtoObject* newInstance(STRuntime& rt, proto::ProtoContext* ctx,
                                       const proto::ProtoObject* cls);
 

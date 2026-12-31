@@ -1810,9 +1810,9 @@ static bool isValueReceiver(STRuntime& rt, proto::ProtoContext* ctx, const proto
 // which a value class and those kernel classes own (ValueClass.h); an
 // ordinary object stops there. The second asks protoCore about the cell
 // itself (receiverIsWritable, the state primitives' probe), so a mutable
-// instance of such a class (a class-side `super basicNew`, a class copy's
-// instance) keeps its ordinary copy. The probe publishes a state on a
-// mutable cell, so it runs only behind the mark. A class object is excluded
+// instance of such a class (made by newChild, D81, or an instance of a class
+// copy) keeps its ordinary copy. The probe publishes a state on a mutable
+// cell, so it runs only behind the mark. A class object is excluded
 // first: a value subclass's first parent is a value class too. A literal
 // Array (D76) keeps its writable copy: Array owns no mark.
 const proto::ProtoObject* prim_Object_shallowCopy(STRuntime& rt, proto::ProtoContext* ctx,

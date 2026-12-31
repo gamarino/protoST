@@ -45,6 +45,16 @@ const proto::ProtoObject* copyNumericIntervalWithFields(STRuntime& rt, proto::Pr
                                                         const proto::ProtoObject* r,
                                                         const std::vector<const proto::ProtoString*>& keys,
                                                         const std::vector<const proto::ProtoObject*>& values);
+
+// The immutable empty form of `cls` when it is one of the six kernel classes
+// whose own instances are born immutable (S61), compared by identity:
+// `nil -> nil` for Association, an Interval and a NumericInterval without
+// bounds, and the empty ValueSequence, ValueMap and ValueSet, as each one's
+// own basicNew answers. nullptr for every other receiver, a program's
+// subclass of one included. newInstance (InstanceTemplate.h) asks it only
+// when the class has no instance template, which these classes never hold.
+const proto::ProtoObject* kernelImmutableEmptyForm(STRuntime& rt, proto::ProtoContext* ctx,
+                                                   const proto::ProtoObject* cls);
 // Signals ModificationForbidden for a write of `selector` that `receiver`
 // refused (protoCore answered another object than the receiver): VC4 for an
 // Array, the generic VC1 for a value collection, VC5 for an Association

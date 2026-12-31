@@ -6,8 +6,10 @@
  Now it answers the receiver itself, and so does Object's deepCopy reached
  the same way (these classes declare no instance variable, so the
  copy-with-values primitive has nothing to replace). A mutable instance of
- such a class keeps its ordinary copy: an Association made by a class-side
- super send to basicNew, and an instance of a program's subclass."
+ such a class keeps its ordinary copy: an Association made by newChild (the
+ documented deviation D81: a class-side super send to basicNew answers
+ nil -> nil since S61's fix, kernel-immutable-basicnew-routes.st), and an
+ instance of a program's subclass."
 Interval >> rawCopyI
   ^ super shallowCopy
 Association >> rawCopyA
@@ -20,14 +22,12 @@ ValueMap >> rawCopyM
   ^ super shallowCopy
 ValueSet >> rawCopyS
   ^ super shallowCopy
-Association class >> rawNew
-  ^ super basicNew
 Association subclass: #Slot.
 | w i a m s c mc vs vm vt |
 w := [:o :k | [o instVarNamed: k put: 99. #written] on: ModificationForbidden do: [:e | #ro]].
 i := 1 to: 5.
 a := 1 -> 2.
-m := Association rawNew.
+m := Association newChild.
 m key: 1 value: 2.
 s := Slot new key: 1 value: 2.
 c := s rawCopyA. c value: 5.

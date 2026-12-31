@@ -195,6 +195,17 @@ String class >> new
   "An empty String (a String is immutable, so every empty String will do)."
   ^ ''.
 
+String class >> basicNew
+  "The empty String, as new answers (S60): a String has no uninitialised
+   form. A program's subclass of String answers it too: a String's content
+   lives in a string cell, whose class is always String (LANGUAGE.md §12.4)."
+  ^ ''.
+
+Symbol class >> basicNew
+  "protoST has no empty Symbol ('' asSymbol answers ''): a Symbol is made by
+   interning a String (S60)."
+  ^ self error: self name , ' basicNew: there is no empty Symbol; send asSymbol to a String'.
+
 String class >> withAll: aCollection
   "A String of the Characters of aCollection."
   ^ String streamContents: [:s | aCollection do: [:c | s nextPut: c]].

@@ -1020,13 +1020,30 @@ std::string ownValueConstructorOf(STRuntime& rt, proto::ProtoContext* ctx, const
     return ownText(ctx, cls, valueConstructorKey(ctx));
 }
 
-void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
-    if (!isChained(ctx, cls)) return;
-    const proto::ProtoObject* mark = cls->getOwnAttributeDirect(ctx, valueClassKey(rt.bootstrap()));
+namespace {
+
+// refuseValueInstantiation's refusals for the mark `mark` that `cls` owns.
+void refuseValueOrPendingMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls,
+                              const proto::ProtoObject* mark) {
     if (mark == PROTO_TRUE) refuse(valueInstantiationRefusalText(rt, ctx, cls));
     if (mark == PROTO_FALSE)
         refuse(classNameOf(rt.bootstrap(), ctx, cls)
                + " is being declared as a value class: it makes no instance until its declaration completes");
+}
+
+} // namespace
+
+void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    if (!isChained(ctx, cls)) return;
+    refuseValueOrPendingMark(rt, ctx, cls, cls->getOwnAttributeDirect(ctx, valueClassKey(rt.bootstrap())));
+}
+
+bool mayBuildInstanceTemplate(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    if (!isChained(ctx, cls)) return true;
+    const Bootstrap& b = rt.bootstrap();
+    const proto::ProtoObject* mark = cls->getOwnAttributeDirect(ctx, valueClassKey(b));
+    refuseValueOrPendingMark(rt, ctx, cls, mark);
+    return mark != reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass);
 }
 
 void refusePendingValueParent(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* parent) {
@@ -1075,6 +1092,10 @@ const proto::ProtoObject* copyValueWithFields(STRuntime& rt, proto::ProtoContext
 void markKernelValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
     const Bootstrap& b = rt.bootstrap();
     cls->setAttribute(ctx, valueClassKey(b), reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass));
+    // A marked class never holds a usable instance template (S61): one made
+    // before the mark, by an allocation while its kernel file loaded, is
+    // made stale here, and the cold path builds no other.
+    noteInstanceLayoutChanged();
 }
 
 bool ownsValueOrKernelValueMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {

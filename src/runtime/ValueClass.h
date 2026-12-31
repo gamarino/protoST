@@ -219,13 +219,24 @@ std::string valueWriteRefusalText(STRuntime& rt, proto::ProtoContext* ctx, const
 // declaration would survive it as a mutable instance of the value class),
 // so a send that
 // skips the refusals bound on the metaclass (a class-side super send) makes
-// no instance either. One own-attribute read otherwise. Called on the cold
+// no instance either. One own-attribute read otherwise. Made on the cold
 // path of the instance template (InstanceTemplate.h), which a value class
-// always takes, and by the newChild primitive once its own mark read
+// always takes, through mayBuildInstanceTemplate below, and by the newChild
+// primitive once its own mark read
 // (ownsValueClassMark) found the mark, since newChild has no cache to hang
 // the refusal on; the generic basicNew of an ordinary class never calls it
 // (0.20.1, maintainer decision 1b).
 void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// The cold path of the instance template (InstanceTemplate.h): makes
+// refuseValueInstantiation's refusals, from the same one mark read, and
+// answers whether an instance template may be built for `cls`. False for a
+// kernel class whose own instances are born immutable (the kernel mark,
+// S61): such a class never holds an instance template, so every generic
+// allocation of it (a class-side super send to basicNew included) reaches
+// newInstance's no-template path, which answers its immutable empty form
+// (kernelImmutableEmptyForm, CollectionSupport.h). True otherwise.
+bool mayBuildInstanceTemplate(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
 
 // Whether the object `cls` owns the value-class mark (`__value_class__`):
 // one own-attribute read, no check that `cls` is an object. The caller has

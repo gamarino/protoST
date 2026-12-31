@@ -8,7 +8,9 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 The maintainer's decisions on the 0.20.0 open items. `String =` is symmetric
 (S55); a value class is refused by dispatch, and the generic `basicNew` runs the
 instructions of 0.19.3 again; a `NumericInterval` is born immutable; the holes
-S56 to S59 are closed; S60 and S61 stay open; rulings 2a, 4a and 5a are recorded.
+S56 to S59 are closed; `String basicNew` answers `''` (S60) and `basicNew` of
+the kernel classes born immutable answers their empty form by every route
+(S61); rulings 2a, 4a and 5a are recorded.
 
 ### Documentation
 
@@ -33,15 +35,34 @@ S56 to S59 are closed; S60 and S61 stay open; rulings 2a, 4a and 5a are recorded
   a default reason in the debugger).
   **Visible change:** an object that inherits from `String` without being a
   string cell has no content, and is now equal to itself only, from either
-  side; its `asSymbol` signals an `Error` instead of answering nil. Such
-  objects are made by `String basicNew`, `Symbol basicNew`, `String
-  newChild` and, above all, `basicNew` on a program's subclass of `String`
-  (the only way to make an instance of one). Up to 0.20.0, `String basicNew
-  = ''`, `String basicNew = String basicNew` and `MyString basicNew =
-  MyString basicNew` were true, so two of them were one key in a `Set` or a
-  `Dictionary`; now they are false. Each still answers `isString` true,
-  `size` 0 and prints as `''`. Whether such objects should be refused or
-  made real empty strings is open (STATUS S60; LANGUAGE.md §12.4).
+  side; its `asSymbol` signals an `Error` instead of answering nil. Since
+  S60 (below) only `String newChild` and a class-side `super basicNew` of
+  `String` make one (STATUS D81). Up to 0.20.0 `String newChild = String
+  newChild` was true, so two of them were one key in a `Set` or a
+  `Dictionary`; now it is false. Each still answers `isString` true, `size`
+  0 and prints as `''` (LANGUAGE.md §12.4).
+- `String basicNew` answers `''`, as `String new` does (STATUS S60, the
+  maintainer's decision of 2026-12-31), so it is `=` to every empty `String`
+  and `asSymbol` and `,` work on it. **Visible change:** `basicNew` on a
+  program's subclass of `String` answers `''` too, a `String` (a string's
+  class is always `String`), where 0.20.0 answered a contentless instance
+  of the subclass; and `Symbol basicNew` (or a subclass's) signals
+  `Symbol basicNew: there is no empty Symbol; send asSymbol to a String`,
+  since protoST has no empty `Symbol`. Up to 0.20.0 both answered an object
+  without content.
+- `basicNew` of the six kernel classes whose own instances are born
+  immutable (`Association`, `Interval`, `NumericInterval`, `ValueSequence`,
+  `ValueMap`, `ValueSet`) answers their immutable empty form by every route
+  (STATUS S61, the maintainer's option a of 2026-12-31): a class-side
+  extension method's `super basicNew`, which skips the class's own
+  `basicNew`, answered a mutable instance whose `instVarNamed:put:` wrote
+  (since 0.20.0). These classes never hold an instance template now, so the
+  generic allocator's cold path answers their empty form; the warm path of
+  an ordinary class is unchanged (`births.st basicnew`, +3.2 instructions
+  per iteration on about 2 356, within the noise). A program's subclass of
+  one stays mutable. `newChild` on `Association`, `Interval` and
+  `NumericInterval` still answers an ordinary mutable child, recorded as the
+  deviation STATUS D81: a class declaration sends it to the superclass.
 - A kernel object born immutable has no writable copy (STATUS S59; since
   0.20.0 for `Association`, the integer `Interval` and the value
   collections, and for `NumericInterval`, immutable since this release). A

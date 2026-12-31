@@ -3260,6 +3260,22 @@ const proto::ProtoObject* copyNumericIntervalWithFields(STRuntime& rt, proto::Pr
     return prim_Interval_classImmutableFrom(rt, ctx, rt.bootstrap().numericIntervalClass, args, 3);
 }
 
+const proto::ProtoObject* kernelImmutableEmptyForm(STRuntime& rt, proto::ProtoContext* ctx,
+                                                   const proto::ProtoObject* cls) {
+    const Bootstrap& b = rt.bootstrap();
+    if (!cls || cls == PROTO_NONE) return nullptr;
+    if (cls == b.associationProto) return makeAssociation(rt, ctx, PROTO_NONE, PROTO_NONE);
+    if (cls == b.intervalProto) return b.intervalProto->newChild(ctx, /*isMutable=*/false);
+    if (b.numericIntervalClass && cls == b.numericIntervalClass) {
+        const proto::ProtoObject* none[3] = {PROTO_NONE, PROTO_NONE, PROTO_NONE};
+        return prim_Interval_classImmutableFrom(rt, ctx, cls, none, 3);
+    }
+    if (cls == b.valueSequenceProto) return makeValueSequence(rt, ctx, ctx->newList());
+    if (cls == b.valueMapProto) return makeValueMap(rt, ctx, ctx->newMap(), 0);
+    if (cls == b.valueSetProto) return makeValueSet(rt, ctx, ctx->newMap(), 0);
+    return nullptr;
+}
+
 namespace {
 
 // =====================  Number iteration — to:/to:by:/to:do:/to:by:do:  ====
