@@ -1,0 +1,260 @@
+{
+ "date": "2026-12-30T23:15:23",
+ "combined": [
+  {
+   "file": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/benchmarks/reports/data/2026-12-30-0200/churn-fix1-0200-put.json",
+   "protost": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/build_release/protost"
+  },
+  {
+   "file": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/benchmarks/reports/data/2026-12-30-0200/churn-fix1-0200-seq.json",
+   "protost": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/build_release/protost"
+  },
+  {
+   "file": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/benchmarks/reports/data/2026-12-30-0200/churn-fix1-0200-value.json",
+   "protost": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/build_release/protost"
+  },
+  {
+   "file": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/benchmarks/reports/data/2026-12-30-0200/churn-fix1-0200-withx.json",
+   "protost": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/build_release/protost"
+  },
+  {
+   "file": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/benchmarks/reports/data/2026-12-30-0200/churn-fix1-0200-map.json",
+   "protost": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/build_release/protost"
+  }
+ ],
+ "modes": [
+  {
+   "mode": "put",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/221",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/221/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/221/libprotoCore.so.3.7.2",
+   "rounds": 10,
+   "per": 500000,
+   "round_ms": [
+    63.1,
+    90.4,
+    105.9,
+    107.5,
+    118.3,
+    100.6,
+    85.8,
+    112.1,
+    107.7,
+    108.5
+   ],
+   "ratio": 1.7132,
+   "births": [
+    210,
+    5000210
+   ],
+   "birth_delta": 5000000,
+   "handles": [
+    186,
+    547826
+   ],
+   "handle_delta": 547640,
+   "verified": 5000000,
+   "checksum": 250002500000,
+   "started": "2026-12-30T23:13:33",
+   "load_before": [
+    1.65,
+    2.23,
+    2.63
+   ],
+   "load_after": [
+    2.03,
+    2.29,
+    2.63
+   ],
+   "competitors_after": []
+  },
+  {
+   "mode": "seq",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/222",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/222/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/222/libprotoCore.so.3.7.2",
+   "rounds": 10,
+   "per": 500000,
+   "round_ms": [
+    48.8,
+    48.1,
+    49.1,
+    47.4,
+    49.8,
+    49.3,
+    47.5,
+    49.1,
+    48.7,
+    48.7
+   ],
+   "ratio": 0.998,
+   "births": [
+    213,
+    213
+   ],
+   "birth_delta": 0,
+   "handles": [
+    189,
+    177
+   ],
+   "handle_delta": -12,
+   "verified": 5000000,
+   "checksum": 250002500000,
+   "started": "2026-12-30T23:14:06",
+   "load_before": [
+    1.79,
+    2.23,
+    2.61
+   ],
+   "load_after": [
+    1.97,
+    2.25,
+    2.62
+   ],
+   "competitors_after": []
+  },
+  {
+   "mode": "value",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/223",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/223/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/223/libprotoCore.so.3.7.2",
+   "rounds": 10,
+   "per": 500000,
+   "round_ms": [
+    51.1,
+    47.1,
+    48.3,
+    45.0,
+    44.9,
+    45.7,
+    46.2,
+    45.1,
+    46.1,
+    45.9
+   ],
+   "ratio": 0.9002,
+   "births": [
+    213,
+    213
+   ],
+   "birth_delta": 0,
+   "handles": [
+    189,
+    184
+   ],
+   "handle_delta": -5,
+   "verified": 5000000,
+   "checksum": 250002500000,
+   "started": "2026-12-30T23:14:18",
+   "load_before": [
+    1.9,
+    2.23,
+    2.61
+   ],
+   "load_after": [
+    2.71,
+    2.39,
+    2.66
+   ],
+   "competitors_after": []
+  },
+  {
+   "mode": "withx",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/224",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/224/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/224/libprotoCore.so.3.7.2",
+   "rounds": 10,
+   "per": 500000,
+   "round_ms": [
+    51.9,
+    46.8,
+    46.8,
+    46.7,
+    46.1,
+    46.5,
+    46.6,
+    48.1,
+    47.8,
+    46.5
+   ],
+   "ratio": 0.9085,
+   "births": [
+    213,
+    213
+   ],
+   "birth_delta": 0,
+   "handles": [
+    189,
+    186
+   ],
+   "handle_delta": -3,
+   "verified": 5000000,
+   "checksum": 250002500000,
+   "started": "2026-12-30T23:14:31",
+   "load_before": [
+    2.57,
+    2.37,
+    2.65
+   ],
+   "load_after": [
+    2.63,
+    2.39,
+    2.65
+   ],
+   "competitors_after": []
+  },
+  {
+   "mode": "map",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/225",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/225/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/225/libprotoCore.so.3.7.2",
+   "rounds": 10,
+   "per": 500000,
+   "round_ms": [
+    44.9,
+    45.1,
+    45.4,
+    45.1,
+    49.7,
+    47.3,
+    45.9,
+    45.9,
+    46.1,
+    45.8
+   ],
+   "ratio": 1.0234,
+   "births": [
+    213,
+    213
+   ],
+   "birth_delta": 0,
+   "handles": [
+    189,
+    177
+   ],
+   "handle_delta": -12,
+   "verified": 5000000,
+   "checksum": 250002500000,
+   "started": "2026-12-30T23:14:47",
+   "load_before": [
+    2.5,
+    2.37,
+    2.64
+   ],
+   "load_after": [
+    2.42,
+    2.35,
+    2.64
+   ],
+   "competitors_after": []
+  }
+ ],
+ "verdict": [
+  "  seq    ratio 0.998  births 0  handles -12  ok",
+  "  value  ratio 0.900  births 0  handles -5  ok",
+  "  withx  ratio 0.908  births 0  handles -3  ok",
+  "  map    ratio 1.023  births 0  handles -12  ok",
+  "  put    ratio 1.713  births 5000000  handles 547640  (baseline, needs >= 1.3)"
+ ],
+ "status": 0
+}

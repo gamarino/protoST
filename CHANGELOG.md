@@ -243,6 +243,14 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
   `interval-no-mutable.st`, `interval-copy-is-value.st`). The other intervals
   (`NumericInterval`) stay ordinary mutable objects. One visible change, listed
   under Changed.
+- **`basicNew` keeps 0.19.3's cost, and so does `new` on an `Association`
+  subclass.** The value-class refusal in the `basicNew` and `newChild`
+  primitives reads its mark through a symbol interned once at bootstrap; it
+  interned the name on every call, about 480 cycles (`Point x:y:` was 12 %
+  slower). `Association new` is a class-side primitive, as its `basicNew`
+  is: for a user subclass it allocates and sends `initialize` once, where a
+  Smalltalk `new` with `super new` cost 4.9 times 0.19.3's. Figures in
+  `benchmarks/reports/2026-12-30-release-0.20.0-values.md`.
 
 ### Documentation
 

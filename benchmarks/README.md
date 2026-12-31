@@ -114,22 +114,25 @@ every result dropped, then times 10 × 200 000 `Array new: 4` and prints
 At the end the program prints `BIRTHS` and `HANDLES` (the mutable births and
 the mutable-table handle rises of the churn phases only, read with
 `Smalltalk __mutableBirthCount` and `__mutableHandleCount` around each churn
-phase, never inside the timed phase) and `VERIFIED <rounds × per>`, counted
-by the churn loops. `put` also runs on a build without value classes or
+phase, never inside the timed phase), `CHECKSUM` (one field read back from
+every fifth churn result, summed, so a churn operation that does nothing
+fails) and `VERIFIED <rounds × per>`, counted by the churn loops. `put` also runs on a build without value classes or
 counters (0.19.3): it then prints `BIRTHS unavailable`.
 
 The script runs one program per mode, with the discipline of
 `const_read_gate.py`: it refuses to start while a compiler, a test runner or a
 protoCore runtime runs; copies the binary and `libprotoCore.so*` into a new
 directory; checks with `ldd` that the copy is loaded; checks every `ROUND`
-line and `VERIFIED`. Per mode it reports the ratio (mean of the last two
+line, `CHECKSUM` and `VERIFIED`. Per mode it reports the ratio (mean of the last two
 rounds) / (first round) and the birth and handle deltas. It exits 1 when a
 value mode's birth or handle delta exceeds 16 (or a handle count was
 incomplete) or its ratio exceeds 1.25, prints `baseline not reproduced` and
 exits 3 when `put`'s ratio is below 1.3 (flatness is then not demonstrated),
 and exits 2 when a run could not be made or verified. `--mode` (repeatable)
 measures a subset; `--combine A.json B.json …` applies the verdicts to the
-modes of earlier result files together.
+modes of earlier result files together. The protoCore version the copy must
+load is read from the `libprotoCore.so.X.Y.Z` in `--libdir` (`--core-version`
+overrides it).
 
 ```bash
 python3 benchmarks/value_churn_gate.py --protost build_release/protost \
