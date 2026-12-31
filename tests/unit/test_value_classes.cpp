@@ -370,3 +370,25 @@ TEST_CASE("ValueClasses: the value-class mark key is the runtime's bootstrap sym
         CHECK(h.run("(Pt x: 1 y: 2) y = 2") == PROTO_TRUE);
     }
 }
+
+// Final review of 0.20.0 (ledger 60): a pre-birth initialize is compiled for
+// one value class's fields; installed as the initialize of another value
+// class, even one with the same fields, it is refused, as it is on a class
+// that is not a value class.
+TEST_CASE("ValueClasses: a pre-birth initialize is refused on another value class with the same fields",
+          "[values]") {
+    protoSTTest::Host h;
+    h.run("Object valueSubclass: #VA instanceVariableNames: 'x'.\n"
+          "Object valueSubclass: #VB instanceVariableNames: 'x'.\n"
+          "VA >> initialize  x := x + 1\n"
+          "nil.");
+    const proto::ProtoObject* a = h.global("VA");
+    const proto::ProtoObject* b = h.global("VB");
+    const proto::ProtoObject* init = a->getOwnAttributeDirect(h.ctx(), h.sym("__prebirth_initializer__"));
+    REQUIRE(init != nullptr);
+    REQUIRE(init != PROTO_NONE);
+    CHECK(protoST::isPrebirthInitializerInstall(h.rt, h.ctx(), a, "initialize", init));
+    CHECK_THROWS_WITH(protoST::isPrebirthInitializerInstall(h.rt, h.ctx(), b, "initialize", init),
+                      Catch::Matchers::ContainsSubstring(
+                          "the pre-birth initialize compiled for VA cannot be installed as VB>>initialize"));
+}

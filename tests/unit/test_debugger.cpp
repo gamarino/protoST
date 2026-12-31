@@ -189,3 +189,42 @@ TEST_CASE("Debugger: a nil temporary does not show a captured variable of the sa
     // Outside it: the method's, from the captured dict.
     REQUIRE(valueOf(inner->toPc) == proto::makeSmallInt(1));
 }
+
+namespace {
+// The module of a method or block whose debug name contains `part`, searched
+// depth-first through `m`'s blocks; nullptr when there is none.
+const protoST::BytecodeModule* findModuleNamed(const protoST::BytecodeModule& m, const std::string& part) {
+    if (m.debugName().find(part) != std::string::npos) return &m;
+    for (size_t i = 0; i < m.numBlocks(); ++i)
+        if (const protoST::BytecodeModule* found = findModuleNamed(m.block(i), part)) return found;
+    return nullptr;
+}
+
+// Whether a breakpoint at the first instruction of `Kind>>initialize` (an
+// empty `^ self` override) is hit by `Kind new` with a debugger attached.
+bool emptyInitializeBreakpointHit(const char* declaration) {
+    const std::string source = std::string(declaration) + "\nKind >> initialize  ^ self\nKind new.\n";
+    protoST::Parser P(source);
+    protoST::Compiler C; auto bc = C.compileModule(*P.parseModule());
+    REQUIRE(!C.hasErrors());
+    const protoST::BytecodeModule* init = findModuleNamed(*bc, "Kind>>initialize");
+    REQUIRE(init != nullptr);
+    protoST::STRuntime rt;
+    rt.debugger().attach();
+    rt.debugger().breakpoints().add(init, 0);
+    std::istringstream in("cont\n");
+    std::ostringstream out;
+    rt.debugger().setInputStream(&in);
+    rt.debugger().setOutputStream(&out);
+    rt.runTopLevel(*bc);
+    return out.str().find("breakpoint") != std::string::npos;
+}
+} // namespace
+
+// The frame-free new skips an initialize whose body is `^ self`, but not with
+// a debugger attached, so a breakpoint in it is hit. The Association class
+// new primitive makes the same exception (final review of 0.20.0, A M5).
+TEST_CASE("Debugger: a breakpoint in an empty initialize is hit by new", "[debugger][bp]") {
+    CHECK(emptyInitializeBreakpointHit("Object subclass: #Kind."));
+    CHECK(emptyInitializeBreakpointHit("Association subclass: #Kind."));
+}

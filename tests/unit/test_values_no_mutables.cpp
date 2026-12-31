@@ -124,7 +124,8 @@ TEST_CASE("Values: births through initialize add no mutable-table entry", "[valu
 // one birth through the construction path, so 10 000 chained withX: make no
 // mutable, and neither do 1 000 withAll: whose Dictionary argument (one
 // mutable, built once outside the loop) is read through its entries, never
-// through `associations`. Every 100th value is kept in one pre-sized Array.
+// through `associations`. Each withAll: births: withY: 0 first moves y away
+// from the 5 that withAll: then writes back. Every 100th value is kept in one pre-sized Array.
 TEST_CASE("Values: withX: and withAll: add no mutable-table entry", "[values][handles]") {
     const char* setup = "Object valueSubclass: #Pt instanceVariableNames: 'x y'.";
     const char* body =
@@ -135,8 +136,9 @@ TEST_CASE("Values: withX: and withAll: add no mutable-table entry", "[values][ha
         "(p x = 10000 and: [(kept at: 7) x = 700]) ifFalse: [Error signal: 'withX: answered the wrong value'].\n"
         "d := Dictionary new. d at: #y put: 5.\n"
         "q := p.\n"
-        "1 to: 1000 do: [:i | q := (q withX: i) withAll: d].\n"
-        "(q x = 1000 and: [q y = 5]) ifFalse: [Error signal: 'withAll: answered the wrong value'].\n"
+        "1 to: 1000 do: [:i | q := (q withY: 0) withAll: d.\n"
+        "  q y = 5 ifFalse: [Error signal: 'withAll: answered the wrong value']].\n"
+        "(q x = 10000 and: [q y = 5]) ifFalse: [Error signal: 'withAll: answered the wrong value'].\n"
         "{ p. q. kept }.";
     Host births;
     const long long born = birthDelta(births, setup, body);
@@ -230,6 +232,63 @@ TEST_CASE("Values: ValueSequence updates add no mutable-table entry", "[values][
         const long long born = birthDelta(births, p.setup, p.body);
         Host handles;
         const long long entries = handleDelta(handles, p.setup, p.body);
+        WARN("ValueSequence " << p.name << ": births " << born << ", table entries " << entries);
+        CHECK(born <= kHandleSlack);
+        CHECK(entries <= kHandleSlack);
+    }
+}
+
+// Final review of 0.20.0 (A I2): the derived results a ValueSequence would
+// otherwise inherit from SequenceableCollection and Collection (reversed,
+// reverse, with:collect:, withIndexCollect:, sorted, sorted:) are
+// ValueSequences built over a new list, with no intermediate
+// OrderedCollection or Array, so none of these phases makes a mutable.
+TEST_CASE("Values: ValueSequence derived results add no mutable-table entry", "[values][handles]") {
+    struct Phase { const char* name; const char* body; };
+    const char* setup = "Smalltalk at: #Seq put: #{3. 1. 2}.";
+    const Phase phases[] = {
+        {"reversed",
+         "| kept | kept := ValueSequence new.\n"
+         "1 to: 10000 do: [:i | kept := kept with: Seq reversed].\n"
+         "(((kept at: 500) class == ValueSequence) and: [(kept at: 500) = #{2. 1. 3}])\n"
+         "  ifFalse: [Error signal: 'reversed answered the wrong value'].\n"
+         "kept."},
+        {"reverse",
+         "| kept | kept := ValueSequence new.\n"
+         "1 to: 10000 do: [:i | kept := kept with: Seq reverse].\n"
+         "(((kept at: 500) class == ValueSequence) and: [(kept at: 500) = #{2. 1. 3}])\n"
+         "  ifFalse: [Error signal: 'reverse answered the wrong value'].\n"
+         "kept."},
+        {"with:collect:",
+         "| kept | kept := ValueSequence new.\n"
+         "1 to: 10000 do: [:i | kept := kept with: (Seq with: Seq collect: [:a :b | a + b])].\n"
+         "(((kept at: 500) class == ValueSequence) and: [(kept at: 500) = #{6. 2. 4}])\n"
+         "  ifFalse: [Error signal: 'with:collect: answered the wrong value'].\n"
+         "kept."},
+        {"withIndexCollect:",
+         "| kept | kept := ValueSequence new.\n"
+         "1 to: 10000 do: [:i | kept := kept with: (Seq withIndexCollect: [:e :k | e * k])].\n"
+         "(((kept at: 500) class == ValueSequence) and: [(kept at: 500) = #{3. 2. 6}])\n"
+         "  ifFalse: [Error signal: 'withIndexCollect: answered the wrong value'].\n"
+         "kept."},
+        {"sorted",
+         "| kept | kept := ValueSequence new.\n"
+         "1 to: 10000 do: [:i | kept := kept with: Seq sorted].\n"
+         "(((kept at: 500) class == ValueSequence) and: [(kept at: 500) = #{1. 2. 3}])\n"
+         "  ifFalse: [Error signal: 'sorted answered the wrong value'].\n"
+         "kept."},
+        {"sorted:",
+         "| kept | kept := ValueSequence new.\n"
+         "1 to: 10000 do: [:i | kept := kept with: (Seq sorted: [:a :b | a >= b])].\n"
+         "(((kept at: 500) class == ValueSequence) and: [(kept at: 500) = #{3. 2. 1}])\n"
+         "  ifFalse: [Error signal: 'sorted: answered the wrong value'].\n"
+         "kept."},
+    };
+    for (const Phase& p : phases) {
+        Host births;
+        const long long born = birthDelta(births, setup, p.body);
+        Host handles;
+        const long long entries = handleDelta(handles, setup, p.body);
         WARN("ValueSequence " << p.name << ": births " << born << ", table entries " << entries);
         CHECK(born <= kHandleSlack);
         CHECK(entries <= kHandleSlack);
