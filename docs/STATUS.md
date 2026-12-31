@@ -728,7 +728,9 @@ are noted where useful.
       cannot hold, their `copy` and `shallowCopy` and `NumericInterval
       basicNew` are built by one write of `start`, `stop` and `step` on the
       class's immutable template (the private class-side primitive
-      `__immutableIntervalFrom:to:by:`), never through a mutable: 0 births per
+      `__immutableIntervalFrom:to:by:`, which refuses every receiver but
+      the kernel's `NumericInterval`, captured at kernel load and compared
+      by identity, and a zero step), never through a mutable: 0 births per
       10 000 for `1 to: 0`, `1 to: 1`, `1 to: 10 by: 4` and `0.0 to: 1.0 by:
       0.25` (0.20.0: 10 000, 10 000, 20 000, 10 000); `size` divides integer
       bounds with `//`, so it makes no `Fraction`. A program's subclass of
@@ -739,7 +741,8 @@ are noted where useful.
       `ModificationForbidden` (LANGUAGE.md §9.5;
       `09-collections/numeric-interval-no-mutable.st`,
       `numeric-interval-instvar-write-refused.st`,
-      `numeric-interval-collection-pins.st`) *(unreleased)*
+      `numeric-interval-collection-pins.st`,
+      `numeric-interval-private-constructor-refused.st`) *(unreleased)*
 
 ---
 

@@ -3197,11 +3197,32 @@ const proto::ProtoObject* prim_Interval_classBasicNew(STRuntime& rt, proto::Prot
 // from:to:by:, basicNew and shallowCopy); a program's subclass keeps the
 // mutable instance basicNew makes. A nil argument leaves its variable unset,
 // as basicNew does. The arguments stay rooted by the sender's frame.
+//
+// No rule reserves `__` selectors, so a program can send it too: every
+// receiver but the kernel's NumericInterval, compared by identity with the
+// class captured at kernel load, is refused (Interval and a program's
+// subclass of either would get a malformed or an immutable instance), and so
+// is a zero SmallInteger or Float step, with from:to:by:'s text. A zero of
+// another numeric kind is left to from:to:by:, the only kernel sender that
+// passes a program's step, whose `aStep = 0` test runs first.
 const proto::ProtoObject* prim_Interval_classImmutableFrom(STRuntime& rt, proto::ProtoContext* ctx,
                                                            const proto::ProtoObject* cls,
                                                            const proto::ProtoObject* const* a,
                                                            int argc) {
     if (argc != 3) throw NativeError("__immutableIntervalFrom:to:by: expects 3 args");
+    const Bootstrap& b = rt.bootstrap();
+    if (!b.numericIntervalClass || cls != b.numericIntervalClass) {
+        const proto::ProtoObject* n = cls ? cls->getOwnAttributeDirect(ctx, b.sym.className) : nullptr;
+        const proto::ProtoString* str = n && n != PROTO_NONE ? n->asString(ctx) : nullptr;
+        throw ClassedErrorSignal("Error",
+            "__immutableIntervalFrom:to:by: builds only the kernel's NumericInterval, not "
+            + (str ? str->toStdString(ctx) : std::string("this class")) + "; send from:to:by:");
+    }
+    const proto::ProtoObject* step = a[2];
+    if (step && step != PROTO_NONE
+        && ((step->isInteger(ctx) && proto::isSmallInt(step) && proto::asSmallInt(step) == 0)
+            || (step->isFloat(ctx) && step->asDouble(ctx) == 0.0)))
+        throw ClassedErrorSignal("Error", "the step of an Interval must not be zero");
     const proto::ProtoObject* tmpl = valueTemplate(rt, ctx, cls);
     if (!tmpl) throw NativeError("__immutableIntervalFrom:to:by: expects a class");
     TransientPin pinTmpl(ctx, tmpl);

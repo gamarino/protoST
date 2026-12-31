@@ -197,6 +197,12 @@ struct Bootstrap {
     // when no kernel is loaded.
     const proto::ProtoObject* unsetConstantErrorClass     = nullptr;
 
+    // The kernel class NumericInterval (lib/kernel/collection.st), captured
+    // and pinned as unsetConstantErrorClass is. The private constructor
+    // __immutableIntervalFrom:to:by: builds instances of this class only,
+    // compared by identity (0.20.1). nullptr when no kernel is loaded.
+    const proto::ProtoObject* numericIntervalClass        = nullptr;
+
     // Pre-interned hot-path attribute symbols.
     //
     // Interning is idempotent — the same content always yields the same

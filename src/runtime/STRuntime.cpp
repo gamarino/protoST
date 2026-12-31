@@ -3698,6 +3698,17 @@ void STRuntime::loadKernel() {
             ->setAttribute(rootCtx(), ptrRegistryKey(rootCtx(), uce), uce);
         b.unsetConstantErrorClass = uce;
     }
+    // The kernel's NumericInterval (Bootstrap::numericIntervalClass), pinned
+    // the same way: the only receiver __immutableIntervalFrom:to:by: accepts,
+    // whatever the global is bound to later.
+    const proto::ProtoObject* ni = g
+        ? g->getOwnAttributeDirect(rootCtx(), proto::ProtoString::createSymbol(rootCtx(), "NumericInterval"))
+        : nullptr;
+    if (ni && ni != PROTO_NONE && impl_->liveRegistry) {
+        const_cast<proto::ProtoObject*>(impl_->liveRegistry)
+            ->setAttribute(rootCtx(), ptrRegistryKey(rootCtx(), ni), ni);
+        b.numericIntervalClass = ni;
+    }
 }
 
 // F5-M1: Read, parse, compile, and execute a module file. Wraps the classes
