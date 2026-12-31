@@ -1,0 +1,15 @@
+detect:ifNone: (captures an argument) 200000 2356 ns
+inject:into: (captures an argument) 200000 3209 ns
+do: (captures an argument, writes an ivar) 200000 5275 ns
+do: (control: assigns a captured temporary) 200000 6538 ns
+VERIFIED 341700000
+detect:ifNone: (captures an argument) 200000 2749 ns
+inject:into: (captures an argument) 200000 3451 ns
+do: (captures an argument, writes an ivar) 200000 5536 ns
+do: (control: assigns a captured temporary) 200000 6768 ns
+VERIFIED 341700000
+detect:ifNone: (captures an argument) 200000 2380 ns
+inject:into: (captures an argument) 200000 3273 ns
+do: (captures an argument, writes an ivar) 200000 5536 ns
+do: (control: assigns a captured temporary) 200000 6509 ns
+VERIFIED 341700000

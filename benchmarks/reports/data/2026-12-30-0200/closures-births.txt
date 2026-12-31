@@ -1,0 +1,4 @@
+detectArg: births per 10000 calls: 0
+injectArg: births per 10000 calls: 0
+doArg: births per 10000 calls: 0
+doTemp: births per 10000 calls: 10000

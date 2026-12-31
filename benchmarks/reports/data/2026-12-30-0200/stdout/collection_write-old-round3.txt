@@ -1,0 +1,12 @@
+Array at:put: 300000 413 ns
+OrderedCollection add: 300000 403 ns
+Dictionary at:put: 300000 580 ns
+VERIFIED 2700036
+Array at:put: 300000 440 ns
+OrderedCollection add: 300000 404 ns
+Dictionary at:put: 300000 599 ns
+VERIFIED 2700036
+Array at:put: 300000 412 ns
+OrderedCollection add: 300000 403 ns
+Dictionary at:put: 300000 602 ns
+VERIFIED 2700036

@@ -1,0 +1,39 @@
+Array new: 300000 469 ns
+Array at: 300000 177 ns
+Array at:put: 300000 363 ns
+* 300000 55 ns
+\\ 300000 63 ns
+// 300000 60 ns
+rem: 300000 147 ns
+bitAnd: bitOr: 300000 73 ns
+ivar write 300000 112 ns
+send 300000 131 ns
+block value: 300000 105 ns
+perform:with: 300000 363 ns
+vm_ops ok
+Array new: 300000 447 ns
+Array at: 300000 166 ns
+Array at:put: 300000 336 ns
+* 300000 49 ns
+\\ 300000 55 ns
+// 300000 57 ns
+rem: 300000 144 ns
+bitAnd: bitOr: 300000 75 ns
+ivar write 300000 107 ns
+send 300000 122 ns
+block value: 300000 107 ns
+perform:with: 300000 342 ns
+vm_ops ok
+Array new: 300000 452 ns
+Array at: 300000 173 ns
+Array at:put: 300000 359 ns
+* 300000 52 ns
+\\ 300000 57 ns
+// 300000 59 ns
+rem: 300000 146 ns
+bitAnd: bitOr: 300000 69 ns
+ivar write 300000 108 ns
+send 300000 123 ns
+block value: 300000 107 ns
+perform:with: 300000 362 ns
+vm_ops ok

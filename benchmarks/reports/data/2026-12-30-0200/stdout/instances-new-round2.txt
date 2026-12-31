@@ -1,0 +1,21 @@
+new (bare) 300000 315 ns
+new + 4 ivars 300000 1102 ns
+subclass new + 8 ivars 300000 1760 ns
+ivar read x4, 1000 objects 300000 409 ns
+ivar write, 1000 objects 300000 458 ns
+closure create + value: 300000 248 ns
+instances ok
+new (bare) 300000 339 ns
+new + 4 ivars 300000 1171 ns
+subclass new + 8 ivars 300000 1842 ns
+ivar read x4, 1000 objects 300000 442 ns
+ivar write, 1000 objects 300000 513 ns
+closure create + value: 300000 260 ns
+instances ok
+new (bare) 300000 332 ns
+new + 4 ivars 300000 1152 ns
+subclass new + 8 ivars 300000 1777 ns
+ivar read x4, 1000 objects 300000 424 ns
+ivar write, 1000 objects 300000 466 ns
+closure create + value: 300000 252 ns
+instances ok

@@ -7,6 +7,7 @@ Runs benchmarks/micro/value_churn.st once per mode and reads its output:
   ROUND <r> <writes so far> <ms per 200000 `Array new: 4`>
   BIRTHS <before> <after>      mutable births of the churn phases only
   HANDLES <before> <after>     mutable-table handle rises of the churn phases only
+  CHECKSUM <c>                 a field of every fifth churn result, summed
   VERIFIED <rounds * per>      writes counted by the churn loops themselves
 
 For every mode the script:
@@ -18,7 +19,8 @@ For every mode the script:
   4. runs the program with LD_LIBRARY_PATH set to that directory, PROTOST_LIB
      set to the build's own standard library and the working directory set to
      the fresh directory;
-  5. checks the exit status, one ROUND line per round and VERIFIED.
+  5. checks the exit status, one ROUND line per round, CHECKSUM against
+     rounds * 5 * m(m+1)/2 (m = per // 5) and VERIFIED.
 
 It reports per mode the ratio (mean of the last two rounds) / (first round)
 and the birth and handle deltas. Verdicts:
@@ -41,7 +43,7 @@ result files and applies the verdicts to all of their modes together.
 Usage:
   python3 benchmarks/value_churn_gate.py --protost build_release/protost \\
       --libdir PROTOCORE/lib --rounds 10 --per 500000 --json OUT.json \\
-      [--mode put] [--runs-root DIR] [--stdlib DIR] [--core-version 3.7.2]
+      [--mode put] [--runs-root DIR] [--stdlib DIR] [--core-version X.Y.Z]
   python3 benchmarks/value_churn_gate.py --combine A.json B.json ... --json OUT.json
 """
 
@@ -50,6 +52,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -106,9 +109,18 @@ class MeasureError(Exception):
     pass
 
 
+def core_version_of(libdir):
+    """X.Y.Z of the single regular file libprotoCore.so.X.Y.Z in libdir."""
+    found = sorted(p.name[len("libprotoCore.so."):] for p in Path(libdir).glob("libprotoCore.so.*")
+                   if not p.is_symlink() and re.fullmatch(r"\d+\.\d+\.\d+", p.name[len("libprotoCore.so."):]))
+    if len(found) != 1:
+        sys.exit(f"cannot tell the libprotoCore version in {libdir} (found {found}); pass --core-version")
+    return found[0]
+
+
 def parse_output(text, rounds, per):
-    """(round ms list, births pair or None, handles pair or None, verified)."""
-    ms, births, handles, verified = [], None, None, None
+    """(round ms list, births pair or None, handles pair or None, verified, checksum)."""
+    ms, births, handles, verified, checksum = [], None, None, None, None
     for line in text.splitlines():
         f = line.split()
         if not f:
@@ -121,13 +133,18 @@ def parse_output(text, rounds, per):
             births = None if f[1:] == ["unavailable"] else (int(f[1]), int(f[2]))
         elif f[0] == "HANDLES":
             handles = None if f[1:] == ["unavailable"] else (int(f[1]), int(f[2]))
+        elif f[0] == "CHECKSUM":
+            checksum = int(f[1])
         elif f[0] == "VERIFIED":
             verified = int(f[1])
     if len(ms) != rounds:
         raise MeasureError(f"{len(ms)} ROUND lines, expected {rounds}")
     if verified != rounds * per:
         raise MeasureError(f"VERIFIED {verified}, expected {rounds * per}")
-    return ms, births, handles, verified
+    m = per // 5
+    if checksum != rounds * 5 * m * (m + 1) // 2:
+        raise MeasureError(f"CHECKSUM {checksum}, expected {rounds * 5 * m * (m + 1) // 2}")
+    return ms, births, handles, verified, checksum
 
 
 def measure(mode, args, stdlib):
@@ -154,7 +171,7 @@ def measure(mode, args, stdlib):
     (run_dir / "stderr.txt").write_text(p.stderr)
     if p.returncode != 0:
         raise MeasureError(f"{mode}: exit {p.returncode}; stderr: {p.stderr.strip()[:300]}")
-    ms, births, handles, verified = parse_output(p.stdout, args.rounds, args.per)
+    ms, births, handles, verified, checksum = parse_output(p.stdout, args.rounds, args.per)
     ratio = (sum(ms[-2:]) / 2) / ms[0]
     rec = {"mode": mode, "run_dir": str(run_dir), "protoCore": core,
            "protoCore_file": str(real), "rounds": args.rounds, "per": args.per,
@@ -163,7 +180,7 @@ def measure(mode, args, stdlib):
            "birth_delta": births[1] - births[0] if births else None,
            "handles": list(handles) if handles else None,
            "handle_delta": handles[1] - handles[0] if handles else None,
-           "verified": verified, "started": started,
+           "verified": verified, "checksum": checksum, "started": started,
            "load_before": [round(x, 2) for x in load_before],
            "load_after": [round(x, 2) for x in load_after],
            "competitors_after": competitors_running()}
@@ -217,8 +234,9 @@ def main():
     ap.add_argument("--json", required=True)
     ap.add_argument("--runs-root", default=None,
                     help="where the fresh copies go (default: gate-runs under $TMPDIR)")
-    ap.add_argument("--core-version", default="3.7.2",
-                    help="the libprotoCore version the copy must resolve to")
+    ap.add_argument("--core-version", default=None,
+                    help="the libprotoCore version the copy must resolve to "
+                         "(default: X.Y.Z of the one libprotoCore.so.X.Y.Z in --libdir)")
     ap.add_argument("--combine", nargs="+", metavar="JSON",
                     help="apply the verdicts to the modes of earlier result files")
     args = ap.parse_args()
@@ -243,6 +261,8 @@ def main():
         ap.error("--protost and --libdir are required unless --combine is given")
     args.protost = str(Path(args.protost).resolve())
     args.libdir = str(Path(args.libdir).resolve())
+    if args.core_version is None:
+        args.core_version = core_version_of(args.libdir)
     args.runs_root = Path(args.runs_root or Path(os.environ.get("TMPDIR", "/tmp")) / "gate-runs").resolve()
     stdlib = Path(args.stdlib).resolve() if args.stdlib else Path(args.protost).parent.parent / "lib"
     if not (stdlib / "kernel" / "00-manifest.txt").is_file():
