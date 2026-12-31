@@ -209,6 +209,54 @@ are read-only, `Association`s are values, `setInstVar:from:to:` is removed and
   cascade, an inlined `to:do:` or `ifNotNil:`, an inlined block's
   temporaries or `doYielding:` overwrote it or read it (STATUS S54, also in
   0.19.3).
+- Found by the final review of this release, before it shipped:
+  - `ValueMap withAll:` and a value's `withAll:` kept the key and value
+    pairs read from the argument's `Association`s as raw pointers while user
+    code ran (`=`, `hash`, a pre-birth `initialize`). A user subclass of
+    `Association` is mutable (D77), so that code could empty one and a
+    collection free its old value: under `PROTOCORE_HEAP_LIMIT_CELLS` the
+    `ValueMap` case crashed. The pairs are now gathered into one pinned
+    immutable list before any user code runs.
+  - `reversed`, `reverse`, `with:collect:`, `withIndexCollect:`, `sorted`
+    and `sorted:` of a `ValueSequence` answered a mutable `Array` (built
+    through an `OrderedCollection`); they answer a `ValueSequence` and make
+    no mutable. `reversed` of an `Array` or an `Interval` still answers an
+    `Array`.
+  - `ValueSequence newChild` (and `ValueMap`, `ValueSet`) answered a mutable
+    child of the kernel class; it signals VC2, as subclassing one does.
+  - The private, compiler-emitted `__declareValueClass:fields:derived:`
+    converted an existing mutable class, live mutable instances included,
+    into a value class; it now declares only a class a value-class
+    declaration built, or redeclares a value class.
+  - `sort:` and `sort` on a literal `Array` ran the comparison block before
+    refusing; the refusal comes first.
+  - A declaration checks the `withX:` of every field against a user's
+    method (V8), inherited fields included, so a subclass's `withW:` written
+    before its superclass gained `w` no longer shadows the generated update.
+  - With a debugger attached, the `Association` subclass `new` sends an
+    empty `initialize` too, so a breakpoint in it is hit, as with the
+    frame-free `new`.
+  - A pre-birth `initialize` installed as the `initialize` of another value
+    class with the same fields (through the private `__installMethod:as:`)
+    is refused.
+  - An empty modifier clause on `valueSubclass:` (`atomicNames: ''`) and an
+    empty `derivedNames: ''` on `subclass:` are refused (V4, V19): the
+    clause, not its names, is what is refused.
+  - V9 for an `initialize` compiled for other fields (a later declaration
+    of the class in the same module) names both field lists.
+  - `ValueSequence withAll:`, `withAll:` and `,` take a `ByteArray`, as
+    `Array withAll:` does; `ValueSet union:` names `union:` in its refusal;
+    `ValueMap copyWith: anAssociation` answers the map with that entry
+    (it named `add:`); the class object `Association` is not taken for an
+    `Association` (V17, VC3); an `Interval` that does not understand `at:`
+    is refused rather than read as nils.
+  - `Smalltalk __mutableBirthCount` answers protoCore's raw counter: only
+    differences of two readings mean anything (as every caller uses it). The
+    runtime no longer copies protoCore's internal layout of a mutable
+    reference.
+  - A value birth no longer interns the construction-cache key or builds the
+    class name unless it fails, and `withX:` compares field keys by spelling
+    instead of interning one per call.
 
 ### Performance
 

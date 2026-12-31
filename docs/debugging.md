@@ -431,7 +431,7 @@ part of the language, and their names or meaning may change in any release.
 
 | Selector | C++ function | What it counts |
 |----------|--------------|----------------|
-| `Smalltalk __mutableBirthCount` | `protoST::mutableBirthCount(ctx)` | Mutable objects born in this `ProtoSpace` so far, written or not, on every thread. It never decreases. |
+| `Smalltalk __mutableBirthCount` | `protoST::mutableBirthCount(ctx)` | A counter that grows by one for every mutable object born in this `ProtoSpace`, written or not, on every thread. It never decreases. Its absolute value carries protoCore's internal encoding and means nothing. |
 | `Smalltalk __mutableHandleCount` | `protoST::mutableHandleCount(ctx)` | Entries in protoCore's global mutable table: mutables that were written and whose entry has not been released. A mutable that was never written has no entry. |
 
 Both answer an Integer. Measure a difference, never an absolute value:

@@ -462,13 +462,13 @@ send 4,004 readings to one `Sensor` at the same time, and the final `count`
 is 4,004: every `record:` built on the latest version, so no update was lost
 (a lost one would leave the count short). Three properties come for free:
 
-- **Readers see one whole version.** `s snapshot` answers a `Bounds` that
-  passed `initialize`; it can never mix the `low` of one version with the
-  `high` of another.
+- **Readers see one whole version.** `s snapshot` answers a `Track` that
+  passed `initialize`, with the `Bounds` it holds; a reader can never mix
+  the `low` of one version with the `high` or the `count` of another.
 - **Writers never lose an update.** When two writers race, the loser's
   compare-and-swap fails and `update:with:` runs its block again on the newer
   version. That is why the block must be *pure*: it only computes a value.
-- **A version can be kept for ever.** A reader may hold the `Bounds` it read
+- **A version can be kept for ever.** A reader may hold the `Track` it read
   as long as it likes; nobody can change it under its feet.
 
 ### A collection that is a value: a `ValueMap` index
@@ -593,7 +593,8 @@ $ ./build/protost drift.st
 3. **`associationsDo:` where `keysAndValuesDo:` will do.** This one makes
    no mutable, so the script does not count it. Both visit every entry of a
    `Dictionary` or a `ValueMap`, but `associationsDo:` (and `associations`)
-   makes one extra `Association` object per entry. Since 0.20.0 an
+   makes one extra `Association` object per entry (`associations` also
+   answers a mutable `Array`). Since 0.20.0 an
    `Association` is a value, not a mutable, but it is still an object per
    entry for nothing: `keysAndValuesDo: [:k :v | …]` makes none.
 4. **A value holding a mutable collection.** Immutability is *shallow*: a

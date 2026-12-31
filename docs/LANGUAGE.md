@@ -302,7 +302,8 @@ every write: `at:put:`, `sort`, `sort:`, `replaceFrom:to:with:` and
 `replaceFrom:to:with:startingAt:` signal `ModificationForbidden`
 with the text `a literal Array is read-only: at:put: cannot change it; send
 copy for a writable Array` (the selector varies: it names the message
-sent), and nothing is written. A nested literal is
+sent), and nothing is written. `sort:` is refused before it compares
+anything, so its block never runs. A nested literal is
 read-only too. Every read, `class`, `=`, `hash`, printing and iteration are
 those of any `Array`, and a literal creates no mutable object. `copy` (and
 `collect:`, `select:`, `,`, `asArray`, `sorted`) answers a new, writable
@@ -1868,10 +1869,10 @@ declaration runs, except V4 and V19, which are compile errors and append
 | V1 | the superclass has instance variables and is not a value class | `the value class P3 needs a value class or a class without instance variables as its superclass; Base declares 'a'` |
 | V2 | a `uses:` / `addBehavior:` mixin has instance variables | `the value class P cannot use Tagged: it declares instance variables ('tag')` |
 | V3 | `subclass:` on a value class (or a value class as a mixin of a mutable class) | `P is a value class: subclass it with valueSubclass:` |
-| V4 | a modifier clause on `valueSubclass:` | `the value class P cannot declare atomicNames:: every field of a value is fixed at birth` |
+| V4 | a modifier clause on `valueSubclass:`, even one whose string names nothing | `the value class P cannot declare atomicNames:: every field of a value is fixed at birth` |
 | V7 | a field hides an `Object` selector, two fields generate one selector, or a field is named `all` | `the value class P cannot name a field 'hash': its reader would hide Object>>hash`; `the value class P cannot name the fields 'x' and 'X': both generate withX:`; `the value class P cannot name a field 'all': its withAll: would collide with the generated withAll:` |
 | V18 | a superclass with a native representation | `the value class Ids cannot inherit from Array: its instances have a native representation; hold one in a field instead` |
-| V19 | `derivedNames:` on `subclass:` | `derivedNames: is a clause of valueSubclass: only; Account is declared with subclass:` |
+| V19 | `derivedNames:` on `subclass:`, even `derivedNames: ''` | `derivedNames: is a clause of valueSubclass: only; Account is declared with subclass:` |
 | V20 | a redeclaration with the other kind | `P is already declared as a value class; a class keeps the kind it was declared with` (or `… as a mutable class; …`) |
 
 #### 4.14.2 The generated protocol
@@ -2051,7 +2052,7 @@ analysis (§4.5) for a value class, since nothing is assigned.
 
 | Id | When | Kind | Text |
 |---|---|---|---|
-| V9 | `initialize` for a value class the compiler could not identify | install error | `initialize of the value class K must be compiled with its class declaration in view (line N)` |
+| V9 | `initialize` for a value class the compiler could not identify, or compiled for other fields than the class has when it is installed | install error | `initialize of the value class K must be compiled with its class declaration in view (line N)`; in the second case the text names both field lists before ` (line N)`: `…; it was compiled for the fields 'x y z', and K has 'x y'` (a later declaration of `K` in the same module, or a chain seen only in part) |
 | V10 | `self`, `super` or `thisContext` in a value class's `initialize` | compile error | `self is not available in initialize of the value class Pt: the value does not exist yet (line N)` |
 | V11 | `initialize` sent to a value | `Error` | `initialize of the value class Pt runs only before birth, from x:y:` |
 | V21 | a construction after a redeclaration with other fields left the class's `initialize` compiled for the old ones | `Error` | `the initialize of the value class Pt was compiled for other fields than it has now; define it again` |
@@ -2087,7 +2088,11 @@ A value never changes; an update answers a new value (spec §5.4).
   every named value is identical, or the collection is empty.
 - **Neither can be redefined** (V8): a method under one of their selectors
   is a compile error for a class the compiler can see, and an install error
-  for any other.
+  for any other. A declaration also refuses a method the class already holds
+  under the `withX:` of any of its fields, an inherited one included: a
+  subclass's `withW:` written before its superclass gained the field `w` is
+  refused when the subclass is declared again, which it must be before it
+  makes a value.
 
 Several fields that must change together change with `withAll:`, not with
 chained `withX:`. Each `withX:` is a birth, and each birth is validated, so a
@@ -2142,7 +2147,9 @@ argument is itself a value and makes none to build.
   compared. **`hash`** folds the class's identity hash with each non-derived
   field's `hash`, so `=` values have equal hashes within a run. Values work
   as `Dictionary` keys and `Set` elements. Two constructions with equal
-  fields are `=` but not `==`: values are not interned.
+  fields are `=` but not `==`: values are not interned. `=` has no identity
+  shortcut, as Pharo's field-wise `=` has none: a value whose field is not
+  `=` to itself (a Float NaN) is not `=` to itself either.
 - **`copy` and `shallowCopy` answer the receiver.** A value never changes, so
   a copy is indistinguishable from it, as with a `String` or a number.
 - **`deepCopy`** answers a new value of the same class, built through the
@@ -3412,8 +3419,9 @@ Three rules hold for every value collection:
   a refusal is never a silent no-op.
 
 A value collection cannot be subclassed: `subclass:` and `valueSubclass:` on
-one signal `ValueSequence cannot be subclassed; hold one in a field of a
-value class instead` (`ValueMap` and `ValueSet` alike). A program that wants
+one, and `newChild` (the prototype derivation), signal `ValueSequence cannot
+be subclassed; hold one in a field of a value class instead` (`ValueMap` and
+`ValueSet` alike). A program that wants
 a named kind of sequence or map holds one in a field of a value class. The
 three names are reserved: `Object subclass: #ValueMap` signals the same
 error.
@@ -3467,8 +3475,18 @@ interned: whether two empty sequences are `==` is not promised.
 The reads are `at:`, `first`, `last`, `size`, `isEmpty`, `notEmpty`,
 `includes:`, `indexOf:`, and the iteration protocol of §9.2 (`do:`,
 `collect:`, `select:`, `inject:into:`, `detect:` …). `collect:`, `select:`,
-`reject:` and `,` answer a `ValueSequence`. An index out of range signals
-`SubscriptOutOfBounds`, as `Array at:` does.
+`reject:` and `,` answer a `ValueSequence`, and so do the derived results
+`reversed` (and its alias `reverse`, which answers a reversed copy, not an
+in-place reversal), `with:collect:`, `withIndexCollect:`, `sorted` and
+`sorted:` (a stable sort, by `<=` or by the block): none of them makes a
+mutable on the way. An index out of range signals `SubscriptOutOfBounds`, as
+`Array at:` does.
+
+```smalltalk
+#{ 3. 1. 2 } reversed printString                "=> 'a ValueSequence(2 1 3)'"
+(#{ 3. 1. 2 } sorted: [ :a :b | a >= b ]) class  "=> ValueSequence"
+(#{ 1. 2 } with: #(10 20) collect: [ :a :b | a + b ]) asArray  "=> #(11 22)"
+```
 
 The updates (indices are 1-based; each answers a new sequence):
 
@@ -3534,6 +3552,7 @@ Conversions:
 |---|---|---|---|
 | `asValueSequence` | `Array`, `OrderedCollection` (and `SortedCollection`), `Bag` | a `ValueSequence` sharing the snapshot | O(1) |
 | `asValueSequence` | `Set`, `Dictionary` (its values), `Interval`, a `String` or `Symbol` (its characters) | its elements in iteration order | O(n) |
+| `ValueSequence withAll:`, `withAll:`, `,` | a `ByteArray` (immutable; each byte a SmallInteger) | its bytes in order | O(n) |
 | `asValueSequence` | a `ValueSequence` | the receiver | 0 |
 | `asArray`, `asOrderedCollection` | `ValueSequence` | a new mutable collection sharing the snapshot | O(1) |
 
@@ -3587,7 +3606,9 @@ values, as a `Dictionary`'s derived results lose the keys.
 
 `withAt: key put: value` answers the receiver when the value at that key is
 already `==` to `value`, and `withAll:` when nothing changes (an empty
-collection included).
+collection included). `copyWith: anAssociation` is `withAt: anAssociation
+key put: anAssociation value`, as a `Dictionary`'s copy adds the
+`Association`.
 
 ```smalltalk
 | m n |
@@ -3640,7 +3661,7 @@ protocol of §9.2; `collect:`, `select:` and `reject:` answer a `ValueSet`.
 |---|---|
 | `with: x` | the set including `x`; the receiver when an `=` element is present |
 | `without: x` | the set without `x`; the receiver when `x` is absent |
-| `withAll: aCollection`, `union: aCollection` | the set including every element; the receiver when all are present |
+| `withAll: aCollection`, `union: aCollection` | the set including every element; the receiver when all are present; a refusal names the message sent |
 | `intersection: aCollection` / `difference: aCollection` | the elements also / not in `aCollection`, as a `ValueSet` |
 
 ```smalltalk
