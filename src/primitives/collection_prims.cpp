@@ -613,7 +613,8 @@ bool computedIntervalElements(STRuntime& rt, proto::ProtoContext* ctx, const pro
 //
 // Builds a fresh lazy Interval: an immutable child of `intervalProto` carrying
 // the three integer bounds, written in one setAttributes (addendum §5.5: the
-// language cannot write an Interval, so it needs no mutable). No `__data__` — elements are computed on demand.
+// language cannot write an Interval, so it needs no mutable). No `__data__` —
+// elements are computed on demand.
 // Exposed (non-anonymous) so `Number>>to:` / `to:by:` can call it.
 const proto::ProtoObject* makeIntervalInstance(STRuntime& rt,
                                                proto::ProtoContext* ctx,
