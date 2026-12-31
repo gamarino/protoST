@@ -567,8 +567,12 @@ const proto::ProtoObject* prim_StrAsSymbol(STRuntime&, proto::ProtoContext* ctx,
                                            const proto::ProtoObject* r,
                                            const proto::ProtoObject* const*, int) {
     // intern works on the string's content, so a NUL does not end the name
-    // (createSymbol would read a C string).
-    return reinterpret_cast<const proto::ProtoObject*>(r->asString(ctx)->intern(ctx));
+    // (createSymbol would read a C string). A receiver that inherits this
+    // primitive without being a string cell (`String newChild`) has no
+    // content to intern, so it is refused rather than answered nil.
+    const proto::ProtoString* s = r && r != PROTO_NONE ? r->asString(ctx) : nullptr;
+    if (!s) throw NativeError("asSymbol expects a String or Symbol receiver");
+    return reinterpret_cast<const proto::ProtoObject*>(s->intern(ctx));
 }
 
 const proto::ProtoObject* prim_SymAsString(STRuntime&, proto::ProtoContext* ctx,

@@ -11,7 +11,8 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   a `String` nor a `Symbol`, instead of converting it: `'' = 7`, `'' = nil`,
   `'' = #()` and `'' = $a` were true, while their mirrors (`7 = ''`) were
   false (STATUS S55; also in 0.19.3). `'abc' = #abc` stays true. A `String
-  newChild`, which has no content, is equal to itself only. An audit of every
+  newChild`, which has no content, is equal to itself only, and its `asSymbol`
+  signals an error instead of answering nil. An audit of every
   primitive that reads an argument as a string found no other site that
   treats a non-string as the empty string: each one refuses it.
 

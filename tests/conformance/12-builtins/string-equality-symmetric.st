@@ -38,6 +38,10 @@ check value: 'String newChild = empty' value: (blank = '') value: false.
 check value: 'String newChild ~= empty' value: (blank ~= '') value: true.
 check value: 'String newChild = itself' value: (blank = blank) value: true.
 check value: 'String newChild = another' value: (blank = String newChild) value: false.
+"Nor can it be interned: asSymbol signals instead of answering nil."
+check value: 'String newChild asSymbol'
+  value: ([blank asSymbol. 'answered'] on: Error do: [:e | e messageText])
+  value: 'asSymbol expects a String or Symbol receiver'.
 values := {
   ''. 'abc'. 'ab' , 'c'. #abc. 'abcdefghij'. #abcdefghij.
   7. 1.0. nil. $a. #(). ByteArray new: 0 }.
