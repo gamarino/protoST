@@ -1,0 +1,10 @@
+startup                  old     30.3 ms  new     32.8 ms
+int_sum_loop             old     43.5 ms  new     40.5 ms
+fib                      old     68.0 ms  new     68.9 ms
+list_append              old     34.1 ms  new     36.0 ms
+str_concat               old     33.6 ms  new     33.6 ms
+attr_lookup              old     45.6 ms  new     48.0 ms
+range_iterate            old     34.9 ms  new     36.9 ms
+exception_latency        old    355.3 ms  new    325.8 ms
+
+All runs verified.

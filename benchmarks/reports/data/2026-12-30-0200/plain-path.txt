@@ -1,0 +1,20 @@
+startup                  old     30.9 ms  new     32.9 ms
+int_sum_loop             old     44.4 ms  new     42.4 ms
+fib                      old     72.7 ms  new     69.8 ms
+list_append              old     34.2 ms  new     34.9 ms
+str_concat               old     31.8 ms  new     34.2 ms
+attr_lookup              old     45.5 ms  new     48.5 ms
+range_iterate            old     36.3 ms  new     36.3 ms
+exception_latency        old    355.3 ms  new    328.4 ms
+parallel_speedup pool    old     60.1 ms  new     63.8 ms
+parallel_speedup w=1     old    109.6 ms  new    106.2 ms
+cooperative_yield w=2    old    102.3 ms  new    101.7 ms
+message_throughput       old     47.5 ms  new     47.9 ms
+saturation_big w=1       old    399.5 ms  new    357.6 ms
+saturation_big w=2       old    224.4 ms  new    211.1 ms
+saturation_big w=3       old    178.3 ms  new    155.3 ms
+saturation_big w=4       old    162.7 ms  new    127.0 ms
+saturation_big w=5       old    129.3 ms  new    114.9 ms
+saturation_big w=6       old    138.4 ms  new    122.4 ms
+
+All runs verified.

@@ -1,0 +1,13 @@
+1  detect: capturing an argument (C1)
+0  inner block captures the outer parameter (C1)
+1  temporary assigned once before its block (C1)
+0  literal #(1 2 3) (C2)
+0  k -> k (C3)
+0  Association key:value: (C3)
+10000  d associations, one entry (C3)
+0  (1 to: k + 1) not inlined (C4)
+0  #{ k. k } (C5)
+10001  control: temporary assigned inside its block
+10001  control: temporary assigned after its block
+10000  control: brace {k. k}
+10000  control: Array new: 2

@@ -1,0 +1,60 @@
+origin2-old-20-2.txt: per commit (2 measured), total 5711
+    1936.5   33.9%  captured-variable environment (MAKE_CAPTURED)
+       964   16.9%  MAKE_ARRAY (literal #() and brace {})
+       792   13.9%  instance (basicNew/new from template)
+     613.5   10.7%  asArray result
+       318    5.6%  Association
+       308    5.4%  OrderedCollection new
+     201.5    3.5%  copy/shallowCopy
+     193.5    3.4%  collect:/select:/reject:/, result
+       175    3.1%  String split to Array
+      75.5    1.3%  Dictionary/Set new
+      71.5    1.3%  Array other (new:, with:, primitives)
+        59    1.0%  Interval
+         2    0.0%  other: ProtoObject::newChild <- protoST::STRuntime::newFuture <- protoST::ExecutionEngine::runLoop
+         1    0.0%  other: ProtoObject::newChild <- protoST::STRuntime::newFuture <- protoST::translateNativeException<protoST::Execution
+  phases: {'1begin': 2.0, '2create': 1759.0, '3update': 801.0, '4commit': 3077.0, '5between': 72.0}
+origin2-old-20-2-run2.txt: per commit (2 measured), total 5764.5
+    1956.5   33.9%  captured-variable environment (MAKE_CAPTURED)
+     968.5   16.8%  MAKE_ARRAY (literal #() and brace {})
+       800   13.9%  instance (basicNew/new from template)
+       619   10.7%  asArray result
+       323    5.6%  Association
+       311    5.4%  OrderedCollection new
+       203    3.5%  copy/shallowCopy
+       194    3.4%  collect:/select:/reject:/, result
+       178    3.1%  String split to Array
+        76    1.3%  Dictionary/Set new
+        72    1.2%  Array other (new:, with:, primitives)
+      60.5    1.0%  Interval
+         2    0.0%  other: ProtoObject::newChild <- protoST::STRuntime::newFuture <- protoST::ExecutionEngine::runLoop
+         1    0.0%  other: ProtoObject::newChild <- protoST::STRuntime::newFuture <- protoST::translateNativeException<protoST::Execution
+  phases: {'1begin': 2.0, '2create': 1767.5, '3update': 801.0, '4commit': 3122.0, '5between': 72.0}
+origin2-new-20-2.txt: per commit (2 measured), total 3320
+       809   24.4%  instance (basicNew/new from template)
+     628.5   18.9%  asArray result
+       473   14.2%  MAKE_ARRAY (literal #() and brace {})
+       361   10.9%  captured-variable environment (MAKE_CAPTURED)
+     317.5    9.6%  OrderedCollection new
+     204.5    6.2%  copy/shallowCopy
+     194.5    5.9%  collect:/select:/reject:/, result
+       180    5.4%  String split to Array
+      76.5    2.3%  Dictionary/Set new
+      72.5    2.2%  Array other (new:, with:, primitives)
+         2    0.1%  other: ProtoObject::newChild <- protoST::STRuntime::newFuture <- protoST::ExecutionEngine::runLoop
+         1    0.0%  other: ProtoObject::newChild <- protoST::STRuntime::newFuture <- protoST::translateNativeException<protoST::Execution
+  phases: {'1begin': 2.0, '2create': 951.5, '3update': 401.0, '4commit': 1923.0, '5between': 42.5}
+origin2-new-20-2-run2.txt: per commit (2 measured), total 3364.5
+     820.5   24.4%  instance (basicNew/new from template)
+       636   18.9%  asArray result
+     478.5   14.2%  MAKE_ARRAY (literal #() and brace {})
+     366.5   10.9%  captured-variable environment (MAKE_CAPTURED)
+     321.5    9.6%  OrderedCollection new
+     208.5    6.2%  copy/shallowCopy
+       195    5.8%  collect:/select:/reject:/, result
+       185    5.5%  String split to Array
+        77    2.3%  Dictionary/Set new
+        73    2.2%  Array other (new:, with:, primitives)
+         2    0.1%  other: ProtoObject::newChild <- protoST::STRuntime::newFuture <- protoST::ExecutionEngine::runLoop
+         1    0.0%  other: ProtoObject::newChild <- protoST::STRuntime::newFuture <- protoST::translateNativeException<protoST::Execution
+  phases: {'1begin': 2.0, '2create': 958.0, '3update': 401.0, '4commit': 1961.0, '5between': 42.5}

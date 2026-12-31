@@ -1,0 +1,32 @@
+  cells per operation (addendum 4.10)
+    W: ValueSequence new: 2
+    W + list: ValueSequence with:with:: 2
+    value class birth, 2 fields: 1
+    value class birth, 6 fields: 2
+    value class withA:: 1
+    n=2 ValueSequence withAt:put:: 2
+    n=2 ValueSequence with:: 2
+    n=2 ValueSequence withoutAt:: 2
+    n=2 ValueMap withAt:put: (new key): 3
+    n=2 identity-rule withAt:put:: 0
+    n=2 Array asValueSequence (sharing): 1
+    n=5 ValueSequence withAt:put:: 2
+    n=5 ValueSequence with:: 3
+    n=5 ValueSequence withoutAt:: 2
+    n=5 ValueMap withAt:put: (new key): 8
+    n=5 identity-rule withAt:put:: 0
+    n=5 Array asValueSequence (sharing): 1
+    n=100 ValueSequence withAt:put:: 5
+    n=100 ValueSequence with:: 3
+    n=100 ValueSequence withoutAt:: 7
+    n=100 ValueMap withAt:put: (new key): 12
+    n=100 identity-rule withAt:put:: 0
+    n=100 Array asValueSequence (sharing): 1
+    n=10000 ValueSequence withAt:put:: 8
+    n=10000 ValueSequence with:: 3
+    n=10000 ValueSequence withoutAt:: 13
+    n=10000 ValueMap withAt:put: (new key): 19
+    n=10000 identity-rule withAt:put:: 0
+    n=10000 Array asValueSequence (sharing): 1
+
+===============================================================================

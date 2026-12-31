@@ -1,0 +1,642 @@
+{
+ "date": "2026-12-30T22:23:06",
+ "host": "DEV12",
+ "kernel": "7.0.0-56-generic",
+ "runs": 3,
+ "warmup": 1,
+ "builds": [
+  {
+   "label": "old",
+   "path": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/ref-0193/build_release/protost",
+   "version": "protoST 0.19.3",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+   "libdir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib"
+  },
+  {
+   "label": "new",
+   "path": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/build_release/protost",
+   "version": "protoST 0.19.3",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+   "libdir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib"
+  }
+ ],
+ "workloads": [
+  {
+   "name": "startup",
+   "env": {},
+   "expected": 42,
+   "samples": {
+    "old": [
+     {
+      "ms": 32.3,
+      "rss_kb": 28572,
+      "user_ms": 14.84,
+      "sys_ms": 19.08,
+      "load": 2.06,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 30.29,
+      "rss_kb": 28392,
+      "user_ms": 17.94,
+      "sys_ms": 13.72,
+      "load": 2.06,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 30.27,
+      "rss_kb": 28556,
+      "user_ms": 17.49,
+      "sys_ms": 14.4,
+      "load": 2.06,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ],
+    "new": [
+     {
+      "ms": 32.52,
+      "rss_kb": 29664,
+      "user_ms": 18.07,
+      "sys_ms": 16.06,
+      "load": 2.06,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 33.17,
+      "rss_kb": 29304,
+      "user_ms": 18.3,
+      "sys_ms": 16.26,
+      "load": 2.06,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 32.82,
+      "rss_kb": 29300,
+      "user_ms": 19.45,
+      "sys_ms": 14.33,
+      "load": 2.06,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ]
+   },
+   "median_ms": {
+    "old": 30.29,
+    "new": 32.82
+   },
+   "median_rss_kb": {
+    "old": 28556,
+    "new": 29304
+   },
+   "median_cpu_ms": {
+    "old": 31.89,
+    "new": 34.129999999999995
+   }
+  },
+  {
+   "name": "int_sum_loop",
+   "env": {},
+   "expected": 4999950000,
+   "samples": {
+    "old": [
+     {
+      "ms": 45.08,
+      "rss_kb": 28908,
+      "user_ms": 26.64,
+      "sys_ms": 20.5,
+      "load": 2.06,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 42.09,
+      "rss_kb": 28600,
+      "user_ms": 24.48,
+      "sys_ms": 19.38,
+      "load": 2.06,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 43.46,
+      "rss_kb": 28676,
+      "user_ms": 25.9,
+      "sys_ms": 19.68,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ],
+    "new": [
+     {
+      "ms": 40.29,
+      "rss_kb": 29772,
+      "user_ms": 30.26,
+      "sys_ms": 12.1,
+      "load": 2.06,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 45.43,
+      "rss_kb": 29768,
+      "user_ms": 31.75,
+      "sys_ms": 15.36,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 40.52,
+      "rss_kb": 29612,
+      "user_ms": 28.69,
+      "sys_ms": 13.85,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ]
+   },
+   "median_ms": {
+    "old": 43.46,
+    "new": 40.52
+   },
+   "median_rss_kb": {
+    "old": 28676,
+    "new": 29768
+   },
+   "median_cpu_ms": {
+    "old": 45.58,
+    "new": 42.54
+   }
+  },
+  {
+   "name": "fib",
+   "env": {},
+   "expected": 75025,
+   "samples": {
+    "old": [
+     {
+      "ms": 65.78,
+      "rss_kb": 28632,
+      "user_ms": 50.23,
+      "sys_ms": 17.43,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 68.29,
+      "rss_kb": 28664,
+      "user_ms": 51.77,
+      "sys_ms": 18.27,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 68.05,
+      "rss_kb": 28612,
+      "user_ms": 53.24,
+      "sys_ms": 16.07,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ],
+    "new": [
+     {
+      "ms": 67.96,
+      "rss_kb": 29156,
+      "user_ms": 54.29,
+      "sys_ms": 16.09,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 68.92,
+      "rss_kb": 29388,
+      "user_ms": 55.88,
+      "sys_ms": 14.97,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 71.25,
+      "rss_kb": 29280,
+      "user_ms": 54.64,
+      "sys_ms": 18.55,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ]
+   },
+   "median_ms": {
+    "old": 68.05,
+    "new": 68.92
+   },
+   "median_rss_kb": {
+    "old": 28632,
+    "new": 29280
+   },
+   "median_cpu_ms": {
+    "old": 69.31,
+    "new": 70.85000000000001
+   }
+  },
+  {
+   "name": "list_append",
+   "env": {},
+   "expected": 10000,
+   "samples": {
+    "old": [
+     {
+      "ms": 34.08,
+      "rss_kb": 28356,
+      "user_ms": 20.83,
+      "sys_ms": 14.25,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 34.41,
+      "rss_kb": 28816,
+      "user_ms": 18.05,
+      "sys_ms": 18.05,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 33.79,
+      "rss_kb": 28580,
+      "user_ms": 20.0,
+      "sys_ms": 16.0,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ],
+    "new": [
+     {
+      "ms": 36.91,
+      "rss_kb": 29492,
+      "user_ms": 21.71,
+      "sys_ms": 17.19,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 36.01,
+      "rss_kb": 29252,
+      "user_ms": 25.78,
+      "sys_ms": 12.38,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 35.12,
+      "rss_kb": 29392,
+      "user_ms": 19.05,
+      "sys_ms": 18.05,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ]
+   },
+   "median_ms": {
+    "old": 34.08,
+    "new": 36.01
+   },
+   "median_rss_kb": {
+    "old": 28580,
+    "new": 29392
+   },
+   "median_cpu_ms": {
+    "old": 36.0,
+    "new": 38.160000000000004
+   }
+  },
+  {
+   "name": "str_concat",
+   "env": {},
+   "expected": 2000,
+   "samples": {
+    "old": [
+     {
+      "ms": 31.12,
+      "rss_kb": 28668,
+      "user_ms": 17.35,
+      "sys_ms": 15.42,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 33.65,
+      "rss_kb": 28736,
+      "user_ms": 20.69,
+      "sys_ms": 14.78,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 33.89,
+      "rss_kb": 28496,
+      "user_ms": 21.18,
+      "sys_ms": 12.89,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ],
+    "new": [
+     {
+      "ms": 33.4,
+      "rss_kb": 29416,
+      "user_ms": 19.62,
+      "sys_ms": 15.49,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 33.62,
+      "rss_kb": 29372,
+      "user_ms": 21.23,
+      "sys_ms": 14.47,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 33.61,
+      "rss_kb": 29504,
+      "user_ms": 19.44,
+      "sys_ms": 16.37,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ]
+   },
+   "median_ms": {
+    "old": 33.65,
+    "new": 33.61
+   },
+   "median_rss_kb": {
+    "old": 28668,
+    "new": 29416
+   },
+   "median_cpu_ms": {
+    "old": 34.07,
+    "new": 35.7
+   }
+  },
+  {
+   "name": "attr_lookup",
+   "env": {},
+   "expected": 600000,
+   "samples": {
+    "old": [
+     {
+      "ms": 45.63,
+      "rss_kb": 28724,
+      "user_ms": 30.89,
+      "sys_ms": 16.94,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 46.41,
+      "rss_kb": 28648,
+      "user_ms": 33.06,
+      "sys_ms": 14.93,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 45.14,
+      "rss_kb": 28756,
+      "user_ms": 28.46,
+      "sys_ms": 18.65,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ],
+    "new": [
+     {
+      "ms": 48.04,
+      "rss_kb": 29568,
+      "user_ms": 31.23,
+      "sys_ms": 19.52,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 44.86,
+      "rss_kb": 29668,
+      "user_ms": 32.55,
+      "sys_ms": 14.24,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 49.0,
+      "rss_kb": 29772,
+      "user_ms": 33.03,
+      "sys_ms": 18.35,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ]
+   },
+   "median_ms": {
+    "old": 45.63,
+    "new": 48.04
+   },
+   "median_rss_kb": {
+    "old": 28724,
+    "new": 29668
+   },
+   "median_cpu_ms": {
+    "old": 47.83,
+    "new": 50.75
+   }
+  },
+  {
+   "name": "range_iterate",
+   "env": {},
+   "expected": 100000,
+   "samples": {
+    "old": [
+     {
+      "ms": 35.05,
+      "rss_kb": 28408,
+      "user_ms": 20.87,
+      "sys_ms": 15.65,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 34.79,
+      "rss_kb": 28892,
+      "user_ms": 20.93,
+      "sys_ms": 15.7,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 34.89,
+      "rss_kb": 28384,
+      "user_ms": 18.65,
+      "sys_ms": 17.62,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ],
+    "new": [
+     {
+      "ms": 35.3,
+      "rss_kb": 29312,
+      "user_ms": 18.98,
+      "sys_ms": 17.98,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 37.17,
+      "rss_kb": 29612,
+      "user_ms": 28.97,
+      "sys_ms": 10.35,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 36.91,
+      "rss_kb": 29272,
+      "user_ms": 24.09,
+      "sys_ms": 14.67,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ]
+   },
+   "median_ms": {
+    "old": 34.89,
+    "new": 36.91
+   },
+   "median_rss_kb": {
+    "old": 28408,
+    "new": 29312
+   },
+   "median_cpu_ms": {
+    "old": 36.52,
+    "new": 38.76
+   }
+  },
+  {
+   "name": "exception_latency",
+   "env": {},
+   "expected": 50000,
+   "samples": {
+    "old": [
+     {
+      "ms": 355.26,
+      "rss_kb": 61660,
+      "user_ms": 324.78,
+      "sys_ms": 32.08,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 358.21,
+      "rss_kb": 61668,
+      "user_ms": 324.48,
+      "sys_ms": 35.16,
+      "load": 1.9,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 338.9,
+      "rss_kb": 61540,
+      "user_ms": 301.25,
+      "sys_ms": 40.17,
+      "load": 1.9,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ],
+    "new": [
+     {
+      "ms": 325.0,
+      "rss_kb": 50536,
+      "user_ms": 303.37,
+      "sys_ms": 24.11,
+      "load": 1.97,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 329.18,
+      "rss_kb": 50248,
+      "user_ms": 297.8,
+      "sys_ms": 32.98,
+      "load": 1.9,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     },
+     {
+      "ms": 325.78,
+      "rss_kb": 50468,
+      "user_ms": 294.33,
+      "sys_ms": 33.81,
+      "load": 1.9,
+      "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib/libprotoCore.so.5",
+      "contenders": []
+     }
+    ]
+   },
+   "median_ms": {
+    "old": 355.26,
+    "new": 325.78
+   },
+   "median_rss_kb": {
+    "old": 61660,
+    "new": 50468
+   },
+   "median_cpu_ms": {
+    "old": 356.85999999999996,
+    "new": 328.14
+   }
+  }
+ ],
+ "failures": []
+}

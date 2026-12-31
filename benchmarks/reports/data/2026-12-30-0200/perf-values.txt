@@ -1,0 +1,37 @@
+round 1/3
+  startup                new     130,669,495 cycles  (+-3.19%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/133
+  value                  new   2,839,327,187 cycles  (+-1.09%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/134
+  value-init             new   4,053,977,905 cycles  (+-0.23%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/135
+  value-block            new   5,289,404,322 cycles  (+-0.64%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/136
+  withx                  new   5,139,976,936 cycles  (+-1.07%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/137
+  value-read             new     666,444,183 cycles  (+-0.59%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/138
+  reader                 new     601,137,892 cycles  (+-0.63%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/139
+  ctor                   new   6,433,968,076 cycles  (+-0.04%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/140
+round 2/3
+  startup                new     131,823,651 cycles  (+-3.87%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/141
+  value                  new   2,817,679,797 cycles  (+-0.6%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/142
+  value-init             new   4,131,127,648 cycles  (+-0.82%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/143
+  value-block            new   5,365,596,452 cycles  (+-1.36%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/144
+  withx                  new   5,080,070,112 cycles  (+-1.14%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/145
+  value-read             new     680,132,366 cycles  (+-0.75%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/146
+  reader                 new     595,315,272 cycles  (+-0.77%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/147
+  ctor                   new   6,459,042,364 cycles  (+-1.24%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/148
+round 3/3
+  startup                new     133,276,085 cycles  (+-4.31%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/149
+  value                  new   2,864,059,216 cycles  (+-1.37%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/150
+  value-init             new   4,181,660,426 cycles  (+-0.88%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/151
+  value-block            new   5,397,571,121 cycles  (+-2.53%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/152
+  withx                  new   5,121,402,037 cycles  (+-1.11%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/153
+  value-read             new     670,033,987 cycles  (+-1.17%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/154
+  reader                 new     593,096,863 cycles  (+-1.42%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/155
+  ctor                   new   6,408,419,598 cycles  (+-0.64%)  /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/156
+
+mean cycles over rounds (new/old)
+  startup                new    131,923,077  -  {'new': ['130.7M', '131.8M', '133.3M']}
+  value                  new  2,840,355,400  -  {'new': ['2839.3M', '2817.7M', '2864.1M']}
+  value-init             new  4,122,255,326  -  {'new': ['4054.0M', '4131.1M', '4181.7M']}
+  value-block            new  5,350,857,298  -  {'new': ['5289.4M', '5365.6M', '5397.6M']}
+  withx                  new  5,113,816,362  -  {'new': ['5140.0M', '5080.1M', '5121.4M']}
+  value-read             new    672,203,512  -  {'new': ['666.4M', '680.1M', '670.0M']}
+  reader                 new    596,516,676  -  {'new': ['601.1M', '595.3M', '593.1M']}
+  ctor                   new  6,433,810,013  -  {'new': ['6434.0M', '6459.0M', '6408.4M']}

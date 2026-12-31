@@ -1,0 +1,61 @@
+{
+ "date": "2026-12-30T22:19:57",
+ "host": "DEV12",
+ "kernel": "7.0.0-56-generic",
+ "protost": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/ref-0193/build_release/protost",
+ "protost_sha256": "a9a60c08957c3ad7688656c7ca93e45c57f4eb098509bc11847b6476c29d3ca6",
+ "version": "protoST 0.19.3",
+ "stdlib": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/ref-0193/lib",
+ "libdir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib",
+ "program_sha256": "4224978ecee618fe565c5669922e7e258c4bae573530e27ebd57daf9c0fb92a3",
+ "rounds": 10,
+ "per": 500000,
+ "modes": [
+  {
+   "mode": "put",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/1",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/1/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/1/libprotoCore.so.3.7.2",
+   "rounds": 10,
+   "per": 500000,
+   "round_ms": [
+    65.7,
+    91.5,
+    105.3,
+    136.2,
+    140.5,
+    125.7,
+    118.4,
+    114.7,
+    113.4,
+    113.8
+   ],
+   "ratio": 1.7291,
+   "births": null,
+   "birth_delta": null,
+   "handles": null,
+   "handle_delta": null,
+   "verified": 5000000,
+   "started": "2026-12-30T22:19:57",
+   "load_before": [
+    3.11,
+    3.45,
+    4.17
+   ],
+   "load_after": [
+    3.34,
+    3.48,
+    4.16
+   ],
+   "competitors_after": []
+  }
+ ],
+ "verdict": [
+  "  seq    not measured",
+  "  value  not measured",
+  "  withx  not measured",
+  "  map    not measured",
+  "  put    ratio 1.729  births None  handles None  (baseline, needs >= 1.3)"
+ ],
+ "status": 0
+}
