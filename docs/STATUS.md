@@ -660,6 +660,11 @@ are noted where useful.
       it signal `ModificationForbidden` (VC5), while a user subclass's
       `new` makes a mutable instance they write (LANGUAGE.md §9.9, D77)
       *(unreleased)*
+- [x] Integer `Interval`s are born immutable: `to:` / `to:by:` with native
+      bounds, their `copy` and `shallowCopy` (another immutable object) and
+      `Interval basicNew` make no mutable; a `NumericInterval` and a user
+      subclass instance made with `basicNew` stay mutable (LANGUAGE.md §9.5)
+      *(unreleased)*
 
 ---
 

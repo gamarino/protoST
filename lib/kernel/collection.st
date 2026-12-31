@@ -596,6 +596,13 @@ Interval class >> from: start to: stop by: step
 Interval >> species
   ^ Array.
 
+"An Interval is immutable, so the copy of one is too (another object, as
+ before). copy reaches this through Object >> copy. A subclass instance,
+ NumericInterval included, keeps the ordinary copy."
+Interval >> shallowCopy
+  self class == Interval ifTrue: [^ self __copyInterval].
+  ^ super shallowCopy.
+
 Interval >> intervalStart
   ^ self first.
 

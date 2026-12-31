@@ -515,7 +515,7 @@ namespace {
 // --- Interval backing — a LAZY collection (no `__data__`) ------------------
 //
 // Track 2 slice e (COL-e): an `Interval` (`1 to: 10 [by: 2]`) does NOT store
-// its elements. An instance is a mutable child of `intervalProto` carrying
+// its elements. An instance is an immutable child of `intervalProto` carrying
 // three integer attributes — `start`, `stop`, `step` — and computes each
 // element on demand. There is no `__data__`; iteration strides from `start`
 // by `step` while not past `stop`.
@@ -611,25 +611,30 @@ bool computedIntervalElements(STRuntime& rt, proto::ProtoContext* ctx, const pro
 
 // --- makeIntervalInstance — the canonical Interval constructor -------------
 //
-// Builds a fresh lazy Interval: a mutable child of `intervalProto` carrying
-// the three integer bounds. No `__data__` — elements are computed on demand.
+// Builds a fresh lazy Interval: an immutable child of `intervalProto` carrying
+// the three integer bounds, written in one setAttributes (addendum §5.5: the
+// language cannot write an Interval, so it needs no mutable). No `__data__` — elements are computed on demand.
 // Exposed (non-anonymous) so `Number>>to:` / `to:by:` can call it.
 const proto::ProtoObject* makeIntervalInstance(STRuntime& rt,
                                                proto::ProtoContext* ctx,
                                                long long start,
                                                long long stop,
                                                long long step) {
-    const proto::ProtoObject* iv =
-        const_cast<proto::ProtoObject*>(rt.bootstrap().intervalProto)
-            ->newChild(ctx, /*isMutable=*/true);
-    TransientPin pinIv(ctx, iv);
-    const_cast<proto::ProtoObject*>(iv)->setAttribute(
-        ctx, intervalStartKey(rt), ctx->fromLong(start));
-    const_cast<proto::ProtoObject*>(iv)->setAttribute(
-        ctx, intervalStopKey(rt), ctx->fromLong(stop));
-    const_cast<proto::ProtoObject*>(iv)->setAttribute(
-        ctx, intervalStepKey(rt), ctx->fromLong(step));
-    return iv;
+    // A bound beyond the SmallInteger range is a cell: each stays pinned
+    // across the allocations that follow it.
+    const proto::ProtoObject* values[3];
+    values[0] = ctx->fromLong(start);
+    TransientPin pinStart(ctx, values[0]);
+    values[1] = ctx->fromLong(stop);
+    TransientPin pinStop(ctx, values[1]);
+    values[2] = ctx->fromLong(step);
+    TransientPin pinStep(ctx, values[2]);
+    const proto::ProtoString* keys[3] = {intervalStartKey(rt), intervalStopKey(rt),
+                                         intervalStepKey(rt)};
+    const proto::ProtoObject* bare =
+        rt.bootstrap().intervalProto->newChild(ctx, /*isMutable=*/false);
+    TransientPin pinBare(ctx, bare);
+    return const_cast<proto::ProtoObject*>(bare)->setAttributes(ctx, 3, keys, values);
 }
 
 // --- makeArrayInstance — the canonical Array constructor -------------------
@@ -3104,6 +3109,39 @@ const proto::ProtoObject* prim_Interval_do(STRuntime& rt, proto::ProtoContext* c
     return r;
 }
 
+// =====================  Interval copies and basicNew  ======================
+//
+// The generic shallowCopy and basicNew answer mutable objects; for Interval
+// itself both answer an immutable one (addendum §5.5). A copy is still
+// another object, as before. An instance of a program's subclass of Interval
+// is an ordinary mutable object and keeps the generic behaviour.
+
+// anInterval __copyInterval → another immutable Interval with the same bounds
+// (private; Interval>>shallowCopy of collection.st sends it when the receiver's
+// class is Interval itself).
+const proto::ProtoObject* prim_Interval_copy(STRuntime& rt, proto::ProtoContext* ctx,
+                                             const proto::ProtoObject* r,
+                                             const proto::ProtoObject* const*, int) {
+    const proto::ProtoObject* start = nativeIntervalStart(rt, ctx, r);
+    // Interval basicNew: no bounds to copy.
+    if (!start) return rt.bootstrap().intervalProto->newChild(ctx, /*isMutable=*/false);
+    return makeIntervalInstance(rt, ctx, start->asLong(ctx),
+                                intervalAttr(rt, ctx, r, intervalStopKey(rt), 0),
+                                intervalAttr(rt, ctx, r, intervalStepKey(rt), 1));
+}
+
+// Interval basicNew → an immutable Interval without bounds, which reads as
+// empty, as the mutable one did. A user subclass's basicNew falls through to
+// the generic allocator (the value-class refusal, then the instance template).
+const proto::ProtoObject* prim_Interval_classBasicNew(STRuntime& rt, proto::ProtoContext* ctx,
+                                                      const proto::ProtoObject* cls,
+                                                      const proto::ProtoObject* const*, int) {
+    if (cls == rt.bootstrap().intervalProto)
+        return rt.bootstrap().intervalProto->newChild(ctx, /*isMutable=*/false);
+    refuseValueInstantiation(rt, ctx, cls);
+    return newInstance(rt, ctx, cls);
+}
+
 // =====================  Number iteration — to:/to:by:/to:do:/to:by:do:  ====
 //
 // COL-e: bound on `numberProto` so every numeric receiver inherits them
@@ -3272,6 +3310,10 @@ void installCollectionPrimitives(STRuntime& rt) {
                   primitiveMethod<prim_Interval_last>);
     bindPrimitive(rt, b.intervalProto, "do:",
                   primitiveMethod<prim_Interval_do>);
+    bindPrimitive(rt, b.intervalProto, "__copyInterval",
+                  primitiveMethod<prim_Interval_copy>);
+    bindClassPrimitive(rt, b.intervalProto, "basicNew",
+                  primitiveMethod<prim_Interval_classBasicNew>);
 
     // --- Number iteration — bound on numberProto, inherited by all numbers -
     // COL-e: `to:` / `to:by:` build a lazy Interval; `to:do:` / `to:by:do:`

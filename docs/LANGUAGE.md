@@ -3131,7 +3131,10 @@ computes elements on demand; it has no backing store. Created with `to:` /
 ```
 
 Supports `do:`, `at:`, `first`, `last`, `size`, `isEmpty`, `notEmpty` and the
-inherited iteration protocol.
+inherited iteration protocol. An `Interval` with native bounds (SmallInteger
+bounds and step, at least two elements, a stop the stride reaches exactly) is
+immutable and making it creates no mutable object; its `copy` is another
+`Interval`, immutable too.
 
 ### 9.6 `Set`
 

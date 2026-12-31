@@ -218,6 +218,12 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
   per commit), captured environments fall from 1,895 (0.19.3) to 345, and
   all references from 5,621 to 4,027 (repeat runs: 1,894 to 369, 5,619 to
   4,290).
+- **Integer `Interval`s are born immutable** (addendum §5.5, C4). The native
+  `Interval` that `to:` and `to:by:` answer for SmallInteger bounds (at least
+  two elements, a stop the stride reaches), its `copy` and `shallowCopy`, and
+  `Interval basicNew` make no mutable object (conformance
+  `interval-no-mutable.st`, `interval-copy-is-value.st`). No visible change.
+  The other intervals (`NumericInterval`) stay ordinary mutable objects.
 
 ### Follow-up
 
