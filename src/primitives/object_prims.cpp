@@ -88,13 +88,22 @@ void refuseValueCollectionChild(STRuntime& rt, proto::ProtoContext* ctx, const p
 // compilation (F4-U2) to allocate a new class prototype whose parent is the
 // receiver — i.e. `Object subclass: #Foo` desugars to `Object newChild`.
 // A value class is made only by its generated constructor (V5), and a value
-// collection is never a parent (VC2).
+// collection is never a parent (VC2). A send to a value class finds the
+// refusal bound on its metaclass first; this primitive refuses one itself
+// for a class-side super send that starts its lookup above that metaclass.
+// It is the one allocator that keeps a per-call test: it makes a plain child,
+// with no per-class cache whose cold path could hold the refusal, as the
+// instance template holds basicNew's (InstanceTemplate.h). The test is the
+// cheapest one, the mark read alone: the primitive is bound on Behavior, so
+// its receiver is a class or a metaclass, an object, as basicNew's is when
+// newInstance reads its template without a check.
 const proto::ProtoObject* prim_Object_newChild(STRuntime& rt,
                                                 proto::ProtoContext* ctx,
                                                 const proto::ProtoObject* r,
                                                 const proto::ProtoObject* const*,
                                                 int) {
-    refuseValueInstantiation(rt, ctx, r);
+    if (r && r != PROTO_NONE && ownsValueClassMark(rt, ctx, r))
+        refuseValueInstantiation(rt, ctx, r);
     refuseValueCollectionChild(rt, ctx, r);
     return r->newChild(ctx, /*isMutable=*/true);
 }
@@ -111,12 +120,13 @@ const proto::ProtoObject* prim_Behavior_basicNew(STRuntime& rt,
                                                  const proto::ProtoObject* r,
                                                  const proto::ProtoObject* const*,
                                                  int) {
-    // A value class is made only by its generated constructor (V5), also
-    // when a class-side `super basicNew` skips the refusals on its metaclass.
-    // The frame-free `new` (ExecutionEngine::quickNew) calls newInstance
-    // directly; it never reaches a value class, whose `basicNew` lookup finds
-    // the metaclass's refusal first.
-    refuseValueInstantiation(rt, ctx, r);
+    // A value class is made only by its generated constructor (V5). A send
+    // to one finds the refusal bound on its metaclass; a class-side super
+    // send that starts its lookup above that metaclass reaches this primitive
+    // and is refused by newInstance, on the cold path of the instance
+    // template, which a value class always takes (InstanceTemplate.h). The
+    // warm path of an ordinary class runs no value-class test (0.20.1,
+    // maintainer decision 1b).
     return newInstance(rt, ctx, r);
 }
 
@@ -1778,6 +1788,12 @@ const proto::ProtoObject* prim_Object_shallowCopy(STRuntime& rt, proto::ProtoCon
     const Bootstrap& b = rt.bootstrap();
     const proto::ProtoObject* meta = r->getOwnAttributeDirect(ctx, b.sym.metaclass);
     const bool isClass = meta && meta != PROTO_NONE && !isMetaclass(b, ctx, r);
+    // A value has no mutable copy (V5, §5.6): its generated shallowCopy
+    // answers the value itself, and so does this primitive, which an
+    // instance-side super send skipping the generated one reaches (S56). A
+    // value's first parent is its class, a value class; a class object is
+    // excluded first (a value subclass's first parent is a value class too).
+    if (!isClass && ownsValueClassMark(rt, ctx, parent)) return r;
     const proto::ProtoObject* copy = parent->newChild(ctx, /*isMutable=*/true);
     TransientPin pinCopy(ctx, copy);
     struct Sink { const proto::ProtoObject* copy; const proto::ProtoString* skip; };

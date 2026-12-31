@@ -15,6 +15,25 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   signals an error instead of answering nil. An audit of every
   primitive that reads an argument as a string found no other site that
   treats a non-string as the empty string: each one refuses it.
+- A value has no mutable copy: an instance-side `super shallowCopy` in a
+  method of a value class's ordinary superclass answers the value itself
+  instead of a writable copy, and `super deepCopy` or `__copyWithInstVarValues:`
+  there signal `ModificationForbidden` instead of making a value with other
+  fields (STATUS S56; since 0.20.0).
+
+### Performance
+
+- The generic `basicNew` of an ordinary class runs no value-class test again
+  (maintainer decision 1b on the 0.20.0 open items): 0.20.0's per-call
+  own-attribute read (+461 instructions per `basicNew`) is gone, and the
+  instruction count of `births.st basicnew` per iteration is that of 0.19.3
+  once the loop's own change is taken out. A value class is still refused on
+  every route: a send finds the refusals bound on its metaclass, and a
+  class-side super send that skips them reaches an allocator that refuses
+  it, because a value class never holds the instance template `basicNew`
+  clones (its births use a template cached apart). `newChild` keeps a
+  cheaper per-call test (the mark read alone, about -360 instructions per
+  call against 0.20.0).
 
 ## 0.20.0 — 2026-12-31
 

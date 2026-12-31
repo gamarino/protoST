@@ -15,6 +15,7 @@
 #include "runtime/InstanceTemplate.h"
 #include "runtime/ValueClass.h"
 #include "runtime/Bootstrap.h"
+#include "runtime/ClassedErrorSignal.h"
 
 using protoST::ast::NodeKind;
 
@@ -197,7 +198,7 @@ TEST_CASE("ValueClasses: a value is an immutable object sharing the template sha
     // shown below; one that extended a shape would cost more.)
     CHECK(v1->getFirstParent(ctx) == pt);
     CHECK(v2->getFirstParent(ctx) == pt);
-    CHECK(protoST::instanceTemplate(h.rt, ctx, pt)->getFirstParent(ctx) == pt);
+    CHECK(protoST::valueTemplate(h.rt, ctx, pt)->getFirstParent(ctx) == pt);
     CHECK(v2->getOwnAttributeDirect(ctx, h.sym("_iv_y")) == ctx->fromLong(4));
     WARN("cells per birth: 2 fields " << birthCells(h, pt, 2) << ", 6 fields "
                                       << birthCells(h, h.global("P6"), 6));
@@ -369,6 +370,47 @@ TEST_CASE("ValueClasses: the value-class mark key is the runtime's bootstrap sym
         CHECK(h.run("Plain basicNew class == Plain") == PROTO_TRUE);
         CHECK(h.run("(Pt x: 1 y: 2) y = 2") == PROTO_TRUE);
     }
+}
+
+TEST_CASE("ValueClasses: a value class never holds the template basicNew clones",
+          "[value_classes]") {
+    // 0.20.1, maintainer decision 1b: the generic basicNew runs no
+    // value-class test. newInstance clones the class's cached instance
+    // template; a value class never gets one, so every allocation of it takes
+    // the cold path, which refuses it. Its births use a template cached
+    // apart (valueTemplate).
+    protoSTTest::Host h;
+    auto* ctx = h.ctx();
+    h.run("Object subclass: #Base.\n"
+          "Base class >> make\n  ^ super basicNew\n"
+          "Base valueSubclass: #Pt instanceVariableNames: 'x y'.\n"
+          "Object subclass: #Plain instanceVariableNames: 'a'.\n");
+    const auto& sym = h.rt.bootstrap().sym;
+    const proto::ProtoObject* pt = h.global("Pt");
+    const proto::ProtoObject* plain = h.global("Plain");
+    auto owns = [&](const proto::ProtoObject* o, const proto::ProtoString* k) {
+        const proto::ProtoObject* v = o->getOwnAttributeDirect(ctx, k);
+        return v && v != PROTO_NONE;
+    };
+    for (int round = 0; round < 3; ++round) {
+        CAPTURE(round);
+        CHECK(h.run("(Pt x: 1 y: 2) y = 2") == PROTO_TRUE);
+        CHECK(h.run("[Pt make. false] on: Error do: [:e | e messageText = "
+                    "'Pt is a value class: make one with x:y:']") == PROTO_TRUE);
+        CHECK(h.run("Plain basicNew class == Plain") == PROTO_TRUE);
+        CHECK_FALSE(owns(pt, sym.instanceTemplate));
+        CHECK(owns(pt, sym.valueTemplate));
+        CHECK(owns(plain, sym.instanceTemplate));
+        CHECK_FALSE(owns(plain, sym.valueTemplate));
+    }
+    // The template accessor itself refuses the value class.
+    bool refused = false;
+    try {
+        protoST::instanceTemplate(h.rt, ctx, pt);
+    } catch (const protoST::ClassedErrorSignal&) {
+        refused = true;
+    }
+    CHECK(refused);
 }
 
 // Final review of 0.20.0 (ledger 60): a pre-birth initialize is compiled for

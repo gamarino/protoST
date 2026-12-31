@@ -2117,14 +2117,13 @@ const proto::ProtoObject* prim_Assoc_withValue(STRuntime& rt, proto::ProtoContex
 // Association basicNew → nil -> nil, an immutable Association: Association
 // itself has no uninitialised mutable form (D77, as ValueSequence basicNew,
 // D75). A user subclass's basicNew falls through to the generic allocator
-// (prim_Behavior_basicNew: the value-class refusal, then the class's
-// instance template), an ordinary mutable instance.
+// (newInstance: the class's instance template, whose cold path refuses a
+// value class), an ordinary mutable instance.
 const proto::ProtoObject* prim_Assoc_classBasicNew(STRuntime& rt, proto::ProtoContext* ctx,
                                                    const proto::ProtoObject* cls,
                                                    const proto::ProtoObject* const*, int) {
     if (cls == rt.bootstrap().associationProto)
         return makeAssociation(rt, ctx, PROTO_NONE, PROTO_NONE);
-    refuseValueInstantiation(rt, ctx, cls);
     return newInstance(rt, ctx, cls);
 }
 
@@ -2135,7 +2134,8 @@ const proto::ProtoObject* prim_Assoc_classBasicNew(STRuntime& rt, proto::ProtoCo
 // the two sends would be: a class-side basicNew the subclass (or a class
 // between it and Association) defines is sent, and only when the lookup finds
 // Association's own basicNew primitive is the instance allocated here
-// directly (the value-class refusal, then the class's instance template).
+// directly (the class's instance template, whose cold path refuses a value
+// class).
 // initialize is resolved the same way: the send is skipped only when the
 // method the lookup finds has the body `^ self`, so a non-empty override
 // anywhere runs; a receiver that does not understand it gets
@@ -2155,7 +2155,6 @@ const proto::ProtoObject* prim_Assoc_classNew(STRuntime& rt, proto::ProtoContext
         methodHolder(b, ctx, cls)->getAttribute(ctx, b.sym.basicNew);
     if (alloc && alloc != PROTO_NONE
         && alloc->asMethod(ctx) == primitiveMethod<prim_Assoc_classBasicNew>) {
-        refuseValueInstantiation(rt, ctx, cls);
         out = newInstance(rt, ctx, cls);
     } else {
         bool understood = false;
@@ -3179,13 +3178,13 @@ const proto::ProtoObject* prim_Interval_copy(STRuntime& rt, proto::ProtoContext*
 
 // Interval basicNew → an immutable Interval without bounds, which reads as
 // empty, as the mutable one did. A user subclass's basicNew falls through to
-// the generic allocator (the value-class refusal, then the instance template).
+// the generic allocator (the instance template, whose cold path refuses a
+// value class).
 const proto::ProtoObject* prim_Interval_classBasicNew(STRuntime& rt, proto::ProtoContext* ctx,
                                                       const proto::ProtoObject* cls,
                                                       const proto::ProtoObject* const*, int) {
     if (cls == rt.bootstrap().intervalProto)
         return rt.bootstrap().intervalProto->newChild(ctx, /*isMutable=*/false);
-    refuseValueInstantiation(rt, ctx, cls);
     return newInstance(rt, ctx, cls);
 }
 

@@ -201,12 +201,21 @@ const proto::ProtoObject* valueProtocolHolder(proto::ProtoContext* ctx,
 std::string valueWriteRefusalText(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
                                   const std::string& field);
 
-// V5 inside the allocating primitives (basicNew, newChild): throws a
-// ClassedErrorSignal (Error) with the V5 text when `cls` is a value class
-// (it owns `__value_class__`), so a send that skips the refusals bound on the
-// metaclass (`super basicNew` in a class-side method) makes no instance
-// either. One own-attribute read otherwise.
+// V5 below dispatch: throws a ClassedErrorSignal (Error) with the V5 text
+// when `cls` is a value class (it owns `__value_class__`), so a send that
+// skips the refusals bound on the metaclass (a class-side super send) makes
+// no instance either. One own-attribute read otherwise. Called on the cold
+// path of the instance template (InstanceTemplate.h), which a value class
+// always takes, and by the newChild primitive once its own mark read
+// (ownsValueClassMark) found the mark, since newChild has no cache to hang
+// the refusal on; the generic basicNew of an ordinary class never calls it
+// (0.20.1, maintainer decision 1b).
 void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
+
+// Whether the object `cls` owns the value-class mark (`__value_class__`):
+// one own-attribute read, no check that `cls` is an object. The caller has
+// one in hand (the first parent of an object, say).
+bool ownsValueClassMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls);
 
 // Whether installing `methodObj` under `selector` on the class `cls` (its
 // instance side) installs a pre-birth initialize (spec §5.3, addendum A6, A7):

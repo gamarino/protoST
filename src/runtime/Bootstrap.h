@@ -282,6 +282,10 @@ struct Bootstrap {
         // (InstanceTemplate.h): read by every basicNew.
         const proto::ProtoString* instanceTemplate      = nullptr;  // __instance_template__
         const proto::ProtoString* instanceTemplateEpoch = nullptr;  // __instance_template_epoch__
+        // A value class's template (InstanceTemplate.h, valueTemplate): read
+        // by every value birth.
+        const proto::ProtoString* valueTemplate         = nullptr;  // __value_template__
+        const proto::ProtoString* valueTemplateEpoch    = nullptr;  // __value_template_epoch__
         const proto::ProtoString* instVarNames          = nullptr;  // __instvar_names__
         // Whether a class declares or inherits a constant (explicit-state
         // spec §6.2, plan decision D-a): read by every `new` (D-e).

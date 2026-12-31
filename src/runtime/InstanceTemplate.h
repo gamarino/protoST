@@ -51,11 +51,26 @@ class STRuntime;
 // The template `basicNew` clones for instances of `cls`, building and caching
 // it when the class has none or a stale one. nullptr when `cls` is not an
 // object (then there is nothing to clone).
+//
+// A value class (explicit-state spec §5.2, V5) has no such template: building
+// one is refused with the V5 text, so none is ever published on a value class
+// and every allocation of one takes the cold path, where the refusal is. This
+// closes every route to a mutable instance of a value class (a class-side
+// super send that skips the refusals on its metaclass, a kernel class-side
+// allocator, the frame-free `new`) without a test on the warm path of an
+// ordinary class.
 const proto::ProtoObject* instanceTemplate(STRuntime& rt, proto::ProtoContext* ctx,
                                            const proto::ProtoObject* cls);
 
+// The template a value class's generated constructor writes its fields on
+// (addendum A3): the same layout as instanceTemplate's, cached apart under
+// `__value_template__`, so that a value class never holds a template that
+// newInstance would clone.
+const proto::ProtoObject* valueTemplate(STRuntime& rt, proto::ProtoContext* ctx,
+                                        const proto::ProtoObject* cls);
+
 // A new mutable instance of `cls`: a clone of its template, or, when it has
-// none, a plain mutable child.
+// none, a plain mutable child. Refuses a value class (see instanceTemplate).
 const proto::ProtoObject* newInstance(STRuntime& rt, proto::ProtoContext* ctx,
                                       const proto::ProtoObject* cls);
 

@@ -1,0 +1,22 @@
+Object subclass: #Base.
+Base valueSubclass: #Pt instanceVariableNames: 'x y'.
+p := Pt x: 1 y: 2.
+Pt class >> make ^ super basicNew
+'R1 ', ([Pt make] on: Error do: [:e | e messageText])
+Base class >> make2 ^ super basicNew
+'R2 ', ([Pt make2] on: Error do: [:e | e messageText])
+Base class >> makeChild ^ super newChild
+'R3 ', ([Pt makeChild] on: Error do: [:e | e messageText])
+Base >> rawCopy ^ super shallowCopy
+'R4 ', (p rawCopy == p) printString
+'R5 ', ([Base subclass: #Pt instanceVariableNames: 'x y'. 'redeclared'] on: Error do: [:e | e messageText])
+'R6 ', ([Pt make2] on: Error do: [:e | e messageText])
+Base valueSubclass: #Pt instanceVariableNames: 'x y z'.
+'R7 ', ([Pt make2] on: Error do: [:e | e messageText])
+'R8 ', ([Pt basicNew] on: Error do: [:e | e messageText])
+'R9 ', (Pt x: 1 y: 2 z: 3) z printString
+Object subclass: #Q.
+Q basicNew.
+'R10 ', ([Object valueSubclass: #Q. 'redeclared'] on: Error do: [:e | e messageText])
+Q class >> make ^ super basicNew
+'R11 ', (Q make class == Q) printString

@@ -662,6 +662,8 @@ add_test(NAME cli_repl_generated_new_in_place
     COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_repl_generated_new_in_place.sh $<TARGET_FILE:protost>)
 add_test(NAME cli_repl_value_withall_pairs_gc
     COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_repl_value_withall_pairs_gc.sh $<TARGET_FILE:protost>)
+add_test(NAME cli_repl_value_refusal
+    COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_repl_value_refusal.sh $<TARGET_FILE:protost>)
 
 add_test(NAME cli_unset_constant_error_reserved
     COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_unset_constant_error_reserved.sh $<TARGET_FILE:protost>)

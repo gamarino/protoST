@@ -1930,10 +1930,12 @@ Pt origin x.                       "=> 0"
   non-derived fields), `new:`, `basicNew`, `basicNew:` and `newChild` signal
   an `Error`, `Pt is a value class: make one with x:y:`, as does a kernel
   class-side constructor that would make one. The refusals are bound on the
-  value class's metaclass, and `basicNew` and `newChild` also refuse a value
-  class themselves, so a class-side `super basicNew` or `super newChild`
-  makes no instance either. The 0.19.3 frame-free `new` never runs for a
-  value class: the refusals are found first.
+  value class's metaclass. A class-side `super basicNew`, `super new` or
+  `super newChild`, in a method of the value class or of a class above it,
+  starts its lookup above that metaclass; it makes no instance either: a
+  value class has no template for `basicNew` to clone, so the allocator
+  refuses it, and `newChild` refuses it itself. The 0.19.3 frame-free `new`
+  never runs for a value class: the refusals are found first.
 - **A redeclaration with other fields** replaces the generated methods: the
   constructor takes the new fields and a removed field's reader goes. Values
   born before keep their fields. A value subclass whose constructor is left
@@ -2151,7 +2153,11 @@ argument is itself a value and makes none to build.
   shortcut, as Pharo's field-wise `=` has none: a value whose field is not
   `=` to itself (a Float NaN) is not `=` to itself either.
 - **`copy` and `shallowCopy` answer the receiver.** A value never changes, so
-  a copy is indistinguishable from it, as with a `String` or a number.
+  a copy is indistinguishable from it, as with a `String` or a number. So
+  does `Object`'s `shallowCopy`, reached by a `super shallowCopy` in a method
+  of an ordinary superclass; `Object`'s `deepCopy` reached the same way
+  writes into that copy, so it signals `ModificationForbidden`, as on any
+  immutable receiver. No route makes a mutable copy of a value.
 - **`deepCopy`** answers a new value of the same class, built through the
   constructor from the `deepCopy` of each non-derived field; its initializers
   run. It is `=` to the receiver, not `==`.

@@ -34,9 +34,10 @@ const proto::ProtoObject* sendDynamic(STRuntime& rt, proto::ProtoContext* ctx,
 
 namespace {
 
-// The value-class mark comes from the Bootstrap symbol cache: it is read on
-// every basicNew / newChild (the V5 refusal) and every value birth, where
-// interning the name each time cost about 480 cycles per call (Task 18).
+// The value-class mark comes from the Bootstrap symbol cache: it is read by
+// every V5 refusal check (newChild, the cold path of the instance template)
+// and every value birth, where interning the name each time cost about 480
+// cycles per call (Task 18).
 const proto::ProtoString* valueClassKey(const Bootstrap& b) {
     return b.sym.valueClass;
 }
@@ -1024,6 +1025,10 @@ void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const pro
         refuse(valueInstantiationRefusalText(rt, ctx, cls));
 }
 
+bool ownsValueClassMark(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    return ownsValueMark(rt.bootstrap(), ctx, cls);
+}
+
 std::string valueInstantiationRefusalText(STRuntime& rt, proto::ProtoContext* ctx,
                                           const proto::ProtoObject* cls) {
     return classNameOf(rt.bootstrap(), ctx, cls) + " is a value class: make one with "
@@ -1095,7 +1100,7 @@ const proto::ProtoObject* constructValue(STRuntime& rt, proto::ProtoContext* ctx
     // 4. Birth: one write on the immutable template answers a new immutable
     // object sharing its parent link and shape (addendum A3). With nothing
     // to write, a distinct immutable sibling of the template.
-    const proto::ProtoObject* tmpl = instanceTemplate(rt, ctx, cls);
+    const proto::ProtoObject* tmpl = valueTemplate(rt, ctx, cls);
     if (!tmpl) throw NativeError("the value class " + name() + " has no instance template");
     TransientPin pinTmpl(ctx, tmpl);
     if (names.empty()) return tmpl->newClone(ctx, /*isMutable=*/false);
