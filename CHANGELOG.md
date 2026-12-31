@@ -120,6 +120,13 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   subclassed; hold one in a field of a value class instead` (`ValueMap` and
   `ValueSet` alike). Rename the class.
 
+- **`instVarNamed:put:` on an integer `Interval` is refused** (addendum §5.5,
+  C4; `docs/LANGUAGE.md` §9.5). Up to 0.19.3 `(1 to: 5) instVarNamed: 'zork'
+  put: 9` (any name, and the variables of a redeclared `Interval`) wrote the
+  object; the `Interval` is now immutable, so it signals
+  `ModificationForbidden`: `instVarNamed:put: cannot write the instance
+  variable 'zork' of an Interval: the receiver is immutable; nothing was
+  written`. `instVarNamed:` still reads.
 - **Literal arrays are read-only** (D76, `docs/LANGUAGE.md` §2.9, approved
   by the maintainer). `#( ... )`, nested literals included, now answers an
   `Array` born immutable (new opcode `MAKE_LITERAL_ARRAY`, 68), which makes no
@@ -222,8 +229,9 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
   `Interval` that `to:` and `to:by:` answer for SmallInteger bounds (at least
   two elements, a stop the stride reaches), its `copy` and `shallowCopy`, and
   `Interval basicNew` make no mutable object (conformance
-  `interval-no-mutable.st`, `interval-copy-is-value.st`). No visible change.
-  The other intervals (`NumericInterval`) stay ordinary mutable objects.
+  `interval-no-mutable.st`, `interval-copy-is-value.st`). The other intervals
+  (`NumericInterval`) stay ordinary mutable objects. One visible change, listed
+  under Changed.
 
 ### Follow-up
 

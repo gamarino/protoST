@@ -663,8 +663,11 @@ are noted where useful.
 - [x] Integer `Interval`s are born immutable: `to:` / `to:by:` with native
       bounds, their `copy` and `shallowCopy` (another immutable object) and
       `Interval basicNew` make no mutable; a `NumericInterval` and a user
-      subclass instance made with `basicNew` stay mutable (LANGUAGE.md §9.5)
-      *(unreleased)*
+      subclass instance made with `basicNew` stay mutable (LANGUAGE.md §9.5).
+      Accepted exception to addendum §5.5 ("no visible change"):
+      `instVarNamed:put:` on such an `Interval`, which wrote any name up to
+      0.19.3 (also the variables of a redeclared `Interval`), now signals
+      `ModificationForbidden` *(unreleased)*
 
 ---
 

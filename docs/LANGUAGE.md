@@ -3134,7 +3134,13 @@ Supports `do:`, `at:`, `first`, `last`, `size`, `isEmpty`, `notEmpty` and the
 inherited iteration protocol. An `Interval` with native bounds (SmallInteger
 bounds and step, at least two elements, a stop the stride reaches exactly) is
 immutable and making it creates no mutable object; its `copy` is another
-`Interval`, immutable too.
+`Interval`, immutable too. Reflection cannot write it either:
+`instVarNamed:put:` signals `ModificationForbidden` (up to 0.19.3 it wrote
+the name), while `instVarNamed:` still reads.
+
+```smalltalk
+[(1 to: 5) instVarNamed: 'zork' put: 9] on: ModificationForbidden do: [:e | e messageText].   "=> 'instVarNamed:put: cannot write the instance variable ''zork'' of an Interval: the receiver is immutable; nothing was written'"
+```
 
 ### 9.6 `Set`
 
