@@ -36,20 +36,20 @@ the kernel classes born immutable answers their empty form by every route
   **Visible change:** an object that inherits from `String` without being a
   string cell has no content, and is now equal to itself only, from either
   side; its `asSymbol` signals an `Error` instead of answering nil. Since
-  S60 (below) only `String newChild` and a class-side `super basicNew` of
-  `String` make one (STATUS D81). Up to 0.20.0 `String newChild = String
+  S60 (below) only `String newChild` makes one, and, on a program's
+  subclass of `String`, a generated constant constructor and the
+  class-side `signal:` of one composed with `Exception` (STATUS D81). Up to 0.20.0 `String newChild = String
   newChild` was true, so two of them were one key in a `Set` or a
   `Dictionary`; now it is false. Each still answers `isString` true, `size`
   0 and prints as `''` (LANGUAGE.md §12.4).
-- `String basicNew` answers `''`, as `String new` does (STATUS S60, the
+- `String basicNew` answers `''`, as `String new` does, by every route,
+  a class-side extension method's `super basicNew` included (STATUS S60, the
   maintainer's decision of 2026-12-31), so it is `=` to every empty `String`
-  and `asSymbol` and `,` work on it. **Visible change:** `basicNew` on a
-  program's subclass of `String` answers `''` too, a `String` (a string's
-  class is always `String`), where 0.20.0 answered a contentless instance
-  of the subclass; and `Symbol basicNew` (or a subclass's) signals
-  `Symbol basicNew: there is no empty Symbol; send asSymbol to a String`,
-  since protoST has no empty `Symbol`. Up to 0.20.0 both answered an object
-  without content.
+  and `asSymbol` and `,` work on it. **Visible change:** `basicNew` on
+  `Symbol` and on a program's subclass of `String` or `Symbol` answers `''`
+  too, a `String` (a string's class is always `String`, and protoST has no
+  empty `Symbol`), where 0.20.0 answered a contentless instance of the
+  class.
 - `basicNew` of the six kernel classes whose own instances are born
   immutable (`Association`, `Interval`, `NumericInterval`, `ValueSequence`,
   `ValueMap`, `ValueSet`) answers their immutable empty form by every route
@@ -57,9 +57,11 @@ the kernel classes born immutable answers their empty form by every route
   extension method's `super basicNew`, which skips the class's own
   `basicNew`, answered a mutable instance whose `instVarNamed:put:` wrote
   (since 0.20.0). These classes never hold an instance template now, so the
-  generic allocator's cold path answers their empty form; the warm path of
-  an ordinary class is unchanged (`births.st basicnew`, +3.2 instructions
-  per iteration on about 2 356, within the noise). A program's subclass of
+  generic allocator's cold path answers their empty form, and each class's
+  own `basicNew` answers the same one. No test is added to the warm path of
+  an ordinary class; `births.st basicnew` measures a small shift of about
+  +3 instructions per iteration on about 2 356 (+2.4 to +3.2 by the median
+  of 6 rounds, `assoc-sub` +2.8 to +4.3), within the ±5 target. A program's subclass of
   one stays mutable. `newChild` on `Association`, `Interval` and
   `NumericInterval` still answers an ordinary mutable child, recorded as the
   deviation STATUS D81: a class declaration sends it to the superclass.

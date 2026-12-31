@@ -208,7 +208,9 @@ std::string valueWriteRefusalText(STRuntime& rt, proto::ProtoContext* ctx, const
 // __valueSubclass:uses: built, which __declareValueClass:fields:derived:
 // declares in place; 0.20.1, S58) and the symbol `__kernel_value_class__`
 // (a kernel class whose own instances are born immutable: Association,
-// Interval, NumericInterval, ValueSequence, ValueMap, ValueSet; 0.20.1, S59).
+// Interval, NumericInterval, ValueSequence, ValueMap, ValueSet; 0.20.1, S59;
+// and String and Symbol, whose instances are string cells, since S60: the
+// generic shallowCopy answers a string cell before it reads the mark).
 // Every reader of the first three compares with true or false, so a kernel
 // class is no value class: it has no generated protocol, `isValueClass`
 // answers false, and its allocators are its own.
@@ -232,7 +234,8 @@ void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const pro
 // refuseValueInstantiation's refusals, from the same one mark read, and
 // answers whether an instance template may be built for `cls`. False for a
 // kernel class whose own instances are born immutable (the kernel mark,
-// S61): such a class never holds an instance template, so every generic
+// S61) and for a program's subclass of String or Symbol (a chain read, S60):
+// such a class never holds an instance template, so every generic
 // allocation of it (a class-side super send to basicNew included) reaches
 // newInstance's no-template path, which answers its immutable empty form
 // (kernelImmutableEmptyForm, CollectionSupport.h). True otherwise.

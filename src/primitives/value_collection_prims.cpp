@@ -448,7 +448,7 @@ const proto::ProtoObject* prim_Collection_asValueSequence(STRuntime& rt, proto::
 // ValueSequence is never a mutable object, so there is no uninitialised one.
 const proto::ProtoObject* prim_VSeq_classNew(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,
                                              const proto::ProtoObject* const*, int) {
-    return makeValueSequence(rt, ctx, ctx->newList());
+    return kernelImmutableEmptyForm(rt, ctx, rt.bootstrap().valueSequenceProto);
 }
 
 // ValueSequence new: n → n nil elements; new: n withAll: x → n elements, each
@@ -876,7 +876,7 @@ const proto::ProtoObject* prim_Collection_asValueMap(STRuntime& rt, proto::Proto
 // ValueMap new (and basicNew: a ValueMap has no mutable form) → the empty map.
 const proto::ProtoObject* prim_VMap_classNew(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,
                                              const proto::ProtoObject* const*, int) {
-    return makeValueMap(rt, ctx, ctx->newMap(), 0);
+    return kernelImmutableEmptyForm(rt, ctx, rt.bootstrap().valueMapProto);
 }
 
 // ValueMap withAll: x → from a Dictionary (sharing its map), a ValueMap
@@ -1001,7 +1001,7 @@ const proto::ProtoObject* prim_Collection_asValueSet(STRuntime& rt, proto::Proto
 
 const proto::ProtoObject* prim_VSet_classNew(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,
                                              const proto::ProtoObject* const*, int) {
-    return makeValueSet(rt, ctx, ctx->newMap(), 0);
+    return kernelImmutableEmptyForm(rt, ctx, rt.bootstrap().valueSetProto);
 }
 
 const proto::ProtoObject* prim_VSet_classWithAll(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject*,

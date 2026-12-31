@@ -78,9 +78,19 @@ const proto::ProtoObject* valueTemplate(STRuntime& rt, proto::ProtoContext* ctx,
 // none, a plain mutable child. Refuses a value class (see instanceTemplate).
 // For one of the six kernel classes whose own instances are born immutable
 // it answers their immutable empty form instead (S61), as their own basicNew
-// does; a program's subclass of one gets an ordinary mutable instance.
+// does; a program's subclass of one gets an ordinary mutable instance. A
+// program's subclass of String or Symbol gets '' (S60).
 const proto::ProtoObject* newInstance(STRuntime& rt, proto::ProtoContext* ctx,
                                       const proto::ProtoObject* cls);
+
+// newInstance for an allocator that writes its own state on the instance
+// before anyone sees it (a generated constant constructor, an Exception
+// class's signal): the same template and the same value-class refusal, but
+// no empty form, so a program's subclass of String (which holds no
+// template) gets a plain mutable child, as before S60. None of the kernel
+// classes with an empty form declares constants or signals.
+const proto::ProtoObject* newInstanceToFill(STRuntime& rt, proto::ProtoContext* ctx,
+                                            const proto::ProtoObject* cls);
 
 // Invalidates every template: called when any class declares instance
 // variables.

@@ -3227,7 +3227,10 @@ and reaches the generic allocator (up to 0.20.0 that route answered a
 writable instance). The same holds for `Association` (§9.9) and the value
 collections (§9.11). `newChild`, the prototype derivation a class
 declaration sends to the superclass, still answers an ordinary mutable
-child (STATUS D81), and a program's subclass stays mutable by every route.
+child (STATUS D81). A program's subclass stays mutable: its `basicNew`, by
+every route, makes an ordinary instance of the subclass. Its `new` does
+not: `Interval class >> new` answers `from: 1 to: 0`, a kernel
+`NumericInterval`, whatever the receiver (STATUS S63).
 
 ```smalltalk
 [(1 to: 5) instVarNamed: 'zork' put: 9] on: ModificationForbidden do: [:e | e messageText].   "=> 'instVarNamed:put: cannot write the instance variable ''zork'' of an Interval: the receiver is immutable; nothing was written'"
@@ -4622,29 +4625,35 @@ answers CPython's `math.fsum` of its terms, to the last bit:
 literal, `String new`, `String basicNew`, `,` and every other string
 operation answer a protoCore string cell, so `String basicNew` is `=` to
 `''` and to every other empty `String`, and `,`, `asSymbol` and `hash` work
-on it. `basicNew` on a program's subclass of `String` answers `''` too, a
-`String`, not an instance of the subclass, as `new` does: a `String`'s
-content lives in a string cell, whose class is always `String`. protoST has
-no empty `Symbol` (`'' asSymbol` answers `''`, and `#''` is no literal), so
-`Symbol basicNew`, and `basicNew` on a program's subclass of `Symbol`,
-signal an `Error` naming `asSymbol`. Up to 0.20.0 these four answered an
-object that inherits from `String` without being a string cell.
+on it. Every `basicNew` route answers it: the message itself, `perform:
+#basicNew`, and a class-side `super basicNew` in an extension method, which
+skips `String`'s own `basicNew` and reaches the generic allocator. The rule
+covers `Symbol` and a program's subclass of `String` or `Symbol` too: they
+answer `''`, a `String`, not an instance of their class, as `new` does,
+because a `String`'s content lives in a string cell, whose class is always
+`String`. protoST has no empty `Symbol` (`'' asSymbol` answers `''`, and
+`#''` is no literal), so `Symbol basicNew` is the empty `String` as well.
+Up to 0.20.0 each of these routes answered an object that inherits from
+`String` without being a string cell.
 
 `String newChild` (the prototype derivation, which a class declaration
-`String subclass: #Tag` sends to `String`) still answers such an object, and
-so does a class-side `super basicNew` in an extension method of `String`'s
-metaclass. It has no content: its `=` is identity, from either side, and
-`asSymbol` on it signals an `Error` (0.20.1, S55; up to 0.20.0 it was `=` to
-`''` and to every other such object); the other receiver-side primitives
-read it as the empty string, so it answers `isString` true, `size` 0 and
-prints as `''` (STATUS D81).
+`String subclass: #Tag` sends to `String`) still answers such an object.
+So do the two allocators that write an instance's own state before anyone
+sees it, on a program's subclass of `String`: a generated constant
+constructor (`String subclass: #K constantNames: 'a'`, then `K a: 1`) and
+the class-side `signal:` of one composed with `Exception`, which keep what
+they wrote. Such an object has no content: its `=` is identity, from either
+side, and `asSymbol` on it signals an `Error` (0.20.1, S55; up to 0.20.0
+it was `=` to `''` and to every other such object); the other
+receiver-side primitives read it as the empty string, so it answers
+`isString` true, `size` 0 and prints as `''` (STATUS D81).
 
 ```smalltalk
 String basicNew = ''                  "=> true"
 (String basicNew , 'a') = 'a'         "=> true"
+Symbol basicNew class == String       "=> true"
 String newChild = ''                  "=> false"
 | s | s := String newChild. s = s     "=> true"
-[Symbol basicNew] on: Error do: [:e | e messageText]   "=> 'Symbol basicNew: there is no empty Symbol; send asSymbol to a String'"
 ```
 
 A `Character` is written `$a` and answers `asInteger` / `value` (its code

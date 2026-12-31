@@ -1043,7 +1043,13 @@ bool mayBuildInstanceTemplate(STRuntime& rt, proto::ProtoContext* ctx, const pro
     const Bootstrap& b = rt.bootstrap();
     const proto::ProtoObject* mark = cls->getOwnAttributeDirect(ctx, valueClassKey(b));
     refuseValueOrPendingMark(rt, ctx, cls, mark);
-    return mark != reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass);
+    if (mark == reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass)) return false;
+    // A program's subclass of String or Symbol owns no mark, and its
+    // instance is a string cell, whose class is always String: it holds no
+    // template either, so a class-side super send to basicNew inherited from
+    // String's metaclass answers '' too (S60). The chain read runs on this
+    // cold path only, so every allocation of such a subclass takes it.
+    return !(b.stringProto && inheritsFromProto(ctx, cls, b.stringProto, b.objectProto));
 }
 
 void refusePendingValueParent(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* parent) {

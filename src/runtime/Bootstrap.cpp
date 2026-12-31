@@ -392,12 +392,13 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
             *slot = bare->setAttributes(ctx, 2, names, values);
         }
     }
-    // The kernel classes whose own instances are born immutable (S59). The
-    // kernel's NumericInterval is marked when collection.st has declared it
-    // (STRuntime::captureNumericInterval).
+    // The kernel classes whose own instances are born immutable (S59, S61;
+    // String and Symbol, whose instances are string cells, since S60's fix
+    // round). The kernel's NumericInterval is marked when collection.st has
+    // declared it (STRuntime::captureNumericInterval).
     for (const proto::ProtoObject* cls : {out.associationProto, out.intervalProto,
                                           out.valueSequenceProto, out.valueMapProto,
-                                          out.valueSetProto})
+                                          out.valueSetProto, out.stringProto, out.symbolProto})
         const_cast<proto::ProtoObject*>(cls)->setAttribute(
             ctx, out.sym.valueClass, reinterpret_cast<const proto::ProtoObject*>(out.sym.kernelValueClass));
 }

@@ -166,4 +166,11 @@ const proto::ProtoObject* newInstance(STRuntime& rt, proto::ProtoContext* ctx,
     return cls->newChild(ctx, /*isMutable=*/true);
 }
 
+const proto::ProtoObject* newInstanceToFill(STRuntime& rt, proto::ProtoContext* ctx,
+                                            const proto::ProtoObject* cls) {
+    if (const proto::ProtoObject* t = instanceTemplate(rt, ctx, cls))
+        return t->newClone(ctx, /*isMutable=*/true);
+    return cls->newChild(ctx, /*isMutable=*/true);
+}
+
 } // namespace protoST

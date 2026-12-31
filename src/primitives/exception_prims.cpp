@@ -1058,10 +1058,11 @@ namespace {
 //
 // Class-side `signal` / `signal:` desugar to `self basicNew` then signal: a
 // fresh mutable instance cloned from the class's instance template
-// (InstanceTemplate.h), as `basicNew` makes it.
+// (InstanceTemplate.h), as `basicNew` makes it, never an empty form
+// (newInstanceToFill: the signal writes the instance).
 const proto::ProtoObject* newExceptionInstance(STRuntime& rt, proto::ProtoContext* ctx,
                                                 const proto::ProtoObject* cls) {
-    return newInstance(rt, ctx, cls);
+    return newInstanceToFill(rt, ctx, cls);
 }
 
 // anException signal → signal the receiver.

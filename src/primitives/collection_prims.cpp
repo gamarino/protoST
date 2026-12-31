@@ -2122,8 +2122,7 @@ const proto::ProtoObject* prim_Assoc_withValue(STRuntime& rt, proto::ProtoContex
 const proto::ProtoObject* prim_Assoc_classBasicNew(STRuntime& rt, proto::ProtoContext* ctx,
                                                    const proto::ProtoObject* cls,
                                                    const proto::ProtoObject* const*, int) {
-    if (cls == rt.bootstrap().associationProto)
-        return makeAssociation(rt, ctx, PROTO_NONE, PROTO_NONE);
+    if (cls == rt.bootstrap().associationProto) return kernelImmutableEmptyForm(rt, ctx, cls);
     return newInstance(rt, ctx, cls);
 }
 
@@ -2148,8 +2147,7 @@ const proto::ProtoObject* prim_Assoc_classNew(STRuntime& rt, proto::ProtoContext
                                               const proto::ProtoObject* cls,
                                               const proto::ProtoObject* const*, int) {
     const Bootstrap& b = rt.bootstrap();
-    if (cls == b.associationProto)
-        return makeAssociation(rt, ctx, PROTO_NONE, PROTO_NONE);
+    if (cls == b.associationProto) return kernelImmutableEmptyForm(rt, ctx, cls);
     const proto::ProtoObject* out = nullptr;
     const proto::ProtoObject* alloc =
         methodHolder(b, ctx, cls)->getAttribute(ctx, b.sym.basicNew);
@@ -3172,7 +3170,7 @@ const proto::ProtoObject* prim_Interval_copy(STRuntime& rt, proto::ProtoContext*
                                              const proto::ProtoObject* const*, int) {
     const proto::ProtoObject* start = nativeIntervalStart(rt, ctx, r);
     // Interval basicNew: no bounds to copy.
-    if (!start) return rt.bootstrap().intervalProto->newChild(ctx, /*isMutable=*/false);
+    if (!start) return kernelImmutableEmptyForm(rt, ctx, rt.bootstrap().intervalProto);
     return makeIntervalInstance(rt, ctx, start->asLong(ctx),
                                 intervalAttr(rt, ctx, r, intervalStopKey(rt), 0),
                                 intervalAttr(rt, ctx, r, intervalStepKey(rt), 1));
@@ -3185,8 +3183,7 @@ const proto::ProtoObject* prim_Interval_copy(STRuntime& rt, proto::ProtoContext*
 const proto::ProtoObject* prim_Interval_classBasicNew(STRuntime& rt, proto::ProtoContext* ctx,
                                                       const proto::ProtoObject* cls,
                                                       const proto::ProtoObject* const*, int) {
-    if (cls == rt.bootstrap().intervalProto)
-        return rt.bootstrap().intervalProto->newChild(ctx, /*isMutable=*/false);
+    if (cls == rt.bootstrap().intervalProto) return kernelImmutableEmptyForm(rt, ctx, cls);
     return newInstance(rt, ctx, cls);
 }
 
@@ -3273,10 +3270,24 @@ const proto::ProtoObject* kernelImmutableEmptyForm(STRuntime& rt, proto::ProtoCo
     if (cls == b.valueSequenceProto) return makeValueSequence(rt, ctx, ctx->newList());
     if (cls == b.valueMapProto) return makeValueMap(rt, ctx, ctx->newMap(), 0);
     if (cls == b.valueSetProto) return makeValueSet(rt, ctx, ctx->newMap(), 0);
+    // String, Symbol and a program's subclass of either: a string cell,
+    // whose class is always String (S60). A chain read, past the identity
+    // tests: no ordinary class reaches it on a warm path.
+    if (b.stringProto && inheritsFromProto(ctx, cls, b.stringProto, b.objectProto))
+        return ctx->fromUTF8String("");
     return nullptr;
 }
 
 namespace {
+
+// String basicNew (and Symbol's, and a program subclass's) → '' (S60): a
+// String has no uninitialised form, and protoST has no empty Symbol, so a
+// Symbol answers the empty String, as Symbol new does.
+const proto::ProtoObject* prim_String_classBasicNew(STRuntime& rt, proto::ProtoContext* ctx,
+                                                    const proto::ProtoObject*,
+                                                    const proto::ProtoObject* const*, int) {
+    return kernelImmutableEmptyForm(rt, ctx, rt.bootstrap().stringProto);
+}
 
 // =====================  Number iteration — to:/to:by:/to:do:/to:by:do:  ====
 //
@@ -3584,6 +3595,8 @@ void installCollectionPrimitives(STRuntime& rt) {
                        primitiveMethod<prim_Assoc_classKeyValue>);
     bindClassPrimitive(rt, b.associationProto, "basicNew",
                        primitiveMethod<prim_Assoc_classBasicNew>);
+    bindClassPrimitive(rt, b.stringProto, "basicNew",
+                       primitiveMethod<prim_String_classBasicNew>);
     bindClassPrimitive(rt, b.associationProto, "new",
                        primitiveMethod<prim_Assoc_classNew>);
     // `aKey -> aValue` builds an Association — bound on Object so any object
