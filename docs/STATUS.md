@@ -14,10 +14,13 @@ bug is fixed, move it to *Closed items* with the fixing commit SHA. When a
 relevant checklist line. When a new divergence is discovered, give it a fresh
 stable id and file it in the right bucket.
 
-- **Version:** 0.20.0 (2026-12-31). Built from source it needs protoCore
+- **Version:** 0.20.1 (2026-12-31). Built from source it needs protoCore
   3.6.1 or later below 4.0 and protoIO 0.8.0 or a later 0.8.x.
-- **Test suite:** 1918 `ctest` cases on Linux against an installed protoCore
-  package; 1918/1918 passing on 2026-12-30 for 0.20.0 built against protoCore
+- **Test suite:** 1957 `ctest` cases on Linux against an installed protoCore
+  package; 1957/1957 passing on 2026-12-31 for 0.20.1 built against protoCore
+  3.7.2 and protoIO 0.8.0 (the three `umd/` tests are not among them), and the
+  754 cases of the `tsan` label pass under ThreadSanitizer with no report.
+  0.20.0 passed 1918/1918 on 2026-12-30 built against protoCore
   3.7.2 and protoIO 0.8.0 (the three `umd/` tests are not among them: they
   need protoCore's example geometry module).
   The same suite against the floor, protoCore 3.6.1: 1917 passing and one
@@ -88,7 +91,7 @@ stable id and file it in the right bucket.
   well, `docs/INSTALLATION.md`, "Windows (MSVC)"). `cli_concurrent_first_call`
   (S19) gates CI again since 0.6.3. The history of earlier counts is in
   `CHANGELOG.md`.
-- **protoCore, protoIO:** 0.20.0, like 0.13.0 to 0.19.3, requires protoCore
+- **protoCore, protoIO:** 0.20.1, like 0.13.0 to 0.20.0, requires protoCore
   3.6.1 or later, below 4.0 (`ProtoObject::newClone`), and protoIO 0.8.0 or a
   later 0.8.x at build time (0.16.1 to 0.17.6 required 0.7.1 or a later
   0.7.x). Its `.deb` is built against protoCore 3.6.2 and
@@ -129,7 +132,8 @@ stable id and file it in the right bucket.
   that a collection's pause no longer grows with the number of threads);
   precedence and
   details in [`KNOWN_ISSUES.md`](../KNOWN_ISSUES.md) K5.
-- **Last verified:** 2026-12-30, by the 0.20.0 suite above. Before that,
+- **Last verified:** 2026-12-31, by the 0.20.1 suite above. Before that,
+  2026-12-30 (0.20.0). Before that,
   2026-12-12 (0.17.5 built
   against protoCore 3.7.0 and protoIO 0.7.1, 1637/1637). Before that,
   2026-11-13 (0.10.0, against
@@ -817,7 +821,7 @@ idiomatic code; Low = narrow edge case).
 | D79 | **The reflection of an `Association` disagrees with its accessors.** `(#k -> 1) instVarNamed: #key` answers nil although `key` answers `#k`; `instVarAt: 1` and `instVarAt: 1 put: 5` signal `SubscriptOutOfBounds: Array>>at: index 1 out of range 1..0`; `compareAndSet: #key from: #k to: #j` signals `an Association has no instance variable 'key'` (a write would be refused anyway: an `Association` is a value, D77). The key and the value are native attributes of the kernel class, not declared instance variables, so the reflective messages, which read the declaration, see none. Predates 0.20.0 (identical in 0.19.3); found by the Task 14 review, recorded by the final review of 0.20.0. | Low |
 | D80 | **A user subclass of `Association` gets the generic `deepCopy`, which shares the key and the value.** `Association subclass: #Pair. s := Pair key: (Array with: 1) value: (Array with: 2). s deepCopy key == s key` is true, while `((Array with: 1) -> (Array with: 2)) deepCopy key == …` is false: the kernel `Association`'s own `deepCopy` copies both, and a subclass, whose instances are mutable (D77), inherits the generic copy instead, which does not reach native attributes. Predates 0.20.0 (identical in 0.19.3); LANGUAGE.md §9.9 states that a subclass gets the ordinary copies. Found by the Task 14 review, recorded by the final review of 0.20.0. | Low |
 | S60 | **A `String` instance that is not a string cell has no content** (open for the maintainer). `String basicNew`, `Symbol basicNew`, `String newChild` and `basicNew` on a program's subclass of `String` answer an object that inherits from `String` without being a protoCore string cell. Since 0.20.1 (S55) its `=` is identity and `asSymbol` signals an `Error`; the other receiver-side primitives read it as `''`, so it answers `isString` true, `size` 0, `isEmpty` true and prints as `''` while it is not `= ''`. Up to 0.20.0 it was `=` to `''` and to every other such object (behaviour change recorded in S55 and the CHANGELOG). A program ported from Pharo that defines `String subclass: #Tag`, makes its instances with `Tag basicNew` and keys a `Set` or a `Dictionary` on them sees two such keys as distinct. Whether such instances should be refused or made real empty strings is the maintainer's decision. One option, not implemented: bind a class-side `String basicNew` (for `String` and `Symbol` themselves only) that answers `''`, as `Association basicNew` and `Interval basicNew` answer their immutable empty forms; it closes the common route and leaves `newChild` and a program's subclasses to the decision. Found by the final review of 0.20.1 (I1). | Medium |
-| S61 | **A class-side super send makes a mutable instance of a kernel class born immutable** (open). `Association class >> raw ^ super basicNew` (likewise on `Interval`, `NumericInterval`, `ValueSequence` and `ValueMap`), and `newChild` sent from a class-side method of `Association`, `Interval` or `NumericInterval`, reach the generic allocator and answer a mutable instance whose `instVarNamed:put:` succeeds; the kernel's own class-side `new` and `basicNew` answer the immutable forms. Since 0.20.0 (0.20.1 for `NumericInterval`). It is not a copy route: since S59 the copies of such an instance are ordinary copies, and those of every immutable instance are immutable. A route at no warm-path cost exists, as for value classes (D74, S58): `refuseValueInstantiation`, which the instance template's cold path and `newChild`'s one mark read already reach, could refuse or answer the immutable form for the kernel mark of S59, provided no kernel path allocates those classes through the generic allocator (not audited). Found while fixing S59. | Low |
+| S61 | **A class-side super send makes a mutable instance of a kernel class born immutable** (open). `Association class >> raw ^ super basicNew` (likewise on `Interval`, `NumericInterval`, `ValueSequence` and `ValueMap`), and `newChild` sent from a class-side method of `Association`, `Interval` or `NumericInterval`, reach the generic allocator and answer a mutable instance whose `instVarNamed:put:` succeeds; the kernel's own class-side `new` and `basicNew` answer the immutable forms. Since 0.20.0 (0.20.1 for `NumericInterval`). It is not a copy route: since S59 the copies of such an instance are ordinary copies, and those of every immutable instance are immutable. For `basicNew`, a route at no warm-path cost exists, as for value classes (D74, S58): `refuseValueInstantiation`, which the instance template's cold path already reaches, can answer the immutable empty form for the kernel mark of S59, as `Association basicNew` does, provided those six classes never cache an instance template and no kernel path allocates them through the generic allocator (not audited). `newChild` cannot be refused there, nor answer an immutable object: a textual class declaration sends `#newChild` to the superclass (`src/frontend/Compiler.cpp`), so that would break every program subclass of `Association`, `Interval` or `NumericInterval`. Closing the `newChild` route needs another design (for example a private creation selector for the compiler), or it is accepted. Found while fixing S59. | Low |
 | D66 | **A metaclass's `allInstVarNames` (the class-instance variables) still follows `superclass`, so it can miss a second mixin's variables.** `Object subclass: #Both uses: {Mixa. Mixb}`, each mixin with one class-instance variable: `Both class allInstVarNames` answers `#('ca')`, without `'cb'`. Predates 0.17.0. The instance side was fixed in 0.17.0. | Low |
 
 ### Known performance costs (not defects)

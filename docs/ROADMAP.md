@@ -32,7 +32,7 @@ possible. The measure of success is not "does it match Smalltalk-80" but
 
 Phases F1–F8 are complete, plus a backlog hardening pass. Tracks 1–11 below
 are also complete; each has a `trackN-complete` git tag (`track1-complete` …
-`track11-complete`). The latest release is `v0.20.0` (2026-12-31; floor
+`track11-complete`). The latest release is `v0.20.1` (2026-12-31; floor
 protoCore 3.6.1 and protoIO 0.8.0; its `.deb` is built against protoCore 3.6.2
 and also runs on protoCore 3.7.0). The release history is in
 [`CHANGELOG.md`](../CHANGELOG.md); the current test count and the state of

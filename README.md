@@ -292,7 +292,11 @@ protoST and protoCore of its date.
 
 ## Status
 
-protoST 0.20.0 (2026-12-31) is the current release, explicit state II: value
+protoST 0.20.1 (2026-12-31) is the current release. It applies the decisions on
+the open items of 0.20.0: `String =` is false for a non-string argument, a
+`NumericInterval` is immutable, the generic `basicNew` runs no value-class test,
+and several routes to a writable copy or instance of a value are closed. 0.20.0
+was explicit state II: value
 classes, fixed at birth ([`docs/LANGUAGE.md`](docs/LANGUAGE.md) §4.14); the
 value collections `ValueSequence`, `ValueMap` and `ValueSet` (§9.11); the
 `#{ … }` value literal; and fewer hidden mutables (read-only literal arrays,
@@ -313,9 +317,9 @@ see [`CHANGELOG.md`](CHANGELOG.md).
   requires protoCore 3.6.2 or later below 4.0, so it also installs with
   3.7.0. CI builds against protoCore 3.6.2 (tag `v3.6.2`); a floor job
   builds 3.6.1.
-- **Tests.** `ctest` runs 1918 cases on Linux against an installed protoCore
-  package, all passing with 0.20.0 on protoCore 3.7.2 and protoIO 0.8.0
-  (2026-12-30); a protoCore build tree with its example module adds the three
+- **Tests.** `ctest` runs 1957 cases on Linux against an installed protoCore
+  package, all passing with 0.20.1 on protoCore 3.7.2 and protoIO 0.8.0
+  (2026-12-31); a protoCore build tree with its example module adds the three
   `umd/` tests. The concurrency cases carry the `tsan` label, which CI also
   runs under ThreadSanitizer.
 - **Memory.** Since 0.6.2 protoCore's adaptive heap controller sizes the
@@ -384,7 +388,7 @@ commands, and what differs on Windows, are in
 
 ## Installation
 
-protoST can be packaged with CPack. The 0.20.0 release has a Linux `.deb`
+protoST can be packaged with CPack. The 0.20.1 release has a Linux `.deb`
 attached to its GitHub release (below, with protoCore 3.7.2); other packages
 are built from source as shown below. Every package depends on
 [protoCore](https://github.com/numaes/protoCore) — install protoCore's package
@@ -412,11 +416,11 @@ the GitHub releases (or built as below):
 wsl --install -d Ubuntu-24.04        # in PowerShell, once
 # then, in the Ubuntu shell:
 wget https://github.com/numaes/protoCore/releases/download/v3.7.2/protoCore-3.7.2-Linux.deb
-wget https://github.com/gamarino/protoST/releases/download/v0.20.0/protost-0.20.0-Linux.deb
-sudo apt install ./protoCore-3.7.2-Linux.deb ./protost-0.20.0-Linux.deb
+wget https://github.com/gamarino/protoST/releases/download/v0.20.1/protost-0.20.1-Linux.deb
+sudo apt install ./protoCore-3.7.2-Linux.deb ./protost-0.20.1-Linux.deb
 ```
 
-These are the 0.20.0 release packages. Built from source, protoST 0.20.0 needs
+These are the 0.20.1 release packages. Built from source, protoST 0.20.1 needs
 protoCore 3.6.1 or later below 4.0. The `.deb` is built against 3.6.2 and
 requires protoCore 3.6.2 or later below 4.0, so it also installs with 3.7.2,
 the current protoCore release. It depends on `protocore (>= 3.6.2)` through protoCore's shlibs file and on

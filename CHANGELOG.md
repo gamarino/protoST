@@ -3,7 +3,12 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
-## Unreleased
+## 0.20.1 — 2026-12-31
+
+The maintainer's decisions on the 0.20.0 open items. `String =` is symmetric
+(S55); a value class is refused by dispatch, and the generic `basicNew` runs the
+instructions of 0.19.3 again; a `NumericInterval` is born immutable; the holes
+S56 to S59 are closed; S60 and S61 stay open; rulings 2a, 4a and 5a are recorded.
 
 ### Documentation
 
