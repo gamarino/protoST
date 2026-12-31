@@ -14,6 +14,7 @@
 #include "runtime/Disassembler.h"
 #include "runtime/InstanceTemplate.h"
 #include "runtime/ValueClass.h"
+#include "runtime/Bootstrap.h"
 
 using protoST::ast::NodeKind;
 
@@ -344,4 +345,28 @@ TEST_CASE("ValueClasses: an initialize compiled for the old fields is refused at
     // Defining it again for the new fields makes the class constructible.
     h.run("VcStalePt >> initialize\n  z := x + y\n");
     CHECK(h.run("(VcStalePt x: 1 y: 2 z: 0) z") == h.ctx()->fromLong(3));
+}
+
+TEST_CASE("ValueClasses: the value-class mark key is the runtime's bootstrap symbol",
+          "[value_classes]") {
+    // The basicNew / newChild refusal and every value birth read the mark
+    // through Bootstrap::sym.valueClass (Task 18: interning the name on each
+    // call cost about 480 cycles per basicNew). The symbol is per ProtoSpace,
+    // so two runtimes in one process each use their own, and the refusal and
+    // the plain allocator behave the same in both.
+    for (int round = 0; round < 2; ++round) {
+        CAPTURE(round);
+        protoSTTest::Host h;
+        auto* ctx = h.ctx();
+        CHECK(h.rt.bootstrap().sym.valueClass == h.sym("__value_class__"));
+        h.run("Object valueSubclass: #Pt instanceVariableNames: 'x y'.\n"
+              "Object subclass: #Plain instanceVariableNames: 'a'.\n");
+        CHECK(protoST::isValueClass(h.rt, ctx, h.global("Pt")));
+        CHECK_FALSE(protoST::isValueClass(h.rt, ctx, h.global("Plain")));
+        CHECK(h.run("[Pt basicNew. false] on: Error do: [:e | e messageText = "
+                    "'Pt is a value class: make one with x:y:']") == PROTO_TRUE);
+        CHECK(h.run("[Pt newChild. false] on: Error do: [:e | true]") == PROTO_TRUE);
+        CHECK(h.run("Plain basicNew class == Plain") == PROTO_TRUE);
+        CHECK(h.run("(Pt x: 1 y: 2) y = 2") == PROTO_TRUE);
+    }
 }

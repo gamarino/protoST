@@ -33,8 +33,11 @@ const proto::ProtoObject* sendDynamic(STRuntime& rt, proto::ProtoContext* ctx,
 
 namespace {
 
-const proto::ProtoString* valueClassKey(proto::ProtoContext* ctx) {
-    return proto::ProtoString::createSymbol(ctx, "__value_class__");
+// The value-class mark comes from the Bootstrap symbol cache: it is read on
+// every basicNew / newChild (the V5 refusal) and every value birth, where
+// interning the name each time cost about 480 cycles per call (Task 18).
+const proto::ProtoString* valueClassKey(const Bootstrap& b) {
+    return b.sym.valueClass;
 }
 const proto::ProtoString* valueFieldsKey(proto::ProtoContext* ctx) {
     return proto::ProtoString::createSymbol(ctx, "__value_fields__");
@@ -98,8 +101,8 @@ std::vector<std::string> ownWords(proto::ProtoContext* ctx, const proto::ProtoOb
     return str ? splitNames(str->toStdString(ctx)) : std::vector<std::string>{};
 }
 
-bool ownsValueMark(proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
-    return cls->getOwnAttributeDirect(ctx, valueClassKey(ctx)) == PROTO_TRUE;
+bool ownsValueMark(const Bootstrap& b, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    return cls->getOwnAttributeDirect(ctx, valueClassKey(b)) == PROTO_TRUE;
 }
 
 // The value superclass of the value class `cls`, or nullptr: its first
@@ -110,7 +113,7 @@ bool ownsValueMark(proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
 const proto::ProtoObject* valueSuperclass(const Bootstrap& b, proto::ProtoContext* ctx,
                                           const proto::ProtoObject* cls) {
     for (const proto::ProtoObject* p : directParentClasses(b, ctx, cls))
-        if (ownsValueMark(ctx, p)) return p;
+        if (ownsValueMark(b, ctx, p)) return p;
     return nullptr;
 }
 
@@ -121,7 +124,7 @@ std::vector<const proto::ProtoObject*> valueChainOf(const Bootstrap& b, proto::P
                                                     const proto::ProtoObject* cls) {
     std::vector<const proto::ProtoObject*> chain;
     std::unordered_set<const proto::ProtoObject*> seen;
-    for (const proto::ProtoObject* k = cls; isChained(ctx, k) && ownsValueMark(ctx, k)
+    for (const proto::ProtoObject* k = cls; isChained(ctx, k) && ownsValueMark(b, ctx, k)
                                             && seen.insert(k).second;
          k = valueSuperclass(b, ctx, k))
         chain.push_back(k);
@@ -206,7 +209,7 @@ const proto::ProtoObject* prim_Value_refuseInitialize(STRuntime& rt, proto::Prot
                                                       const proto::ProtoObject* r,
                                                       const proto::ProtoObject* const*, int) {
     const proto::ProtoObject* cls = isChained(ctx, r) ? r->getFirstParent(ctx) : nullptr;
-    while (cls && cls != PROTO_NONE && !ownsValueMark(ctx, cls)) cls = cls->getFirstParent(ctx);
+    while (cls && cls != PROTO_NONE && !ownsValueMark(rt.bootstrap(), ctx, cls)) cls = cls->getFirstParent(ctx);
     if (!cls || cls == PROTO_NONE) throw NativeError("the initialize of a value class was sent to a non-value");
     refuse("initialize of the value class " + classNameOf(rt.bootstrap(), ctx, cls)
            + " runs only before birth, from " + ownValueConstructorOf(rt, ctx, cls));
@@ -496,10 +499,11 @@ std::string constructorTaking(STRuntime& rt, proto::ProtoContext* ctx, const pro
 // The value class of the value `r`: its first parent, which owns the value
 // mark (a value is born from the class's instance template, whose parent is
 // the class). Throws a NativeError for any other receiver.
-const proto::ProtoObject* valueClassOfInstance(proto::ProtoContext* ctx, const proto::ProtoObject* r,
+const proto::ProtoObject* valueClassOfInstance(const Bootstrap& b, proto::ProtoContext* ctx,
+                                               const proto::ProtoObject* r,
                                                const char* what) {
     const proto::ProtoObject* cls = isChained(ctx, r) ? r->getFirstParent(ctx) : nullptr;
-    if (!cls || cls == PROTO_NONE || !isChained(ctx, cls) || !ownsValueMark(ctx, cls))
+    if (!cls || cls == PROTO_NONE || !isChained(ctx, cls) || !ownsValueMark(b, ctx, cls))
         throw NativeError(std::string(what) + " of the value protocol was sent to an object that is not a value");
     return cls;
 }
@@ -565,7 +569,7 @@ const proto::ProtoObject* prim_Value_withField(STRuntime& rt, proto::ProtoContex
                                                const proto::ProtoObject* r,
                                                const proto::ProtoObject* const* a, int argc) {
     if (argc != 2) throw NativeError("__withField:value: expects 2 args");
-    const proto::ProtoObject* cls = valueClassOfInstance(ctx, r, "__withField:value:");
+    const proto::ProtoObject* cls = valueClassOfInstance(rt.bootstrap(), ctx, r, "__withField:value:");
     const proto::ProtoString* name = a[0] && a[0] != PROTO_NONE ? a[0]->asString(ctx) : nullptr;
     if (!name) throw NativeError("__withField:value: expects a field name");
     const proto::ProtoList* cache = valueCache(rt, ctx, cls);
@@ -596,7 +600,7 @@ const proto::ProtoObject* prim_Value_withAll(STRuntime& rt, proto::ProtoContext*
                                              const proto::ProtoObject* r,
                                              const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("withAll: expects 1 arg");
-    const proto::ProtoObject* cls = valueClassOfInstance(ctx, r, "withAll:");
+    const proto::ProtoObject* cls = valueClassOfInstance(rt.bootstrap(), ctx, r, "withAll:");
     const Bootstrap& b = rt.bootstrap();
     const proto::ProtoObject* arg = a[0];
     auto malformed = [&](const proto::ProtoObject* o) {
@@ -662,7 +666,7 @@ const proto::ProtoObject* prim_Value_equal(STRuntime& rt, proto::ProtoContext* c
                                            const proto::ProtoObject* r,
                                            const proto::ProtoObject* const* a, int argc) {
     if (argc != 1) throw NativeError("= expects 1 arg");
-    const proto::ProtoObject* cls = valueClassOfInstance(ctx, r, "=");
+    const proto::ProtoObject* cls = valueClassOfInstance(rt.bootstrap(), ctx, r, "=");
     const proto::ProtoObject* o = a[0];
     if (!isChained(ctx, o) || o->getFirstParent(ctx) != cls) return PROTO_FALSE;
     const proto::ProtoList* cache = valueCache(rt, ctx, cls);
@@ -684,7 +688,7 @@ const proto::ProtoObject* prim_Value_equal(STRuntime& rt, proto::ProtoContext* c
 const proto::ProtoObject* prim_Value_hash(STRuntime& rt, proto::ProtoContext* ctx,
                                           const proto::ProtoObject* r,
                                           const proto::ProtoObject* const*, int) {
-    const proto::ProtoObject* cls = valueClassOfInstance(ctx, r, "hash");
+    const proto::ProtoObject* cls = valueClassOfInstance(rt.bootstrap(), ctx, r, "hash");
     const proto::ProtoList* cache = valueCache(rt, ctx, cls);
     TransientPin pinCache(ctx, asObj(cache));
     const std::vector<const proto::ProtoObject*> fields = constructorArguments(ctx, cache, r);
@@ -702,9 +706,9 @@ const proto::ProtoObject* prim_Value_hash(STRuntime& rt, proto::ProtoContext* ct
 
 // `r copy`, `r shallowCopy` (spec §5.8): a value never changes, so a copy is
 // indistinguishable from it; the receiver answers itself.
-const proto::ProtoObject* prim_Value_copy(STRuntime&, proto::ProtoContext* ctx, const proto::ProtoObject* r,
+const proto::ProtoObject* prim_Value_copy(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* r,
                                           const proto::ProtoObject* const*, int) {
-    valueClassOfInstance(ctx, r, "copy");
+    valueClassOfInstance(rt.bootstrap(), ctx, r, "copy");
     return r;
 }
 
@@ -714,7 +718,7 @@ const proto::ProtoObject* prim_Value_copy(STRuntime&, proto::ProtoContext* ctx, 
 const proto::ProtoObject* prim_Value_deepCopy(STRuntime& rt, proto::ProtoContext* ctx,
                                               const proto::ProtoObject* r,
                                               const proto::ProtoObject* const*, int) {
-    const proto::ProtoObject* cls = valueClassOfInstance(ctx, r, "deepCopy");
+    const proto::ProtoObject* cls = valueClassOfInstance(rt.bootstrap(), ctx, r, "deepCopy");
     const proto::ProtoList* cache = valueCache(rt, ctx, cls);
     TransientPin pinCache(ctx, asObj(cache));
     std::vector<const proto::ProtoObject*> args = constructorArguments(ctx, cache, r);
@@ -842,8 +846,8 @@ void installSharedProtocol(STRuntime& rt, proto::ProtoContext* ctx, const proto:
 
 } // namespace
 
-bool isValueClass(STRuntime&, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
-    return isChained(ctx, cls) && cls->getAttribute(ctx, valueClassKey(ctx)) == PROTO_TRUE;
+bool isValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    return isChained(ctx, cls) && cls->getAttribute(ctx, valueClassKey(rt.bootstrap())) == PROTO_TRUE;
 }
 
 std::vector<std::string> valueFieldsOf(STRuntime& rt, proto::ProtoContext* ctx,
@@ -964,7 +968,7 @@ void declareValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::Pro
     // throws, so no template or cache outlives the records it was built from.
     struct AdvanceLayoutEpoch { ~AdvanceLayoutEpoch() { noteInstanceLayoutChanged(); } } advance;
     auto* mcls = const_cast<proto::ProtoObject*>(cls);
-    mcls->setAttribute(ctx, valueClassKey(ctx), PROTO_TRUE);
+    mcls->setAttribute(ctx, valueClassKey(rt.bootstrap()), PROTO_TRUE);
     mcls->setAttribute(ctx, valueFieldsKey(ctx), ctx->fromUTF8String(joinNames(ownFields).c_str()));
     mcls->setAttribute(ctx, valueDerivedKey(ctx), ctx->fromUTF8String(joinNames(ownDerived).c_str()));
     const std::string selector = valueConstructorSelector(valueFieldsOf(rt, ctx, cls));
@@ -973,7 +977,7 @@ void declareValueClass(STRuntime& rt, proto::ProtoContext* ctx, const proto::Pro
 }
 
 void installValueProtocol(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
-    if (!isChained(ctx, cls) || !ownsValueMark(ctx, cls)) return;
+    if (!isChained(ctx, cls) || !ownsValueMark(rt.bootstrap(), ctx, cls)) return;
     installClassSide(rt, ctx, cls, ownValueConstructorOf(rt, ctx, cls));
     installUpdaters(rt, ctx, cls);
     const proto::ProtoObject* h = ensureValueProtocol(ctx, cls, rt.bootstrap().objectProto);
@@ -1015,13 +1019,13 @@ void checkValueUpdatesFree(STRuntime& rt, proto::ProtoContext* ctx, const proto:
     }
 }
 
-std::string ownValueConstructorOf(STRuntime&, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
-    if (!isChained(ctx, cls) || !ownsValueMark(ctx, cls)) return {};
+std::string ownValueConstructorOf(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
+    if (!isChained(ctx, cls) || !ownsValueMark(rt.bootstrap(), ctx, cls)) return {};
     return ownText(ctx, cls, valueConstructorKey(ctx));
 }
 
 void refuseValueInstantiation(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
-    if (isChained(ctx, cls) && ownsValueMark(ctx, cls))
+    if (isChained(ctx, cls) && ownsValueMark(rt.bootstrap(), ctx, cls))
         refuse(valueInstantiationRefusalText(rt, ctx, cls));
 }
 
@@ -1034,7 +1038,7 @@ std::string valueInstantiationRefusalText(STRuntime& rt, proto::ProtoContext* ct
 const proto::ProtoObject* constructValue(STRuntime& rt, proto::ProtoContext* ctx,
                                          const proto::ProtoObject* cls,
                                          const proto::ProtoObject* const* args, int argc) {
-    if (!isChained(ctx, cls) || !ownsValueMark(ctx, cls))
+    if (!isChained(ctx, cls) || !ownsValueMark(rt.bootstrap(), ctx, cls))
         throw NativeError("a value-class constructor was sent to a non-value class");
     const proto::ProtoList* cache = valueCache(rt, ctx, cls);
     TransientPin pinCache(ctx, asObj(cache));
@@ -1180,7 +1184,7 @@ std::string valueWriteRefusalText(STRuntime& rt, proto::ProtoContext* ctx, const
                                   const std::string& field) {
     if (!isChained(ctx, r)) return {};
     const proto::ProtoObject* cls = r->getFirstParent(ctx);
-    if (!isChained(ctx, cls) || !ownsValueMark(ctx, cls)) return {};
+    if (!isChained(ctx, cls) || !ownsValueMark(rt.bootstrap(), ctx, cls)) return {};
     const std::vector<std::string> layout = valueLayoutOf(rt, ctx, cls);
     if (std::find(layout.begin(), layout.end(), field) == layout.end()) return {};
     return classNameOf(rt.bootstrap(), ctx, cls) + " is a value class: its field '" + field

@@ -2120,6 +2120,28 @@ const proto::ProtoObject* prim_Assoc_classBasicNew(STRuntime& rt, proto::ProtoCo
     return newInstance(rt, ctx, cls);
 }
 
+// Association new → nil -> nil, an immutable Association (D77), as
+// `Association basicNew` and `Association key: nil value: nil` answer. A user
+// subclass's new is Object class >> new's: the generic allocator (the
+// value-class refusal, then the class's instance template), an ordinary
+// mutable instance, then one `initialize` send. A primitive rather than a
+// Smalltalk method with `super new`: that cost a subclass two method frames
+// per birth, 4.9 times 0.19.3's frame-free new (Task 18). A subclass that
+// owns constants has its own generated new, which runs this as its super new
+// and then makes the end-of-construction check.
+const proto::ProtoObject* prim_Assoc_classNew(STRuntime& rt, proto::ProtoContext* ctx,
+                                              const proto::ProtoObject* cls,
+                                              const proto::ProtoObject* const*, int) {
+    if (cls == rt.bootstrap().associationProto)
+        return makeAssociation(rt, ctx, PROTO_NONE, PROTO_NONE);
+    refuseValueInstantiation(rt, ctx, cls);
+    const proto::ProtoObject* out = newInstance(rt, ctx, cls);
+    TransientPin pinOut(ctx, out);
+    bool understood = false;
+    sendDynamic(rt, ctx, out, rt.bootstrap().sym.initialize, nullptr, 0, &understood);
+    return out;
+}
+
 // Association __key: aKey value: aValue → a new immutable Association
 // (private; the class-side key:value: and new of collection.st send it when
 // the receiver is Association itself, so the birth does not depend on how
@@ -3447,6 +3469,8 @@ void installCollectionPrimitives(STRuntime& rt) {
                        primitiveMethod<prim_Assoc_classKeyValue>);
     bindClassPrimitive(rt, b.associationProto, "basicNew",
                        primitiveMethod<prim_Assoc_classBasicNew>);
+    bindClassPrimitive(rt, b.associationProto, "new",
+                       primitiveMethod<prim_Assoc_classNew>);
     // `aKey -> aValue` builds an Association — bound on Object so any object
     // is a valid association key.
     bindPrimitive(rt, b.objectProto, "->",

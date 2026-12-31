@@ -448,16 +448,13 @@ Dictionary class >> newFrom: aCollection
  does, and key:, value: and key:value: refuse it (ModificationForbidden);
  withKey: and withValue: answer a new one. The instance-side key:, value:,
  key:value:, withKey: and withValue: are primitives (collection_prims.cpp).
- Association basicNew, sent to Association itself, answers nil -> nil
- too (a class primitive). A user subclass keeps Pharo's shape: its new and
- basicNew make an ordinary mutable instance, which those writers write."
+ Association new and basicNew, sent to Association itself, answer nil -> nil
+ too (class primitives). A user subclass keeps Pharo's shape: its new and
+ basicNew make an ordinary mutable instance, which those writers write; new
+ sends initialize, as Object class >> new does."
 Association class >> key: aKey value: aValue
   self == Association ifTrue: [^ self __key: aKey value: aValue].
   ^ self new key: aKey value: aValue.
-
-Association class >> new
-  self == Association ifTrue: [^ self __key: nil value: nil].
-  ^ super new.
 
 "A copy of a value is the value itself (as D74 / D75). An instance of
  Association itself is always a value (basicNew included); a mutable
