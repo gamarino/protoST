@@ -142,7 +142,8 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   mutable object; `at:put:`, `sort`, `sort:`, `replaceFrom:to:with:` and
   `replaceFrom:to:with:startingAt:` on it signal
   `ModificationForbidden`: `a literal Array is read-only: at:put: cannot
-  change it; send copy for a writable Array`. Before, each evaluation built a
+  change it; send copy for a writable Array` (the selector varies: it names
+  the message sent). Before, each evaluation built a
   fresh mutable `Array` and a write into it was silently lost at the next
   evaluation. Every read, `=`, `hash`, printing and `class` are unchanged,
   and `copy`, `collect:`, `select:`, `,`, `asArray` and `sorted` answer
@@ -247,13 +248,16 @@ Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
 
 - **The tutorial teaches values.** Chapter 11 gains §11.5, "Values,
   versions and retries": what a value is and why protoST has no freeze, a
-  `Bounds` value class, a `Sensor` holding one in an atomic variable and a
+  `Bounds` value class, a `Sensor` holding a `Track` value (a `Bounds` and a
+  reading count) in an atomic variable and a
   stock index held as a `ValueMap`, both updated by four actors at once, the
   one pattern from the attribute to the commit, and the habits that make
-  mutables a program does not need (braces where `#{ … }` would do, a
-  captured temporary assigned after its closure, `associationsDo:` where
-  `keysAndValuesDo:` will do, a value holding a mutable collection), each
-  measured in a runnable script. Chapter 8 gains §8.10, "Value collections";
+  objects a program does not need: a brace where `#{ … }` would do and a
+  captured temporary assigned after its closure, whose mutables a runnable
+  script counts (1,000 against 0 each), `associationsDo:` where
+  `keysAndValuesDo:` will do (an extra `Association` per entry, not a
+  mutable, explained rather than measured), and a value holding a mutable
+  collection (a runnable script shows its `=` changing). Chapter 8 gains §8.10, "Value collections";
   chapter 3 the read-only literal and the `#{ … }` literal; chapter 14 the
   deviations D74-D78.
 - `docs/LANGUAGE.md`: §4.14 is complete; §6.3 states the sealing rule per

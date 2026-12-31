@@ -546,8 +546,12 @@ a ValueSequence(7 10)
 
 `asValueSequence`, `asValueMap` and `asValueSet` turn a mutable collection
 into a value; `asArray`, `asOrderedCollection`, `asDictionary` and `asSet`
-go the other way. A conversion shares the snapshot, so it copies no
-element, and the two collections are independent afterwards:
+go the other way. Between the matching pairs (`Array` or
+`OrderedCollection` and `ValueSequence`, `Dictionary` and `ValueMap`, `Set`
+and `ValueSet`) a conversion shares the snapshot, so it copies no element;
+the others (a `Set` to a `ValueSequence`, a collection of `Association`s to a
+`ValueMap` …) build the new collection (`LANGUAGE.md` §9.11.5 has the cost of
+each). Either way the two collections are independent afterwards:
 
 ```smalltalk
 "-- convert.st --"
@@ -628,8 +632,9 @@ conditionally. Two ways to the same answer — and a good illustration that
 - **Value collections** (`ValueSequence`, `ValueMap`, `ValueSet`, and the
   literal `#{ … }`) never change: `with:`, `withAt:put:`, `withoutKey:` …
   answer new values, mutators are refused, and a value can be shared
-  freely. `as…` conversions move between the two kinds without copying
-  elements.
+  freely. `as…` conversions move between the two kinds; between matching
+  pairs (`OrderedCollection` and `ValueSequence`, `Dictionary` and
+  `ValueMap`, `Set` and `ValueSet`) they copy no element.
 
 ---
 

@@ -301,7 +301,8 @@ array is read-only**, as in Pharo. `#( ... )` answers an `Array` that refuses
 every write: `at:put:`, `sort`, `sort:`, `replaceFrom:to:with:` and
 `replaceFrom:to:with:startingAt:` signal `ModificationForbidden`
 with the text `a literal Array is read-only: at:put: cannot change it; send
-copy for a writable Array`, and nothing is written. A nested literal is
+copy for a writable Array` (the selector varies: it names the message
+sent), and nothing is written. A nested literal is
 read-only too. Every read, `class`, `=`, `hash`, printing and iteration are
 those of any `Array`, and a literal creates no mutable object. `copy` (and
 `collect:`, `select:`, `,`, `asArray`, `sorted`) answers a new, writable

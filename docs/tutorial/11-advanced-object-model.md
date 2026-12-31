@@ -416,17 +416,23 @@ Bounds >> initialize
 Bounds >> including: x
   ^ self withAll: #{ #low -> (low min: x). #high -> (high max: x) }
 
+Object valueSubclass: #Track
+  instanceVariableNames: 'bounds count'.
+
+Track >> with: x
+  ^ Track bounds: (bounds including: x) count: count + 1
+
 Object subclass: #Sensor
-  atomicNames: 'range'.
+  atomicNames: 'track'.
 
 Sensor >> initialize
-  self compareAndSet: #range from: nil to: (Bounds low: 0 high: 0).
+  self compareAndSet: #track from: nil to: (Track bounds: (Bounds low: 0 high: 0) count: 0).
 
 Sensor >> record: x
-  ^ self update: #range with: [:r | r including: x].
+  ^ self update: #track with: [:t | t with: x].
 
 Sensor >> snapshot
-  ^ range.
+  ^ track.
 
 Object subclass: #Probe instanceVariableNames: ''.
 
@@ -439,16 +445,22 @@ probes := (1 to: 4) collect: [:i | Probe new asActor].
 futures := (1 to: 4) collect: [:i |
   (probes at: i) feed: s from: (i - 3) * 1000 to: (i - 2) * 1000].
 total := futures inject: 0 into: [:sum :f | sum + f wait].
-{ total. s snapshot low. s snapshot high } printNl.
+t := s snapshot.
+{ total. t count. t bounds low. t bounds high } printNl.
 ```
 
 ```bash
 $ ./build/protost sensor.st
-#(4004 -2000 2000)
+#(4004 4004 -2000 2000)
 ```
 
-Four actors record 4,004 readings into one `Sensor` at the same time, and no
-update is lost. Three properties come for free:
+The value here is a `Track`: a `Bounds` and the number of readings, a value
+holding a value. `Sensor >> initialize` installs the first one with
+`compareAndSet:from:to:` because an atomic variable is never assigned with
+`:=` (that is a compile error); its writes are compare-and-swaps. Four actors
+send 4,004 readings to one `Sensor` at the same time, and the final `count`
+is 4,004: every `record:` built on the latest version, so no update was lost
+(a lost one would leave the count short). Three properties come for free:
 
 - **Readers see one whole version.** `s snapshot` answers a `Bounds` that
   passed `initialize`; it can never mix the `low` of one version with the
@@ -526,7 +538,8 @@ reference version.
 ### How programs drift back to mutables
 
 A value saves work only where nothing mutable is made on its way. A few
-habits make mutables you do not need. You can watch them with a private
+habits make objects you do not need, mostly mutables. You can watch the
+mutables with a private
 diagnostic, `Smalltalk __mutableBirthCount`, which counts every mutable
 object born so far (`docs/debugging.md`, *Counting mutables*; it is for
 measuring, not for programs):
@@ -571,16 +584,18 @@ $ ./build/protost drift.st
    rather than `{ #low -> 5. #high -> 10 }`.
 2. **Assigning a captured temporary after its closure.** `find:in:` makes no
    mutable: the block reads `x`, which nothing assigns after the block
-   exists, so the compiler seals the block's environment into an immutable
+   exists, so the compiler seals the block's environment (the object that
+   holds the method's variables the block uses) into an immutable
    object (`LANGUAGE.md` §6.3). `findThenClear:in:` assigns `t := nil`
    *after* the block was made, so the whole method keeps a mutable
    environment, one per call. A temporary you only read in a block should
    not be reused afterwards.
-3. **`associationsDo:` where `keysAndValuesDo:` will do.** Both visit every
-   entry of a `Dictionary` or a `ValueMap`, but `associationsDo:` (and
-   `associations`) makes a new `Association` per entry. Since 0.20.0 an
-   `Association` is a value, so it is not a mutable, but it is still an
-   object per entry for nothing: `keysAndValuesDo: [:k :v | …]` makes none.
+3. **`associationsDo:` where `keysAndValuesDo:` will do.** This one makes
+   no mutable, so the script does not count it. Both visit every entry of a
+   `Dictionary` or a `ValueMap`, but `associationsDo:` (and `associations`)
+   makes one extra `Association` object per entry. Since 0.20.0 an
+   `Association` is a value, not a mutable, but it is still an object per
+   entry for nothing: `keysAndValuesDo: [:k :v | …]` makes none.
 4. **A value holding a mutable collection.** Immutability is *shallow*: a
    field's binding never changes, but the object it holds may.
 
@@ -635,10 +650,11 @@ instead (`#{ 'bolt' }`, a `ValueMap`, a `ValueSet`) and update it with
   variable**, changed with `update:with:`: readers see whole versions,
   writers lose no update. The same snapshot, compute, publish, re-run
   pattern runs from one variable to a database commit.
-- Avoid the habits that make mutables you do not need: braces where `#{ … }`
-  or `with:` would do, captured temporaries assigned after their closure,
-  `associationsDo:` where `keysAndValuesDo:` will do, and values holding
-  mutable collections.
+- Avoid the habits that make objects you do not need: mutables from braces
+  where `#{ … }` or `with:` would do and from captured temporaries assigned
+  after their closure, an extra `Association` per entry from
+  `associationsDo:` where `keysAndValuesDo:` will do; and do not let a value
+  hold a mutable collection.
 
 ---
 
