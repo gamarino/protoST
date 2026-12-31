@@ -22,14 +22,19 @@ Collection                  "abstract — defines the iteration protocol"
     OrderedCollection        "growable, indexed"
       SortedCollection       "kept sorted by a sort block"
     Interval                 "a lazy arithmetic sequence"
+    ValueSequence            "a value: an immutable sequence (§8.10)"
   HashedCollection           "abstract"
     Set                      "deduplicating"
     Bag                      "counts duplicates"
     Dictionary               "key → value map"
+    ValueMap                 "a value: an immutable key → value map (§8.10)"
+    ValueSet                 "a value: an immutable set (§8.10)"
 ```
 
 `Association` (a single key/value pair) sits beside them, a direct child of
-`Object`.
+`Object`. The three `Value…` classes are **values**: they never change, and
+an update answers a new one. They have a section of their own, §8.10, after
+the iteration protocol they share with the others.
 
 > **In Python** the rough map is: `Array` ≈ `tuple` (fixed) / `Array` and
 > `OrderedCollection` together ≈ `list`, `Set` ≈ `set`, `Dictionary` ≈ `dict`,
@@ -93,6 +98,18 @@ $ ./build/protost array-slot.st
 ```
 
 When you need to *grow* a collection, reach for `OrderedCollection`.
+
+A **literal** array `#( … )` is the exception to `at:put:`: it is
+**read-only**, as in Pharo. Writing into it signals `ModificationForbidden`
+and writes nothing; send it `copy` for a writable `Array`, or build one with
+a brace `{ … }` or `Array new:`.
+
+```bash
+$ ./build/protost -e '[#(3 1 2) sort] on: ModificationForbidden do: [:e | e messageText]'
+a literal Array is read-only: sort cannot change it; send copy for a writable Array
+$ ./build/protost -e '#(3 1 2) copy sort'
+#(1 2 3)
+```
 
 ## 8.4 `OrderedCollection` — growable, indexed
 
@@ -228,6 +245,18 @@ and answers `key` and `value`:
 ```bash
 $ ./build/protost -e '(#answer -> 42) value'
 42
+```
+
+An `Association` is a value: once made, it never changes. `withValue:` and
+`withKey:` answer a new one and leave the original as it was, and `value:`,
+`key:` and `key:value:` signal `ModificationForbidden` (a user subclass of
+`Association` made with `new` stays writable; LANGUAGE.md §9.9):
+
+```bash
+$ ./build/protost -e '((#answer -> 42) withValue: 43) value'
+43
+$ ./build/protost -e '[(#answer -> 42) value: 43] on: ModificationForbidden do: [:e | e messageText]'
+an Association is a value: value: cannot change it; answer a new one with withValue:
 ```
 
 ## 8.7 `Interval` — a lazy sequence
@@ -381,7 +410,7 @@ $ ./build/protost -e '(#(1 2 3) , #(4 5)) size'
 | `sum`, `sum: aBlock`, `max`, `detectMax: aBlock` | totals and extremes |
 | `groupedBy: aBlock` | a `Dictionary` from each block value to the elements that gave it |
 | `asSortedCollection`, `asSortedCollection: sortBlock` | a `SortedCollection` |
-| `sort`, `sort: sortBlock` | sorts the receiver in place |
+| `sort`, `sort: sortBlock` | sorts the receiver in place (a literal array refuses it, §8.3) |
 
 ```bash
 $ ./build/protost -e '#(3 1 4 1 5) asSortedCollection asArray'
@@ -396,7 +425,10 @@ $ ./build/protost -e '#(3 1 4) sum'
 *species*: an `Array` from an `Array`, an `OrderedCollection` from an
 `OrderedCollection`, a `Set` from a `Set`. The transformation does not change
 the *kind* of collection — only its contents. `collect:` and `select:` on a
-`Dictionary` answer a `Dictionary` with the same keys.
+`Dictionary` answer a `Dictionary` with the same keys. A value collection
+answers a value collection: a `ValueSequence` from a `ValueSequence`, a
+`ValueSet` from a `ValueSet`, and a `ValueSequence` of the values from a
+`ValueMap`.
 
 ## 8.9 Inspecting a collection's contents
 
@@ -432,7 +464,126 @@ writeStream` and `do:separatedBy:` are the other usual tools.) A class makes
 its own instances print informatively by overriding `printOn:`
 ([Chapter 5](05-classes-and-methods.md)).
 
-## 8.10 A worked example — readings above a threshold
+## 8.10 Value collections
+
+Every collection so far is **mutable**: `add:`, `at:put:` and `removeFirst`
+change it in place, and everyone holding it sees the change. protoST has a
+second kind, the **value collections** `ValueSequence`, `ValueMap` and
+`ValueSet`. A value collection never changes. Instead of changing it, you
+ask it for an updated copy: `with:` instead of `add:`, `withAt:put:`
+instead of `at:put:`, `withoutKey:` instead of `removeKey:`.
+
+That is less strange than it sounds. Underneath, protoCore's lists and maps
+are already immutable: an `OrderedCollection` holds one, and `add:` replaces
+it with a new one that shares almost all of its structure with the old. A
+value collection is that immutable snapshot, handed to you directly. An
+update costs about what the same `add:` or `at:put:` costs (a few cells,
+growing with the logarithm of the size, not a full copy), and it makes no
+mutable object.
+
+Why would you want one? Because a value can be **shared** without care: kept
+in an instance variable, passed to a method, sent to another actor, read by
+many threads at once, and no one can change it under anyone else.
+[Chapter 11](11-advanced-object-model.md) §11.5 shows the pattern that
+builds on this.
+
+```smalltalk
+"-- values.st --"
+s := ValueSequence with: 10 with: 20 with: 30.
+t := s withAt: 2 put: 99.
+{ s. t. (s withAt: 1 put: 10) == s } printNl.
+(s with: 40) printNl.
+(s collect: [:e | e // 10]) printNl.
+[s at: 1 put: 0] on: ModificationForbidden do: [:e | e messageText displayNl].
+m := (ValueMap new withAt: #bolt put: 3) withAt: #nut put: 2.
+{ m size. m at: #bolt. (m withoutKey: #nut) size. m size } printNl.
+tags := ValueSet withAll: #(#red #green #red).
+{ tags size. (tags with: #blue) size. (tags with: #red) == tags } printNl.
+```
+
+```bash
+$ ./build/protost values.st
+#(a ValueSequence(10 20 30) a ValueSequence(10 99 30) true)
+a ValueSequence(10 20 30 40)
+a ValueSequence(1 2 3)
+a ValueSequence is a value: at:put: cannot change it; answer a new one with withAt:put:
+#(2 3 1 2)
+#(2 3 true)
+```
+
+What the script shows:
+
+- **The receiver never changes.** `t` has `99`; `s` still has `20`. The map
+  `m` keeps both entries after `withoutKey: #nut` answered a smaller map.
+- **An update that changes nothing answers the receiver** (`==`), and costs
+  nothing: putting `10` where `10` already is, or adding `#red` to a set
+  that holds it.
+- **Mutators are refused, never ignored.** `at:put:` signals
+  `ModificationForbidden`, and the text names the update to use.
+- **The iteration protocol of §8.8 works unchanged.** `collect:` on a
+  `ValueSequence` answers a `ValueSequence`.
+
+The main updates:
+
+| Class | Updates (each answers a new value) |
+|-------|------------------------------------|
+| `ValueSequence` | `with:` (append), `withFirst:`, `withAt:put:`, `withAt:insert:`, `withoutAt:`, `withoutFirst`, `withoutLast`, `without:`, `withAll:` / `,`, `copyFrom:to:` |
+| `ValueMap` | `withAt:put:`, `withoutKey:`, `withAll:` |
+| `ValueSet` | `with:`, `without:`, `withAll:` / `union:`, `intersection:`, `difference:` |
+
+### The value literal `#{ … }`
+
+A brace `{ … }` builds a mutable `Array`. When you only want a sequence to
+read, the **value literal** `#{ … }` is written the same way and answers a
+`ValueSequence`, with no mutable `Array` made first:
+
+```bash
+$ ./build/protost -e '#{ 3 + 4. 2 * 5 }'
+a ValueSequence(7 10)
+```
+
+### Converting between the two kinds
+
+`asValueSequence`, `asValueMap` and `asValueSet` turn a mutable collection
+into a value; `asArray`, `asOrderedCollection`, `asDictionary` and `asSet`
+go the other way. Between the matching pairs (`Array` or
+`OrderedCollection` and `ValueSequence`, `Dictionary` and `ValueMap`, `Set`
+and `ValueSet`) a conversion shares the snapshot, so it copies no element;
+the others (a `Set` to a `ValueSequence`, a collection of `Association`s to a
+`ValueMap` …) build the new collection (`LANGUAGE.md` §9.11.5 has the cost of
+each). Either way the two collections are independent afterwards:
+
+```smalltalk
+"-- convert.st --"
+a := OrderedCollection withAll: #(1 2 3).
+v := a asValueSequence.
+a add: 4.
+{ a size. v size } printNl.
+w := v asOrderedCollection.
+w addFirst: 0.
+{ w size. v size } printNl.
+```
+
+```bash
+$ ./build/protost convert.st
+#(4 3)
+#(4 3)
+```
+
+A good rule: build with a mutable collection where it is convenient (a loop
+that `add:`s), then convert once and share the value. Where you know the
+elements up front, start with `#{ … }` or `ValueSequence with:` and skip the
+mutable altogether. `LANGUAGE.md` §9.11 has the whole protocol, the costs and
+the conversion table.
+
+> **In Python** the closest are `tuple` and `frozenset`, but they have no
+> cheap "copy with one change": `t[:1] + (99,) + t[2:]` copies everything.
+> **In JavaScript** `Object.freeze` stops writes but offers no update
+> protocol either. protoST's value collections are persistent data
+> structures, the kind Clojure and Scala build on: an update shares the
+> unchanged part.
+
+## 8.11 A worked example — readings above a threshold
 
 Putting the protocol together. Count how many numbers in a list exceed a
 threshold, two ways:
@@ -462,11 +613,11 @@ conditionally. Two ways to the same answer — and a good illustration that
 `select:` and friends are *conveniences over* the more fundamental
 `inject:into:`.
 
-## 8.11 Summary
+## 8.12 Summary
 
 - The collection family: `Array` (fixed), `OrderedCollection` (growable),
   `Interval` (lazy range), `Set` (dedup), `Bag` (counts), `Dictionary` (map),
-  plus `Association` (one pair).
+  plus `Association` (one pair, a value: `withKey:` / `withValue:` answer new ones).
 - Sequenceable collections are **1-indexed** — `at: 1` is the first element.
 - One shared **iteration protocol** works on every collection: `do:` (visit),
   `collect:` (map), `select:` / `reject:` (filter), `detect:` / `detect:ifNone:`
@@ -477,6 +628,13 @@ conditionally. Two ways to the same answer — and a good illustration that
   `at:ifAbsent:` (and `at:ifAbsentPut:`) is the safe form.
 - Printing a collection shows its elements (`#(1 2)`,
   `an OrderedCollection(1 2)`).
+- A literal array `#( … )` is read-only; `copy` it, or use a brace, to write.
+- **Value collections** (`ValueSequence`, `ValueMap`, `ValueSet`, and the
+  literal `#{ … }`) never change: `with:`, `withAt:put:`, `withoutKey:` …
+  answer new values, mutators are refused, and a value can be shared
+  freely. `as…` conversions move between the two kinds; between matching
+  pairs (`OrderedCollection` and `ValueSequence`, `Dictionary` and
+  `ValueMap`, `Set` and `ValueSet`) they copy no element.
 
 ---
 

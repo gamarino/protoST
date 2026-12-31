@@ -46,6 +46,23 @@ public:
         // a real block nested in them needs it. Emission inlines exactly
         // these sends (tryEmitInlinedControl), so the two cannot disagree.
         std::unordered_set<const ast::Node*> inlinedSends;
+        // Explicit state II (addendum §5.2, C1): for each method or real
+        // block whose captured set is not empty, whether every name in it is
+        // sealable: an argument; or a temporary whose every assignment is in
+        // the scope's own code (never in a real block, never in an inlined
+        // block that may be de-optimised), precedes the first real block of
+        // the scope that references any captured name of the scope (one
+        // environment is shared per activation, so the rule reads the whole
+        // scope), and is not in an inlined loop that also makes such a
+        // block. A sealed scope keeps its captured names in frame locals and
+        // builds one immutable environment (SEAL_CAPTURED); any other is
+        // exactly today's mutable environment.
+        std::unordered_map<const ast::Node*, bool> sealableByScope;
+        // The real blocks a sealed scope emits SEAL_CAPTURED before: each
+        // one that the scope creates in its own frame (directly, or inside
+        // the blocks it inlines) and whose code names a captured name of the
+        // scope, mapped to that scope.
+        std::unordered_map<const ast::Node*, const ast::Node*> sealPoints;
     };
 
     // The control-send shape the compiler inlines, decided from the AST alone.
@@ -82,6 +99,14 @@ public:
         // compiler does not see. The compile-time M9 skips it; the
         // install-time check judges it (Task 6 ruling m1).
         bool behaviorAdded = false;
+        // Explicit-state spec §5.1, addendum A7: declared with valueSubclass:
+        // (the textual form, or the message form with a literal name). Its
+        // OWN non-derived fields (instanceVariableNames:) and derived fields
+        // (derivedNames:), each in source order; instVarNames holds both, the
+        // non-derived first (the layout of addendum A2).
+        bool isValue = false;
+        std::vector<std::string> valueFields;
+        std::vector<std::string> valueDerived;
     };
 
     // S37: classes the runtime builds in C++ (Object, Error, Collection, ...).
@@ -121,6 +146,15 @@ private:
         // Names that should be stored in the captured dictionary instead of
         // local slots. Populated from ScopeAnalysis at scope-entry.
         std::unordered_set<std::string> capturedNames;
+        // A sealed scope (ScopeAnalysis::sealableByScope): its captured
+        // names, held in its frame locals and reached by its inner blocks
+        // through the sealed environment, and the index of its seal entry
+        // (BytecodeModule::SealEntry; -1 until the prologue makes it).
+        std::unordered_set<std::string> sealedNames;
+        // The compiler's own slots (declareHiddenLocal), by their display
+        // name; never consulted by name resolution.
+        std::unordered_map<std::string, int> hiddenSlots;
+        int sealEntry = -1;
         // AST node pointer for this scope (nullptr for module, Block/MethodDecl
         // ast::Node* otherwise). Used to look up capturedByScope[node].
         const ast::Node* astNode = nullptr;
@@ -166,6 +200,8 @@ private:
     void reportDuplicateNames(const std::vector<std::string>& names, size_t from,
                               const std::string& where);
     void emitSetInstVarNames(BytecodeModule& m, const ast::Node& classDecl);
+    // A textual valueSubclass: declaration (explicit-state spec §5.1).
+    void emitValueClassDecl(BytecodeModule& m, const ast::Node& classDecl);
     // Whether a ClassDecl declares any non-plain instance variable.
     static bool hasIvarModifiers(const ast::Node& classDecl);
     // Arguments of the blocks being inlined (a to:do: loop variable, an
@@ -227,6 +263,25 @@ private:
     // A constant instance variable is assigned only in the instance-side
     // `initialize` (explicit-state spec §6.2).
     std::string currentMethodSelector_;
+    // Explicit state II (spec §5.3, §5.5): the method being emitted is an
+    // instance-side method of a value class (its fields are never assigned
+    // after birth: V12)...
+    bool currentMethodIsValue_ = false;
+    // ...and, while its initialize is compiled before birth
+    // (compilePrebirthInitialize), that method's own module: a `^` emitted
+    // into it jumps to the epilogue, and self, super and thisContext are
+    // refused (V10) anywhere in the method, its blocks included.
+    BytecodeModule* prebirthModule_ = nullptr;
+    // The pre-birth `initialize` of the value class `method.text`: a method
+    // whose arguments are self (the class) and the class's fields, `layout`
+    // (root first; each class's non-derived fields, then its derived ones),
+    // read and assigned as temporaries. Every exit reaches one epilogue that
+    // pushes each field through its binding (PUSH_CAPTURED for a field a
+    // block captures, PUSH_LOCAL otherwise; pre-flight ruling C6) and ends
+    // with RETURN_FIELDS. Called by the MethodDecl emission, with the
+    // method's class entered (enterMethodClass).
+    std::unique_ptr<BytecodeModule> compilePrebirthInitialize(const ast::Node& method,
+                                                              const std::vector<std::string>& layout);
     // The store opcode of `:=` to the instance variable `name` of the
     // current method's class, by its modifier (spec §6.2, §6.4, §6.5): a
     // constant in the instance-side `initialize` is STORE_CONST_INSTVAR, and
@@ -271,6 +326,9 @@ private:
     // (LANGUAGE.md §4.9).
     bool assignsReplGlobalInBlock(const std::string& name) const;
 
+    // Fills the captured or the sealed names of the scope just opened for
+    // the method or block `n`, from the closure analysis.
+    void   loadCapturedNames(Scope& s, const ast::Node& n) const;
     void   collectClasses(const ast::Node& module);
     void   markBehaviorAdded(const ast::Node& n);
     void   emitExpr(BytecodeModule& m, const ast::Node& n);
@@ -304,6 +362,8 @@ private:
     bool   isInertGroupValue(const ast::Node& e,
                              const std::unordered_set<std::string>& written) const;
     int    declareLocal(const std::string& name);
+    // A compiler-owned slot outside the name table (see the definition).
+    int    declareHiddenLocal(const std::string& name);
     int    resolveLocal(const std::string& name) const;
     // F8-4: write the current (innermost) scope's slot->name mapping into `m`
     // as a slot-indexed vector, so the DAP Variables panel can show real
@@ -315,7 +375,9 @@ private:
     // ARGUMENT's incoming value from its local slot into the captured dict
     // (PUSH_LOCAL <slot> ; STORE_CAPTURED <nameSymbol>). `argNames` is the
     // scope's full args+locals name list; the first `nArgs` entries starting
-    // at `argNameOffset` are the argument names.
+    // at `argNameOffset` are the argument names. A sealed scope (explicit
+    // state II) emits nothing: it records its seal entry instead, for the
+    // SEAL_CAPTURED that precedes each of its capturing blocks.
     void   emitCaptureProlog(BytecodeModule& m, bool isMethod,
                              const std::vector<std::string>& argNames,
                              int nArgs, int argNameOffset);

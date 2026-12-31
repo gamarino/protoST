@@ -24,6 +24,7 @@
 #include "runtime/BlockCode.h"
 #include "runtime/InstanceTemplate.h"
 #include "runtime/IvarModifierKinds.h"
+#include "runtime/ValueClass.h"
 
 namespace protoST {
 const proto::ProtoObject* raiseRejection(STRuntime& rt, proto::ProtoContext* ctx,
@@ -176,6 +177,15 @@ const proto::ProtoObject* sendDynamic(STRuntime& rt, proto::ProtoContext* ctx,
 // Defined in collection_prims.cpp; used here by the MAKE_ARRAY opcode handler.
 const proto::ProtoObject* makeArrayInstance(STRuntime& rt,
                                             proto::ProtoContext* ctx,
+                                            const proto::ProtoList* data);
+// Explicit state II (addendum §5.3, C2): the read-only Array of a literal
+// `#(...)`, used by the MAKE_LITERAL_ARRAY handler (CollectionSupport.h).
+const proto::ProtoObject* makeImmutableArrayInstance(STRuntime& rt,
+                                                     proto::ProtoContext* ctx,
+                                                     const proto::ProtoList* data);
+// Explicit state II (addendum §5.6, C5): the ValueSequence of a value literal
+// `#{...}`, used by the MAKE_VALUE_SEQUENCE handler (CollectionSupport.h).
+const proto::ProtoObject* makeValueSequence(STRuntime& rt, proto::ProtoContext* ctx,
                                             const proto::ProtoList* data);
 
 namespace {
@@ -390,6 +400,28 @@ ExecutionEngine::opAt(const Frame& f, unsigned int depth) const {
     // depth 0 == top of stack.
     return ctx_->getAutomaticLocal(opStackBase(f) + f.sp - 1 - depth);
 }
+// The element gather of MAKE_LITERAL_ARRAY and MAKE_VALUE_SEQUENCE, the same
+// as MAKE_ARRAY's (which keeps its own copy, so its instruction sequence does
+// not change). Rooting: the n values stay in their operand slots, reachable,
+// until the list holding them exists; the list is held by `pin` from its
+// birth and re-pinned after each append (appendLast allocates, and the GC
+// may run there); only then are the operands popped. The caller keeps `pin`
+// alive across the birth that consumes the list, and its handler ends with
+// DISPATCH_SCOPED() (S25). Out of line on purpose (ExecutionEngine.h).
+const proto::ProtoList*
+ExecutionEngine::gatherOperandList(proto::ProtoContext* ctx, Frame& f, unsigned int n,
+                                   TransientPin& pin, const char* insufficient) {
+    if (f.sp < n) throw NativeError(insufficient);
+    const proto::ProtoList* data = ctx->newList();
+    pin.reset(reinterpret_cast<const proto::ProtoObject*>(data));
+    for (unsigned int i = 0; i < n; ++i) {
+        const proto::ProtoObject* v = opAt(f, n - 1 - i);
+        data = data->appendLast(ctx, v ? v : PROTO_NONE);
+        pin.reset(reinterpret_cast<const proto::ProtoObject*>(data));
+    }
+    for (unsigned int i = 0; i < n; ++i) pop(f);
+    return data;
+}
 
 // ---------------------------------------------------------------------------
 // Instance-variable write groups
@@ -439,10 +471,15 @@ ExecutionEngine::storeInstVar(proto::ProtoContext* ctx, const Frame& f, uint32_t
 void
 ExecutionEngine::refuseImmutableStore(proto::ProtoContext* ctx, const BytecodeModule& m,
                                       uint32_t nameConst, const proto::ProtoObject* self) {
+    // Cold: reached only after the write was refused. A value's field gets
+    // V13 (spec §5.6, §12); any other immutable receiver the
+    // immutable-receiver text.
     const std::string name = m.constSymbol(nameConst);
-    signalErrorNamed(rt_, ctx, "ModificationForbidden",
-                     immutableReceiverText("cannot assign to", IvarModifier::Plain, name,
-                                           ivarOwnerDescription(ctx, self)));
+    std::string text = valueWriteRefusalText(rt_, ctx, self, name);
+    if (text.empty())
+        text = immutableReceiverText("cannot assign to", IvarModifier::Plain, name,
+                                     ivarOwnerDescription(ctx, self));
+    signalErrorNamed(rt_, ctx, "ModificationForbidden", text);
 }
 
 void
@@ -1295,8 +1332,8 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
         &&L_IDENTICAL, &&L_BIN_INT_MUL, &&L_BIN_INT_MOD, &&L_BIN_INT_QUO,   // 52-55
         &&L_BAD_OP, &&L_BIN_INT_AND, &&L_BIN_INT_OR, &&L_PUSH_SHARED_LOCAL,   // 56-59
         &&L_STORE_SHARED_LOCAL, &&L_BAD_OP, &&L_BAD_OP, &&L_STORE_CONST_INSTVAR,   // 60-63
-        &&L_STORE_ONCE_INSTVAR, &&L_PUSH_CONST_INSTVAR, &&L_BAD_OP, &&L_BAD_OP,   // 64-67
-        &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 68-71
+        &&L_STORE_ONCE_INSTVAR, &&L_PUSH_CONST_INSTVAR, &&L_RETURN_FIELDS, &&L_SEAL_CAPTURED,   // 64-67
+        &&L_MAKE_LITERAL_ARRAY, &&L_MAKE_VALUE_SEQUENCE, &&L_BAD_OP, &&L_BAD_OP,   // 68-71
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 72-75
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 76-79
         &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP, &&L_BAD_OP,   // 80-83
@@ -1384,6 +1421,10 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
     check[static_cast<unsigned int>(Op::STORE_SHARED_LOCAL)] = &&L_STORE_SHARED_LOCAL;
     check[static_cast<unsigned int>(Op::RETURN)]           = &&L_RETURN;
     check[static_cast<unsigned int>(Op::RETURN_TOP)]       = &&L_RETURN_TOP;
+    check[static_cast<unsigned int>(Op::RETURN_FIELDS)]    = &&L_RETURN_FIELDS;
+    check[static_cast<unsigned int>(Op::SEAL_CAPTURED)]    = &&L_SEAL_CAPTURED;
+    check[static_cast<unsigned int>(Op::MAKE_LITERAL_ARRAY)] = &&L_MAKE_LITERAL_ARRAY;
+    check[static_cast<unsigned int>(Op::MAKE_VALUE_SEQUENCE)] = &&L_MAKE_VALUE_SEQUENCE;
     check[static_cast<unsigned int>(Op::JUMP_BACK)]        = &&L_JUMP_BACK;
     check[static_cast<unsigned int>(Op::BIN_INT_ADD)]      = &&L_BIN_INT_ADD;
     check[static_cast<unsigned int>(Op::BIN_INT_SUB)]      = &&L_BIN_INT_SUB;
@@ -1660,6 +1701,32 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 // here after popFrame but the macro rebinds.
                 DISPATCH_DIRECT();
             }
+            case Op::RETURN_FIELDS: L_RETURN_FIELDS: {
+                SPILL_FRAME();
+                Frame& f = *fp;
+                // Explicit state II (plan decision D-b): the epilogue of a
+                // pre-birth initialize. The `arg` field values are on the
+                // operand stack, field 0 deepest; they stay rooted in their
+                // slots (pop only lowers sp) while the immutable list is
+                // made, and the list then takes their place, so it is rooted
+                // until the frame returns it, as RETURN_TOP returns its top.
+                if (f.sp < arg)
+                    throw NativeError("RETURN_FIELDS with insufficient stack");
+                std::vector<const proto::ProtoObject*> fields(arg);
+                for (std::size_t i = 0; i < arg; ++i) {
+                    const proto::ProtoObject* v = opAt(f, static_cast<unsigned int>(arg - 1 - i));
+                    fields[i] = v ? v : PROTO_NONE;
+                }
+                const proto::ProtoList* list =
+                    ctx->newList(static_cast<unsigned>(arg), fields.data());
+                for (std::size_t i = 0; i < arg; ++i) pop(f);
+                push(f, reinterpret_cast<const proto::ProtoObject*>(list));
+                const proto::ProtoObject* r = peek(f);
+                popFrame();
+                if (frames_.empty()) return r;
+                push(frames_.back(), r);
+                DISPATCH_SCOPED();
+            }
             case Op::RETURN: L_RETURN: {
                 SPILL_FRAME();
                 Frame& f = *fp;
@@ -1689,6 +1756,20 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                     }
                 }
                 if (homeIdx != frames_.size()) {
+                    // Explicit state II (plan decision D-e, pre-flight
+                    // ruling C7): the home runs a pre-birth initialize. The
+                    // `^` ends the initializer, not the construction: unwind
+                    // to the home frame, not including it, and continue it at
+                    // its epilogue with an empty operand stack (the value of
+                    // the `^` is ignored, spec §5.3).
+                    if (frames_[homeIdx].m->isPrebirth()) {
+                        while (frames_.size() > homeIdx + 1)
+                            popFrame();
+                        Frame& home = frames_.back();
+                        home.pc = home.m->prebirthEpilogue();
+                        home.sp = 0;
+                        DISPATCH_DIRECT();
+                    }
                     // Home found locally: unwind every frame from the top
                     // down to AND INCLUDING the home frame. popFrame()
                     // rewinds g_slotCursor per pop, so the cursor stays
@@ -3247,6 +3328,61 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 DISPATCH_SCOPED();
                 break;
             }
+            case Op::SEAL_CAPTURED: L_SEAL_CAPTURED: {
+                // Explicit state II (addendum §5.2, C1): the sealed
+                // environment of a scope whose captured names are never
+                // assigned once a block reads them. The first seal of an
+                // activation builds it; every later one finds it made.
+                {
+                    const BytecodeModule::SealEntry& e = fp->m->sealEntry(arg);
+                    checkLocal(*fp, static_cast<unsigned int>(e.sealedSlot));
+                    const proto::ProtoObject* made = locals[e.sealedSlot];
+                    if (made && made != PROTO_NONE) DISPATCH_FAST();
+                }
+                SPILL_FRAME();
+                Frame& f = *fp;
+                const BytecodeModule::SealEntry& e = f.m->sealEntry(arg);
+                // The parent MAKE_CAPTURED would give: Object for a method,
+                // the inherited environment for a block.
+                const proto::ProtoObject* parent = bs_.objectProto;
+                if (!e.rootParent) {
+                    const proto::ProtoObject* inherited = getCaptured(f);
+                    if (inherited && inherited != PROTO_NONE) parent = inherited;
+                }
+                // One immutable child (no mutable reference, no table entry)
+                // and one version holding every name: setAttributes on an
+                // immutable object answers the new object. The values are
+                // frame values (rooted); a slot a de-optimised copy shares
+                // holds a forward, so each is read through it. The names are
+                // interned symbols (perennial).
+                const proto::ProtoObject* bare = parent->newChild(ctx, /*isMutable=*/false);
+                TransientPin pinBare(ctx, bare);
+                const std::size_t n = e.names.size();
+                constexpr std::size_t kInlineNames = 8;
+                const proto::ProtoString* keysInline[kInlineNames];
+                const proto::ProtoObject* valsInline[kInlineNames];
+                std::vector<const proto::ProtoString*> keysHeap;
+                std::vector<const proto::ProtoObject*> valsHeap;
+                const proto::ProtoString** keys = keysInline;
+                const proto::ProtoObject** vals = valsInline;
+                if (n > kInlineNames) {
+                    keysHeap.resize(n);
+                    valsHeap.resize(n);
+                    keys = keysHeap.data();
+                    vals = valsHeap.data();
+                }
+                for (std::size_t i = 0; i < n; ++i) {
+                    keys[i] = f.m->constSym(ctx, e.names[i].first);
+                    const proto::ProtoObject* v = readForwardedLocal(ctx, f, e.names[i].second);
+                    vals[i] = v ? v : PROTO_NONE;
+                }
+                const proto::ProtoObject* sealed =
+                    n == 0 ? bare
+                           : bare->setAttributes(ctx, static_cast<unsigned>(n), keys, vals);
+                setLocal(f, static_cast<unsigned int>(e.sealedSlot), sealed);
+                setCaptured(f, sealed);
+                DISPATCH_SCOPED();
+            }
             case Op::MAKE_ARRAY: L_MAKE_ARRAY: {
                 SPILL_FRAME();
                 Frame& f = *fp;
@@ -3274,6 +3410,39 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
                 const proto::ProtoObject* arr =
                     makeArrayInstance(rt_, ctx, data);
                 push(f, arr ? arr : PROTO_NONE);
+                DISPATCH_SCOPED();
+                break;
+            }
+            case Op::MAKE_LITERAL_ARRAY: L_MAKE_LITERAL_ARRAY: {
+                SPILL_FRAME();
+                Frame& f = *fp;
+                // Explicit state II (addendum §5.3, C2): a literal `#(...)`.
+                // The elements are gathered as MAKE_ARRAY gathers them
+                // (gatherOperandList); the answer is the read-only Array
+                // (one immutable object, no mutable), so a write into it
+                // signals VC4.
+                TransientPin pinData(ctx, nullptr);
+                const proto::ProtoList* data = gatherOperandList(
+                    ctx, f, arg, pinData, "MAKE_LITERAL_ARRAY with insufficient stack");
+                const proto::ProtoObject* arr =
+                    makeImmutableArrayInstance(rt_, ctx, data);
+                push(f, arr ? arr : PROTO_NONE);
+                DISPATCH_SCOPED();
+                break;
+            }
+            case Op::MAKE_VALUE_SEQUENCE: L_MAKE_VALUE_SEQUENCE: {
+                SPILL_FRAME();
+                Frame& f = *fp;
+                // Explicit state II (addendum §5.6, C5, D78): a value literal
+                // `#{...}`. The elements are gathered as MAKE_ARRAY gathers
+                // them (gatherOperandList); the answer is one ValueSequence
+                // birth through makeValueSequence, never makeArrayInstance:
+                // no mutable.
+                TransientPin pinData(ctx, nullptr);
+                const proto::ProtoList* data = gatherOperandList(
+                    ctx, f, arg, pinData, "MAKE_VALUE_SEQUENCE with insufficient stack");
+                const proto::ProtoObject* seq = makeValueSequence(rt_, ctx, data);
+                push(f, seq ? seq : PROTO_NONE);
                 DISPATCH_SCOPED();
                 break;
             }
@@ -3342,6 +3511,17 @@ ExecutionEngine::runLoop(proto::ProtoContext* ctx) {
             // repeats this check.
             propagate = std::current_exception();
             break;
+        }
+        // Explicit state II (plan decision D-e, pre-flight ruling C7): a
+        // home running a pre-birth initialize continues at its epilogue, as
+        // in the RETURN handler: unwind to it, not including it.
+        if (frames_[homeIdx].m->isPrebirth()) {
+            while (frames_.size() > homeIdx + 1)
+                popFrame();
+            Frame& home = frames_.back();
+            home.pc = home.m->prebirthEpilogue();
+            home.sp = 0;
+            continue;
         }
         // The home is ours: unwind every frame from the top down to and
         // including the home frame, then resume normally with the value

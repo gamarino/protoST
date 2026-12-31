@@ -1,0 +1,8 @@
+ 1 old cycles=122803952(+-0) instructions=119868549(+-0) 
+ 1 new cycles=128120416(+-2) instructions=130022292(+-0) 
+attr_lookup.st /home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/benchmarks/comparable/attr_lookup.st old cycles=165712541(+-0) instructions=241825876(+-0) 
+attr_lookup.st /home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/benchmarks/comparable/attr_lookup.st new cycles=175109715(+-2) instructions=244954856(+-0) 
+point_new.st /home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/benchmarks/micro/point_new.st old cycles=1972250101(+-0) instructions=3067580426(+-0) 
+point_new.st /home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/benchmarks/micro/point_new.st new cycles=2111025809(+-0) instructions=3461419285(+-0) 
+births.st assoc-sub 1000000 old cycles=1273505089(+-1) instructions=3261651100(+-1) 
+births.st assoc-sub 1000000 new cycles=5709293237(+-1) instructions=12562271686(+-0) 

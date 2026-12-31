@@ -1,3 +1,9 @@
+"RETIRED in protoST 0.20.0 -- retired, not a helper module. The leading
+ underscore keeps the runner from registering it (tests/CMakeLists.txt skips
+ `_` files, which otherwise mark importable helper modules); nothing imports
+ it. setInstVar:from:to: is removed (spec §13.1, addendum A14), so this
+ conformance 85 case cannot pass; setinstvar-removed.st (86) replaces it.
+ The original case follows unchanged."
 "EXPECT: #(true false 2 'an Account has no instance variable ''zork''' nil 'setInstVar:from:to: cannot write the constant ''number'' of an Account; assign it in initialize' 'setInstVar:from:to: cannot write the write-once variable ''oid'' of an Account; assign it with :=' true)"
 "Spec §13.1, conformance 85 (0.17.0 only): setInstVar:from:to: is an alias of
  compareAndSet:from:to:, with its name check (M8: no attribute is created for

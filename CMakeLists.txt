@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(protoST VERSION 0.19.3 LANGUAGES CXX)
+project(protoST VERSION 0.20.0 LANGUAGES CXX)
 
 # The one place the version is written: every binary and library reads it
 # through PROTOST_VERSION (include/protoST/STRuntime.h).
@@ -243,6 +243,7 @@ add_library(protost_runtime STATIC
     src/runtime/ConstantConstructor.cpp
     src/runtime/InstanceTemplate.cpp
     src/runtime/IvarModifiers.cpp
+    src/runtime/ValueClass.cpp
     src/runtime/HandlerStack.cpp
     src/runtime/ScopedBindings.cpp
     src/runtime/ValueFormat.cpp
@@ -264,6 +265,7 @@ add_library(protost_runtime STATIC
     src/primitives/state_prims.cpp
     src/primitives/exception_prims.cpp
     src/primitives/collection_prims.cpp
+    src/primitives/value_collection_prims.cpp
     src/primitives/io_prims.cpp
     src/primitives/bytes_prims.cpp
     src/primitives/binfile_prims.cpp
@@ -596,8 +598,9 @@ add_test(NAME cli_oom_clean
 add_test(NAME cli_array_new_headroom
     COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_array_new_headroom.sh $<TARGET_FILE:protost>)
 
-add_test(NAME cli_setinstvar_deprecation
-    COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_setinstvar_deprecation.sh $<TARGET_FILE:protost>)
+# cli_setinstvar_deprecation (W1) is retired: setInstVar:from:to: is removed in
+# 0.20.0 (explicit-state spec §13.1, addendum A14). Its script is kept,
+# unregistered; conformance setinstvar-removed.st pins the removal.
 
 if(WIN32)
     # Ctrl-C is a console control event on Windows, which Git Bash cannot send
@@ -657,6 +660,8 @@ add_test(NAME cli_repl_redeclare_stale_method
     COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_repl_redeclare_stale_method.sh $<TARGET_FILE:protost>)
 add_test(NAME cli_repl_generated_new_in_place
     COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_repl_generated_new_in_place.sh $<TARGET_FILE:protost>)
+add_test(NAME cli_repl_value_withall_pairs_gc
+    COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_repl_value_withall_pairs_gc.sh $<TARGET_FILE:protost>)
 
 add_test(NAME cli_unset_constant_error_reserved
     COMMAND ${PROTOST_SH} ${CMAKE_SOURCE_DIR}/tests/cli/test_cli_unset_constant_error_reserved.sh $<TARGET_FILE:protost>)

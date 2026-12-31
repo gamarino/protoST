@@ -1,0 +1,29 @@
+# Which run produced each stdout file: the perf_programs.py JSON that lists it, the run
+# directory (measurements[].run_dir), the measurement time, the first 16 hex digits of the
+# file's SHA-256, and whether it is byte-identical to <run_dir>/stdout.txt (checked when
+# this manifest was written, Task 18 fix round 2).
+file	json	run_dir	time	sha256_16	check
+closures-new-round1.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/44	2026-12-30T22:26:05	64073b518bf97813	identical
+closures-new-round2.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/57	2026-12-30T22:26:51	06f03d727c4eadaf	identical
+closures-new-round3.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/72	2026-12-30T22:28:01	4e35ffdea79d467f	identical
+closures-old-round1.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/43	2026-12-30T22:25:56	81a60d3fb5c4f116	identical
+closures-old-round2.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/58	2026-12-30T22:27:03	be5c27688b323696	identical
+closures-old-round3.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/71	2026-12-30T22:27:51	828787fd78016c0c	identical
+collection_write-new-round1.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/46	2026-12-30T22:26:08	46e513ec90be0243	identical
+collection_write-new-round2.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/59	2026-12-30T22:27:04	a48f2e95cd7fa283	identical
+collection_write-new-round3.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/74	2026-12-30T22:28:04	2327e65b2908c293	identical
+collection_write-old-round1.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/45	2026-12-30T22:26:06	14228ad8cbf216c3	identical
+collection_write-old-round2.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/60	2026-12-30T22:27:06	8dff62e75718cbac	identical
+collection_write-old-round3.txt	perf-partc-a.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/73	2026-12-30T22:28:03	492ef9e4f116a3a4	identical
+instances-new-round1.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/16	2026-12-30T22:24:17	83bd1ca24ce2666a	identical
+instances-new-round2.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/25	2026-12-30T22:24:30	55dd4ab3bf857af8	identical
+instances-new-round3.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/36	2026-12-30T22:24:52	80eaa466ef002226	identical
+instances-old-round1.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/15	2026-12-30T22:24:12	8f33fb6970714548	identical
+instances-old-round2.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/26	2026-12-30T22:24:34	260b631e35683ebc	identical
+instances-old-round3.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/35	2026-12-30T22:24:47	c81834e42117ec9e	identical
+vm_ops-new-round1.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/18	2026-12-30T22:24:22	3e87b7cf6b3681bd	identical
+vm_ops-new-round2.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/27	2026-12-30T22:24:37	4775896260ec599e	identical
+vm_ops-new-round3.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/38	2026-12-30T22:24:57	492d0419f68d0b37	identical
+vm_ops-old-round1.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/17	2026-12-30T22:24:19	aa0ead35cbb076cf	identical
+vm_ops-old-round2.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/28	2026-12-30T22:24:39	3af6ed2c2f96a72a	identical
+vm_ops-old-round3.txt	perf-plain.json	/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/37	2026-12-30T22:24:54	1ebbe583b80db62e	identical

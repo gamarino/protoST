@@ -93,6 +93,33 @@ snapshot. A message carries a reference, not a copy, so an object sent to an
 actor is shared with the sender; each read sees one consistent snapshot, and a
 change made on one side is seen by the other at its next read.
 
+## Values: objects that never change
+
+*(Since 0.20.0.)* A **value class** declares objects that are complete
+at birth and never change: a generated constructor builds them, `initialize`
+checks the fields before the value exists, and an update answers a new value.
+`ValueSequence`, `ValueMap` and `ValueSet` are the collections of that kind,
+and `#{ … }` is a brace that answers a `ValueSequence`. A value is shared
+between actors and threads with no lock, proxy or copy, and making or
+updating one creates no mutable object. Literal arrays and `Association`s
+are values too.
+
+```smalltalk
+Object valueSubclass: #Bounds instanceVariableNames: 'low high'.
+
+Bounds >> initialize
+  low <= high ifFalse: [^ InvalidArgument signal: 'low > high']
+
+| b |
+b := Bounds low: 0 high: 10.
+{ (b withHigh: 20) high. b high. (#{ 1. 2 } with: 3) size }   "=> #(20 10 3)"
+```
+
+Shared state that must stay consistent is one value in one atomic variable,
+changed with `update:with:`: readers see whole versions and no update is
+lost ([`docs/LANGUAGE.md`](docs/LANGUAGE.md) §4.14, §9.11, §10.9; tutorial
+[chapter 11](docs/tutorial/11-advanced-object-model.md) §11.5).
+
 ## Input, output and the network
 
 Files, standard streams, the command line and other programs are in the
@@ -265,21 +292,20 @@ protoST and protoCore of its date.
 
 ## Status
 
-protoST 0.19.3 (2026-12-28) is the current release: a patch release in which
-the interpreter executes about a third fewer instructions in loops, simple
-sends and `Float` arithmetic. Recent work: `//`, `\\`, `quo:`, `rem:` and
-`gcd:` on large Integers, and so exact `Fraction` arithmetic, hundreds of
-times faster (0.19.2), correctly
-rounded `Float`s from `JSON parse:` and an `ensure:` cleanup that runs exactly
-once (0.19.1), `ScopedValue`, a value bound for the dynamic extent
-of a block and read without signalling anything (0.19.0,
-[`docs/LANGUAGE.md`](docs/LANGUAGE.md) §8.8), the identity of an
-open `BinaryFile` and linear `String` scans (0.18.0), explicit instance-variable state
-(constant, write-once, atomic; 0.17.0,
-[`docs/LANGUAGE.md`](docs/LANGUAGE.md) §4.13), the correctly rounded
-`Float fsum:` family (0.15.0-0.16.0), and concurrency fixes found by
-protoBaseST and CI (S41-S51). Release by release, see
-[`CHANGELOG.md`](CHANGELOG.md).
+protoST 0.20.0 (2026-12-31) is the current release, explicit state II: value
+classes, fixed at birth ([`docs/LANGUAGE.md`](docs/LANGUAGE.md) §4.14); the
+value collections `ValueSequence`, `ValueMap` and `ValueSet` (§9.11); the
+`#{ … }` value literal; and fewer hidden mutables (read-only literal arrays,
+`Association`s as values, sealed closure environments, immutable integer
+`Interval`s). It breaks code that writes into a literal array or an
+`Association`. Recent work before it: fewer instructions in the interpreter
+(0.19.3), much faster large-`Integer` division (0.19.2), correctly rounded
+`Float`s from `JSON parse:` and an `ensure:` cleanup that runs exactly once
+(0.19.1), `ScopedValue` (0.19.0, §8.8), the identity of an open `BinaryFile`
+and linear `String` scans (0.18.0), explicit instance-variable state (0.17.0,
+§4.13), the correctly rounded `Float fsum:` family (0.15.0-0.16.0), and
+concurrency fixes found by protoBaseST and CI (S41-S51). Release by release,
+see [`CHANGELOG.md`](CHANGELOG.md).
 
 - **Requirements.** Built from source: protoCore 3.6.1 or later below 4.0
   (SOVERSION 5, `ProtoObject::newClone`) and protoIO 0.8.0 or a later 0.8.x
@@ -287,21 +313,19 @@ protoBaseST and CI (S41-S51). Release by release, see
   requires protoCore 3.6.2 or later below 4.0, so it also installs with
   3.7.0. CI builds against protoCore 3.6.2 (tag `v3.6.2`); a floor job
   builds 3.6.1.
-- **Tests.** `ctest` runs 1697 cases on Linux when protoCore's example module
-  is available (from a protoCore build tree), all passing with 0.19.3 on
-  protoCore 3.7.2 (2026-12-28), and 1694 against an installed protoCore package
-  alone, which lacks the module the three `umd/` tests import (0.19.3,
-  protoCore 3.6.2 and protoIO 0.8.0 packages, 1694/1694); 701 carry the `tsan`
-  label, which CI also runs under ThreadSanitizer.
+- **Tests.** `ctest` runs 1918 cases on Linux against an installed protoCore
+  package, all passing with 0.20.0 on protoCore 3.7.2 and protoIO 0.8.0
+  (2026-12-30); a protoCore build tree with its example module adds the three
+  `umd/` tests. The concurrency cases carry the `tsan` label, which CI also
+  runs under ThreadSanitizer.
 - **Memory.** Since 0.6.2 protoCore's adaptive heap controller sizes the
   heap (budget: 75 % of physical memory or of the process memory limit).
   `PROTOCORE_HEAP_LIMIT_CELLS` forces a fixed limit and
   `PROTOCORE_ADAPTIVE_HEAP=0` restores 0.6.1's fixed 640 MB limit
   (precedence in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) K5; measurements in
   `benchmarks/reports/2026-10-12-adaptive-heap-default.md`).
-- **Deprecated.** `setInstVar:from:to:`, deprecated since 0.17.0 and still
-  present in 0.19.3; removal is planned for a later release. Use
-  `compareAndSet:from:to:`.
+- **Removed.** `setInstVar:from:to:`, deprecated since 0.17.0, is removed in
+  0.20.0: a send is `MessageNotUnderstood`. Use `compareAndSet:from:to:`.
 - Known deviations from Smalltalk-80 and open bugs:
   [`docs/STATUS.md`](docs/STATUS.md); runtime hard edges:
   [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
@@ -360,7 +384,7 @@ commands, and what differs on Windows, are in
 
 ## Installation
 
-protoST can be packaged with CPack. The 0.19.3 release has a Linux `.deb`
+protoST can be packaged with CPack. The 0.20.0 release has a Linux `.deb`
 attached to its GitHub release (below, with protoCore 3.7.2); other packages
 are built from source as shown below. Every package depends on
 [protoCore](https://github.com/numaes/protoCore) — install protoCore's package
@@ -388,16 +412,14 @@ the GitHub releases (or built as below):
 wsl --install -d Ubuntu-24.04        # in PowerShell, once
 # then, in the Ubuntu shell:
 wget https://github.com/numaes/protoCore/releases/download/v3.7.2/protoCore-3.7.2-Linux.deb
-wget https://github.com/gamarino/protoST/releases/download/v0.19.3/protost-0.19.3-Linux.deb
-sudo apt install ./protoCore-3.7.2-Linux.deb ./protost-0.19.3-Linux.deb
+wget https://github.com/gamarino/protoST/releases/download/v0.20.0/protost-0.20.0-Linux.deb
+sudo apt install ./protoCore-3.7.2-Linux.deb ./protost-0.20.0-Linux.deb
 ```
 
-These are the 0.19.3 release packages. Built from source, protoST 0.19.3 needs
-protoCore 3.6.1 or later below 4.0. The `.deb` was built against 3.6.2 and
+These are the 0.20.0 release packages. Built from source, protoST 0.20.0 needs
+protoCore 3.6.1 or later below 4.0. The `.deb` is built against 3.6.2 and
 requires protoCore 3.6.2 or later below 4.0, so it also installs with 3.7.2,
-the current protoCore release (checked on 2026-12-12 in a clean Ubuntu 24.04
-container: both packages install and the FAST talk's eleven exercises give
-their expected output). It depends on `protocore (>= 3.6.2)` through protoCore's shlibs file and on
+the current protoCore release. It depends on `protocore (>= 3.6.2)` through protoCore's shlibs file and on
 `protocore (<< 4.0.0)` (an older protoCore package is not enough: upgrade it
 with the command above).
 

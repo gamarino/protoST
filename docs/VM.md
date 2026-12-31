@@ -246,6 +246,33 @@ the prototype chain:
 - the top level's captured variables live in a dict the runtime creates for
   the run (`runModuleTopLevel`), so the top level needs no `MAKE_CAPTURED`.
 
+**Sealed environments** (0.20.0, addendum §5.2). Most captured variables
+never change once a block that reads them exists: arguments are read-only,
+and many temporaries are assigned only before the first such block. For a
+method or block whose captured variables are all of that kind the compiler
+proves it from the source (`analyseSealing`: no assignment in a real block,
+none in an inlined block that may be de-optimised, none after the scope's
+first real block that names any of them, none in an inlined loop that also
+makes such a block), and the scope **seals** its environment:
+
+- there is no prologue: the variables stay ordinary frame locals, read and
+  assigned with `PUSH_LOCAL` / `STORE_LOCAL` in the scope's own code;
+- right before each `PUSH_BLOCK` of a real block that names one of them, the
+  compiler emits `SEAL_CAPTURED k`. The first one an activation runs builds
+  the environment in one step, an **immutable** child of `Object` (a method)
+  or of the inherited environment (a block) holding every listed variable
+  (one `setAttributes`), and installs it in the frame's header slot and in
+  the hidden local `__sealed__`; the later ones find it made;
+- inner blocks read the variables with `PUSH_CAPTURED` through the chain, as
+  before (example 22).
+
+Since nothing can assign a sealed variable once the environment exists, every
+block of the activation sees the values it must see, and the environment is
+not a mutable: no mutable object, no table entry. A scope the rule cannot
+prove keeps the mutable dict above, unchanged; there is no partial sealing.
+A de-optimised copy of an inlined block reaches a sealed variable through its
+box, as it reaches any frame local (de-optimisation, below).
+
 Instance variables are never captured: they are attributes `_iv_<name>` of
 `self`, which a block reaches through its `__block_self__`.
 
@@ -495,6 +522,16 @@ the engine that holds it; if the home has already returned, the catchable
 `BlockCannotReturn` is signalled. `RETURN_TOP` (the end of a block body and
 of the top level) always returns locally. Example 18.
 
+One home is different: a frame running the **pre-birth `initialize`** of a
+value class (`BytecodeModule::isPrebirth`, section 1.9). A `^` there ends
+the initializer, not the construction, so at both landing sites (the
+`RETURN` handler, for a home in the same engine, and the `catch` of
+`NonLocalReturn`, for a home reached by unwinding a nested engine) the engine
+pops the frames above the home but not the home itself, empties its operand
+stack and continues it at its epilogue (`prebirthEpilogue()`), which
+answers the fields. The value of the `^` is dropped. Ordinary frames pay
+nothing for it: the test is in the landing branch only. Example 21.
+
 ### 1.8 Contexts
 
 protoST creates **no `ProtoContext` per method activation and none per
@@ -546,8 +583,9 @@ its error class).
 the generated constructor the chain records (M9); `__installMethod:as:` sent
 to a metaclass refuses the same selector for its sole instance, so neither
 install path bypasses it. A class-side `new` installs on both paths. Both resolve late variables by modifier (section 2.5). The public messages
-`compareAndSet:from:to:`, `update:with:`, `setInstVar:from:to:` and
-`instVarIsSet:` are primitives on `Object` (`src/primitives/state_prims.cpp`).
+`compareAndSet:from:to:`, `update:with:` and `instVarIsSet:` are primitives
+on `Object` (`src/primitives/state_prims.cpp`); their deprecated alias
+`setInstVar:from:to:` is removed in 0.20.0.
 
 **The generated constructor** of a class with constants is real bytecode,
 built in C++ when the declaration runs (`installConstantConstructor`,
@@ -656,9 +694,39 @@ An exception handler for a signal raised inside the block runs on top of the
 block, so the counter is still raised there and a wait in the handler
 signals M7 too.
 
+**Value classes: birth through `initialize`** (0.20.0, LANGUAGE.md
+§4.14.3). The `initialize` of a value class is compiled in pre-birth mode
+(`Compiler::compilePrebirthInitialize`) when the compiler knows the class as
+a value class. The method's arguments are self (the class, which no code
+reads: `self`, `super` and `thisContext` are compile errors, V10) and the
+class's fields in layout order, root class first, each class's non-derived
+fields then its derived ones; its code reads and assigns them as
+temporaries (`PUSH_LOCAL` / `STORE_LOCAL`, or `PUSH_CAPTURED` /
+`STORE_CAPTURED` for a field a block captures). Every exit reaches one
+epilogue that pushes each field through its binding and ends with
+`RETURN_FIELDS n`: a `^` in the method's own code is `POP` and a three-word
+jump (`EXTEND EXTEND JUMP`) to the epilogue, patched once the epilogue
+exists; a `^` in a block lands there through the engine (section 1.7). The
+module records `isPrebirth()`, `prebirthFields()` and `prebirthEpilogue()`;
+`insertExtendPrefixes` moves the epilogue and the jumps with the code.
+
+Installing it (`__installMethod:as:`) checks that the method was compiled
+before birth for exactly the class's fields, or signals V9; it stores the
+method under the class's own `__prebirth_initializer__`, not under the
+selector, binds `initialize` to a primitive that signals V11 (so
+`includesSelector: #initialize` answers true and no send runs the pre-birth
+code on a value), and advances the instance-layout epoch. The construction
+cache (`__value_cache__`) then lists the initializers of the chain, root
+first, each with the number of fields its class has. Construction runs each
+one in a nested `ExecutionEngine` on that prefix of the pending fields and
+takes the list it answers as the new prefix; the last list stays pinned
+until the single birth (`setAttributes` on the template). An exception, or
+a non-local return to a home outside the initializer, propagates and
+nothing is born.
+
 ## 2. Opcode reference
 
-`Op` (`src/runtime/Opcodes.h`) has **63 values**: 1 to 65 except 7, 21 and
+`Op` (`src/runtime/Opcodes.h`) has **64 values**: 1 to 66 except 7, 21 and
 56, and `EXTEND` (254). The values 0, 7, 21, 56 and 255 are reserved: they
 were `NOP`, `PUSH_SUPER`, `DUP_RECEIVER`, `BIN_INT_REM` and `HALT`.
 `BIN_INT_REM` was dropped before 0.10.0 shipped because `rem:` is not one of
@@ -687,7 +755,9 @@ class is a C++ `std::runtime_error`, impossible in compiler output.
 | `PUSH_TRUE` | 9 | — | `-> true` | | `true`; the value of an inlined `or:` whose receiver is true |
 | `PUSH_FALSE` | 10 | — | `-> false` | | `false`; the value of an inlined `and:` whose receiver is false |
 | `PUSH_SELF` | 6 | — | `-> self` | Pushes the frame's header `self` (the receiver in a method, `__block_self__` in a block). | `self` |
-| `MAKE_ARRAY` | 29 | element count (wide) | `v1..vn -> array` | Pops the n values (the first pushed is element 1) and pushes a new `Array` (allocates; the elements stay in their slots until the array exists). | `#( ... )` and `{ ... }`; both build a fresh array on every evaluation |
+| `MAKE_ARRAY` | 29 | element count (wide) | `v1..vn -> array` | Pops the n values (the first pushed is element 1) and pushes a new, mutable `Array` (allocates; the elements stay in their slots until the array exists). | `{ ... }`; a fresh array on every evaluation |
+| `MAKE_LITERAL_ARRAY` | 68 | element count (wide) | `v1..vn -> array` | As `MAKE_ARRAY`, but the `Array` pushed is read-only (explicit state II, addendum §5.3): one immutable object (`makeImmutableArrayInstance`, the Array template with `__data__` set), no mutable object. Its readers are the `Array` ones; `at:put:`, `sort`, `sort:`, `replaceFrom:to:with:` and `replaceFrom:to:with:startingAt:` signal `ModificationForbidden` (`a literal Array is read-only: at:put: cannot change it; send copy for a writable Array`, the selector varying with the message sent), because every collection write site compares the answer of its write with the receiver. | `#( ... )`, nested literals included; a fresh read-only array on every evaluation |
+| `MAKE_VALUE_SEQUENCE` | 69 | element count (wide) | `v1..vn -> sequence` | As `MAKE_ARRAY`, but what is pushed is a `ValueSequence` (explicit state II, addendum §5.6, D78): one immutable object (`makeValueSequence`, the ValueSequence template with `__data__` set), no mutable object. Its mutators (`at:put:`, `add:` …) signal `ModificationForbidden` naming the update to use (VC1). | `#{ ... }`; a fresh value sequence on every evaluation |
 
 ### 2.2 Locals and the operand stack
 
@@ -723,8 +793,9 @@ the attribute `_iv_v` of the class that declares it.
 
 | Op | # | Operand | Stack | Semantics | Emitted by |
 |---|---|---|---|---|---|
-| `MAKE_CAPTURED` | 28 | 0 or 1 | `->` | Installs a new captured dict in the frame's header slot: 0, a root dict (child of `Object`); 1, a child of the dict the block inherited. Allocates. | the prologue of a method whose variables blocks capture (0); of a block that declares captured variables (1) (1.4) |
+| `MAKE_CAPTURED` | 28 | 0 or 1 | `->` | Installs a new captured dict in the frame's header slot: 0, a root dict (child of `Object`); 1, a child of the dict the block inherited. Allocates. | the prologue of a method whose variables blocks capture (0); of a block that declares captured variables (1) (1.4); not of a scope that seals its environment (`SEAL_CAPTURED`) |
 | `DEFINE_CAPTURED` | 40 | name constant (wide) | `v ->` | Pops and binds the name in the current activation's own dict (shadowing an enclosing one). Errors: `DEFINE_CAPTURED without captured dict`. | the capture prologue, once per captured argument or temporary |
+| `SEAL_CAPTURED` | 67 | seal-table index (wide) | `->` | The sealed environment of a scope whose captured variables are never assigned once a block reads them (0.20.0, section 1.4). When the entry's hidden `__sealed__` local is nil: builds one immutable child of `Object` (a method) or of the inherited environment (a block) and gives it every listed variable in one `setAttributes`, each read from its frame local (through the forward a de-optimised copy may have left); stores it in `__sealed__` and in the frame's header slot. Otherwise does nothing. Makes no mutable. The listing shows the names: `SEAL_CAPTURED 0 (names: factor, offset)`. | right before each `PUSH_BLOCK` of a real block that names a variable of a sealed scope (example 22) |
 | `PUSH_CAPTURED` | 22 | name constant (wide) | `-> v` | Pushes the variable, found up the dict chain; nil when absent or when the frame has no dict. | a read of a captured variable |
 | `STORE_CAPTURED` | 23 | name constant (wide) | `v ->` | Pops and writes the variable in the innermost dict that owns it (the current one if none does). Errors: `STORE_CAPTURED without captured dict`. | an assignment to a captured variable (after `DUP`) |
 
@@ -761,6 +832,7 @@ the attribute `_iv_v` of the class that declares it.
 | `IDENTICAL` | 52 | — | `a b -> bool` | Whether `a` and `b` are the same object, as `Object>>==` answers; never a send (0.10.0). | every `==` except `super == x`, which is a `SEND_SUPER` (example 19) |
 | `RETURN` | 18 | — | `v ->` | Returns the top of the stack (nil if empty) from the frame's home: a local return in a method or top-level frame, a non-local return in a block frame (1.7). | `^ expr`; the implicit `^ self` at the end of a method body |
 | `RETURN_TOP` | 19 | — | `v ->` | Returns the top of the stack (nil if empty) from this frame only. Falling off the end of the code does the same. | the end of every block body and of the top-level module |
+| `RETURN_FIELDS` | 66 | n, the number of fields (wide) | `v0 … vn-1 ->` | Pops the n field values (field 0 deepest) and returns from this frame only, as `RETURN_TOP` does, an immutable `ProtoList` of them: the end of a pre-birth `initialize` (section 1.9, Example 21). Only the construction of a value runs such a method, so the list is never a Smalltalk value. | the one epilogue of a value class's `initialize` |
 
 ### 2.7 SmallInteger fast paths
 
@@ -812,7 +884,8 @@ each against the send.
 
 ### 2.10 Collections and exceptions
 
-There are no collection opcodes besides `MAKE_ARRAY`: `Dictionary`,
+There are no collection opcodes besides `MAKE_ARRAY`,
+`MAKE_LITERAL_ARRAY` and `MAKE_VALUE_SEQUENCE`: `Dictionary`,
 `OrderedCollection`, `Set` and the rest are kernel classes and primitives
 reached by sends (examples 10, 11). There are no exception opcodes (1.7).
 
@@ -1434,16 +1507,14 @@ module main: <module>
      28  RETURN_TOP
 
 module main.0: Adders>>adderFor:
-  args 2, locals 2 (0 self, 1 n), stack 48 (deepest 1)
+  args 2, locals 3 (0 self, 1 n, 2 __sealed__), stack 48 (deepest 1)
   defining class Adders
   constants:
     #0   symbol    #n
   code:
-      0  MAKE_CAPTURED      0     ; method root dict
-      1  PUSH_LOCAL         1     ; n
-      2  DEFINE_CAPTURED    0     ; n
-      3  PUSH_BLOCK         0     ; main.0.0 ([] in Adders>>adderFor:)
-      4  RETURN
+      0  SEAL_CAPTURED      0 (names: n)
+      1  PUSH_BLOCK         0     ; main.0.0 ([] in Adders>>adderFor:)
+      2  RETURN
 
 module main.0.0: [] in Adders>>adderFor:
   args 1, locals 1 (0 x), stack 48 (deepest 2)
@@ -1460,13 +1531,19 @@ module main.0.0: [] in Adders>>adderFor:
 ```
 
 - `main.0` (`adderFor:`): the closure analysis finds that the inner block
-  uses `n`, so `n` is a captured variable. The prologue `MAKE_CAPTURED 0`
-  creates the method's dict and `PUSH_LOCAL 1`, `DEFINE_CAPTURED n` copies the
-  argument into it.
-- `3 PUSH_BLOCK 0` creates the closure over `main.0.0`; it records the dict,
-  so it can outlive the method's frame.
+  uses `n`, so `n` is a captured variable. An argument is never assigned, so
+  the method seals its environment (section 1.4): there is no prologue, `n`
+  stays in slot 1, and `0 SEAL_CAPTURED 0` builds the environment, an
+  immutable object holding `n`, in the frame's header slot (and in the
+  hidden local `__sealed__`, slot 2). Until 0.20.0 the method opened a
+  mutable dict (`MAKE_CAPTURED 0`) and copied the argument into it
+  (`PUSH_LOCAL 1`, `DEFINE_CAPTURED n`); a variable assigned after a block
+  reads it still does (example 18 shows a sealed one; example 21 a mutable
+  one).
+- `1 PUSH_BLOCK 0` creates the closure over `main.0.0`; it records the
+  environment, so it can outlive the method's frame.
 - `main.0.0`: `x` is the block's own argument (slot 0); `n` is read from the
-  captured dict with `PUSH_CAPTURED`. `RETURN_TOP` ends a block.
+  environment with `PUSH_CAPTURED`. `RETURN_TOP` ends a block.
 - `main` `24`-`26`: `add5 value: 10` is an ordinary keyword send. The engine
   sees a block receiver and a `value:` selector and pushes a block frame
   directly (1.5 step 2).
@@ -1757,7 +1834,7 @@ module main: <module>
      34  PUSH_CONST         9     ; 'str'
      35  PUSH_CONST         10    ; #sym
      36  PUSH_CONST         11    ; 2.5
-     37  MAKE_ARRAY         5     ; 5 elements
+     37  MAKE_LITERAL_ARRAY 5     ; 5 elements
      38  SEND_UNARY         12    ; #size
      39  SEND_UNARY         13    ; #printNl
      40  POP
@@ -1776,8 +1853,11 @@ module main: <module>
 - `12`-`16`: a brace array evaluates its elements (`3 + 4` with the fast
   path) and `MAKE_ARRAY 2` collects them. The header's `deepest 5` is the
   largest array in the module, whose five elements are on the stack at once.
-- `32`-`37`: a literal array `#(...)` compiles the same way, from constants;
-  it is a fresh array on every evaluation, not a shared literal.
+- `32`-`37`: a literal array `#(...)` compiles the same way, from constants,
+  but ends with `MAKE_LITERAL_ARRAY 5`: a fresh read-only `Array` on every
+  evaluation (an immutable object, no mutable), not a shared literal. A
+  write into it signals `ModificationForbidden`; `copy` answers a writable
+  one.
 - `22`, `28`: `at:` is an ordinary keyword send to a primitive.
 
 ### Example 10: keyed lookup, `Dictionary at:`
@@ -1876,7 +1956,7 @@ module main: <module>
       4  PUSH_CONST         0     ; 10
       5  PUSH_CONST         1     ; 20
       6  PUSH_CONST         2     ; 30
-      7  MAKE_ARRAY         3     ; 3 elements
+      7  MAKE_LITERAL_ARRAY 3     ; 3 elements
       8  DUP
       9  STORE_LOCAL        0     ; xs
      10  POP
@@ -1920,7 +2000,7 @@ module main: <module>
       1  PUSH_CONST         1     ; 2
       2  PUSH_CONST         2     ; 3
       3  PUSH_CONST         3     ; 4
-      4  MAKE_ARRAY         4     ; 4 elements
+      4  MAKE_LITERAL_ARRAY 4     ; 4 elements
       5  PUSH_CONST         4     ; 0
       6  PUSH_BLOCK         0     ; main.0 (<block>)
       7  SEND_KEYWORD       5     ; #inject:into:, 2 args
@@ -2182,7 +2262,7 @@ module main: <module>
      12  PUSH_CONST         3     ; 1
      13  PUSH_CONST         4     ; 2
      14  PUSH_CONST         5     ; 3
-     15  MAKE_ARRAY         3     ; 3 elements
+     15  MAKE_LITERAL_ARRAY 3     ; 3 elements
      16  STORE_LOCAL        1     ; __dy_coll_1
      17  PUSH_BLOCK         1     ; main.1 (<block>)
      18  STORE_LOCAL        2     ; __dy_blk_1
@@ -2547,27 +2627,25 @@ module main: <module>
      17  PUSH_CONST         11    ; 2
      18  PUSH_CONST         12    ; 4
      19  PUSH_CONST         13    ; 8
-     20  MAKE_ARRAY         4     ; 4 elements
+     20  MAKE_LITERAL_ARRAY 4     ; 4 elements
      21  SEND_KEYWORD       6     ; #firstOver:in:, 2 args
      22  SEND_UNARY         14    ; #printNl
      23  RETURN_TOP
 
 module main.0: Finder>>firstOver:in:
-  args 3, locals 3 (0 self, 1 limit, 2 aColl), stack 48 (deepest 2)
+  args 3, locals 4 (0 self, 1 limit, 2 aColl, 3 __sealed__), stack 48 (deepest 2)
   defining class Finder
   constants:
     #0   symbol    #limit
     #1   symbol    #do:
   code:
-      0  MAKE_CAPTURED      0     ; method root dict
-      1  PUSH_LOCAL         1     ; limit
-      2  DEFINE_CAPTURED    0     ; limit
-      3  PUSH_LOCAL         2     ; aColl
-      4  PUSH_BLOCK         0     ; main.0.0 ([] in Finder>>firstOver:in:)
-      5  SEND_KEYWORD       1     ; #do:, 1 arg
-      6  POP
-      7  PUSH_NIL
-      8  RETURN
+      0  PUSH_LOCAL         2     ; aColl
+      1  SEAL_CAPTURED      0 (names: limit)
+      2  PUSH_BLOCK         0     ; main.0.0 ([] in Finder>>firstOver:in:)
+      3  SEND_KEYWORD       1     ; #do:, 1 arg
+      4  POP
+      5  PUSH_NIL
+      6  RETURN
 
 module main.0.0: [] in Finder>>firstOver:in:
   args 1, locals 2 (0 x, 1 __deopt_box__), stack 48 (deepest 2)
@@ -2607,13 +2685,15 @@ module main.0.0.0: [] in Finder>>firstOver:in: (not inlined)
 4
 ```
 
-- `main.0`: `limit` is used by the block, so it is captured
-  (`MAKE_CAPTURED`, `DEFINE_CAPTURED`). `aColl` is not.
+- `main.0`: `limit` is used by the block, so it is captured; it is an
+  argument, so the method seals its environment (section 1.4): `limit` stays
+  in slot 1 and `1 SEAL_CAPTURED 0` makes the immutable environment the block
+  records. `aColl` is not captured.
 - `main.0.0` `6 RETURN`: `^ x` inside the block. The block runs in a nested
   engine started by the `do:` primitive, and its home (`firstOver:in:`) is in
   the outer engine, so the `RETURN` throws a C++ `NonLocalReturn`; the outer
   engine catches it, pops the method's frame and pushes `4` for the caller.
-  `^ nil` at `main.0` `7`-`8` is not reached.
+  `^ nil` at `main.0` `5`-`6` is not reached.
 
 ### Example 19: `==` and the nil tests
 
@@ -2906,12 +2986,271 @@ module main.1: Box>>k
   `UnsetConstantError` instead of answering nil; plain, write-once and
   atomic reads stay `PUSH_INSTVAR`.
 
+### Example 21: a value class and its pre-birth `initialize`
+
+A value class whose `initialize` returns early and lets a block update a
+field (0.20.0, LANGUAGE.md §4.14.3; sections 1.7 and 1.9).
+
+<!-- vm-example: 21-value-class -->
+```smalltalk
+Object valueSubclass: #Span
+  instanceVariableNames: 'low high'.
+
+Span >> initialize
+  low > high ifTrue: [^ nil].
+  #(1 2) do: [:e | high := high + e]
+
+(Span low: 1 high: 5) high printNl.
+```
+
+```text
+module main: <module>
+  args 0, locals 0, stack 48 (deepest 4)
+  constants:
+    #0   symbol    #Object
+    #1   string    'Span'
+    #2   symbol    #__valueSubclassNamed:
+    #3   string    'low high'
+    #4   string    ''
+    #5   symbol    #__declareValueClass:fields:derived:
+    #6   symbol    #Span
+    #7   symbol    #initialize
+    #8   symbol    #__installMethod:as:
+    #9   integer   1
+    #10  integer   5
+    #11  symbol    #low:high:
+    #12  symbol    #high
+    #13  symbol    #printNl
+  code:
+      0  PUSH_GLOBAL        0     ; Object
+      1  PUSH_CONST         1     ; 'Span'
+      2  SEND_KEYWORD       2     ; #__valueSubclassNamed:, 1 arg
+      3  PUSH_GLOBAL        0     ; Object
+      4  PUSH_CONST         3     ; 'low high'
+      5  PUSH_CONST         4     ; ''
+      6  SEND_KEYWORD       5     ; #__declareValueClass:fields:derived:, 3 args
+      7  DUP
+      8  STORE_GLOBAL       6     ; Span
+      9  POP
+     10  PUSH_GLOBAL        6     ; Span
+     11  PUSH_BLOCK         0     ; main.0 (Span>>initialize)
+     12  PUSH_CONST         7     ; #initialize
+     13  SEND_KEYWORD       8     ; #__installMethod:as:, 2 args
+     14  POP
+     15  PUSH_GLOBAL        6     ; Span
+     16  PUSH_CONST         9     ; 1
+     17  PUSH_CONST         10    ; 5
+     18  SEND_KEYWORD       11    ; #low:high:, 2 args
+     19  SEND_UNARY         12    ; #high
+     20  SEND_UNARY         13    ; #printNl
+     21  RETURN_TOP
+
+module main.0: Span>>initialize
+  args 3, locals 4 (0 self, 1 low, 2 high, 3 __deopt_box__), stack 48 (deepest 2)
+  defining class Span
+  pre-birth initialize of the fields 'low high', epilogue at word 26
+  constants:
+    #0   symbol    #high
+    #1   symbol    #>
+    #2   symbol    #ifTrue:
+    #3   integer   1
+    #4   integer   2
+    #5   symbol    #do:
+  code:
+      0  MAKE_CAPTURED      0     ; method root dict
+      1  PUSH_LOCAL         2     ; high
+      2  DEFINE_CAPTURED    0     ; high
+      3  PUSH_LOCAL         1     ; low
+      4  PUSH_CAPTURED      0     ; high
+      5  BIN_INT_GT         1     ; #>
+      6  JUMP_IF_NOT_BOOL   5     ; -> 12
+      7  JUMP_IF_FALSE      10    ; -> 18
+      8  JUMP               15    ; -> 26 (wide)
+     11  JUMP               7     ; -> 19
+     12  DEOPT_ENTER        0     ; box __deopt_box__: no locals
+     13  PUSH_LOCAL         3     ; __deopt_box__
+     14  PUSH_DEOPT_BLOCK   0     ; main.0.0 ([] in Span>>initialize (not inlined))
+     15  SEND_KEYWORD       2     ; #ifTrue:, 1 arg
+     16  DEOPT_EXIT         0     ; box __deopt_box__: no locals
+     17  JUMP               1     ; -> 19
+     18  PUSH_NIL
+     19  POP
+     20  PUSH_CONST         3     ; 1
+     21  PUSH_CONST         4     ; 2
+     22  MAKE_LITERAL_ARRAY 2     ; 2 elements
+     23  PUSH_BLOCK         1     ; main.0.1 ([] in Span>>initialize)
+     24  SEND_KEYWORD       5     ; #do:, 1 arg
+     25  POP
+     26  PUSH_LOCAL         1     ; low
+     27  PUSH_CAPTURED      0     ; high
+     28  RETURN_FIELDS      2     ; 2 fields
+
+module main.0.0: [] in Span>>initialize (not inlined)
+  args 0, locals 0, stack 48 (deepest 1)
+  defining class Span
+  code:
+      0  PUSH_NIL
+      1  RETURN
+      2  RETURN_TOP
+
+module main.0.1: [] in Span>>initialize
+  args 1, locals 1 (0 e), stack 48 (deepest 2)
+  defining class Span
+  constants:
+    #0   symbol    #high
+    #1   symbol    #+
+  code:
+      0  PUSH_CAPTURED      0     ; high
+      1  PUSH_LOCAL         0     ; e
+      2  BIN_INT_ADD        1     ; #+
+      3  DUP
+      4  STORE_CAPTURED     0     ; high
+      5  RETURN_TOP
+8
+```
+
+- `main`: the declaration is `__valueSubclassNamed:` then
+  `__declareValueClass:fields:derived:` (the fields `'low high'`, no derived
+  field). `Span>>initialize` is installed with `__installMethod:as:` as any
+  method; the primitive sees a pre-birth module and stores it off-selector
+  (section 1.9). `Span low: 1 high: 5` is the generated constructor.
+- `Span>>initialize`: `args 3` is self and the two fields, in layout order.
+  The block of `do:` captures `high`, so the prologue copies the received
+  `high` from slot 2 into the captured dictionary (`DEFINE_CAPTURED`) and
+  every later read is `PUSH_CAPTURED`; `low` stays in slot 1. The `^ nil` in
+  the inlined `ifTrue:` arm is only a wide `JUMP` to word 26, the epilogue
+  (its value would be dropped, so a bare `^` or a `^ nil`, `^ true` or
+  `^ false` computes nothing; any other `^ expr` is computed and `POP`ped): `PUSH_LOCAL 1` (low), `PUSH_CAPTURED` (high, through its
+  binding, not the stale slot 2) and `RETURN_FIELDS 2`, which answers the
+  two fields to the construction.
+- `20`-`22`: the literal `#(1 2)` the block walks is `MAKE_LITERAL_ARRAY 2`,
+  a read-only `Array` (addendum §5.3), so it adds no mutable to the
+  construction. The captured dictionary of `high` stays a mutable: the block
+  assigns `high`, so its environment is not sealed (example 22).
+- `main.0.0`: the de-optimised copy of the `ifTrue:` arm, run when the
+  receiver is not a Boolean. Its `^ nil` is a `RETURN` from a block, a
+  non-local return whose home is the pre-birth frame: the engine continues
+  that frame at its epilogue instead of returning from it (section 1.7).
+- The program prints 8: `high` is 5, plus 1 and 2 from the block.
+
+### Example 22: a sealed closure environment
+
+A block that reads a method's argument and a temporary assigned before the
+block is made (0.20.0, addendum §5.2; section 1.4).
+
+<!-- vm-example: 22-sealed-capture -->
+```smalltalk
+Object subclass: #Scaler.
+
+Scaler >> scale: aColl by: factor
+  | offset |
+  offset := factor * 10.
+  ^ aColl collect: [ :x | x * factor + offset ]
+
+(Scaler new scale: #(1 2 3) by: 2) printNl.
+```
+
+```text
+module main: <module>
+  args 0, locals 0, stack 48 (deepest 4)
+  constants:
+    #0   symbol    #Scaler
+    #1   symbol    #Object
+    #2   symbol    #__subclassNamed:
+    #3   string    'Scaler'
+    #4   symbol    #__setClassName:
+    #5   string    'Scaler'
+    #6   symbol    #scale:by:
+    #7   symbol    #__installMethod:as:
+    #8   symbol    #new
+    #9   integer   1
+    #10  integer   2
+    #11  integer   3
+    #12  integer   2
+    #13  symbol    #printNl
+  code:
+      0  PUSH_GLOBAL        1     ; Object
+      1  PUSH_CONST         3     ; 'Scaler'
+      2  SEND_KEYWORD       2     ; #__subclassNamed:, 1 arg
+      3  PUSH_CONST         5     ; 'Scaler'
+      4  SEND_KEYWORD       4     ; #__setClassName:, 1 arg
+      5  DUP
+      6  STORE_GLOBAL       0     ; Scaler
+      7  POP
+      8  PUSH_GLOBAL        0     ; Scaler
+      9  PUSH_BLOCK         0     ; main.0 (Scaler>>scale:by:)
+     10  PUSH_CONST         6     ; #scale:by:
+     11  SEND_KEYWORD       7     ; #__installMethod:as:, 2 args
+     12  POP
+     13  PUSH_GLOBAL        0     ; Scaler
+     14  SEND_UNARY         8     ; #new
+     15  PUSH_CONST         9     ; 1
+     16  PUSH_CONST         10    ; 2
+     17  PUSH_CONST         11    ; 3
+     18  MAKE_LITERAL_ARRAY 3     ; 3 elements
+     19  PUSH_CONST         12    ; 2
+     20  SEND_KEYWORD       6     ; #scale:by:, 2 args
+     21  SEND_UNARY         13    ; #printNl
+     22  RETURN_TOP
+
+module main.0: Scaler>>scale:by:
+  args 3, locals 5 (0 self, 1 aColl, 2 factor, 3 offset, 4 __sealed__), stack 48 (deepest 2)
+  defining class Scaler
+  constants:
+    #0   symbol    #factor
+    #1   symbol    #offset
+    #2   integer   10
+    #3   symbol    #*
+    #4   symbol    #collect:
+  code:
+      0  PUSH_LOCAL         2     ; factor
+      1  PUSH_CONST         2     ; 10
+      2  BIN_INT_MUL        3     ; #*
+      3  STORE_LOCAL        3     ; offset
+      4  PUSH_LOCAL         1     ; aColl
+      5  SEAL_CAPTURED      0 (names: factor, offset)
+      6  PUSH_BLOCK         0     ; main.0.0 ([] in Scaler>>scale:by:)
+      7  SEND_KEYWORD       4     ; #collect:, 1 arg
+      8  RETURN
+
+module main.0.0: [] in Scaler>>scale:by:
+  args 1, locals 1 (0 x), stack 48 (deepest 2)
+  defining class Scaler
+  constants:
+    #0   symbol    #factor
+    #1   symbol    #*
+    #2   symbol    #offset
+    #3   symbol    #+
+  code:
+      0  PUSH_LOCAL         0     ; x
+      1  PUSH_CAPTURED      0     ; factor
+      2  BIN_INT_MUL        1     ; #*
+      3  PUSH_CAPTURED      2     ; offset
+      4  BIN_INT_ADD        3     ; #+
+      5  RETURN_TOP
+#(22 24 26)
+```
+
+- `main.0` (`scale:by:`): the block uses the argument `factor` and the
+  temporary `offset`. `offset` is assigned once, before the block is made, and
+  an argument is never assigned, so the method seals its environment (section
+  1.4): no prologue, both stay frame locals (`0`-`3` compute `offset` with
+  `PUSH_LOCAL` / `STORE_LOCAL`), and `5 SEAL_CAPTURED 0` builds one immutable
+  object holding both, from slots 2 and 3, right before `6 PUSH_BLOCK 0`
+  records it. The hidden local `__sealed__` (slot 4) holds it, so a second
+  block of the same activation would share it.
+- `main.0.0`: the block reads both through its environment with
+  `PUSH_CAPTURED`, exactly as it reads a mutable dict.
+- Had the method assigned `offset` after the block is made, or inside it, it would
+  open a mutable dict instead (`MAKE_CAPTURED 0`, `DEFINE_CAPTURED`, as in
+  example 21), because a block made earlier must see the later value.
+
 ## 4. How to add an opcode
 
 The model is `ASSERT_LOOP_BOOL` (value 38), the guard of an inlined loop
 condition. Every place to touch, in order:
 
-1. **The enum,** `src/runtime/Opcodes.h`: the next free value (66 today),
+1. **The enum,** `src/runtime/Opcodes.h`: the next free value (70 today),
    with a comment giving its operand and stack effect. Never renumber an
    existing opcode: the value is the encoding.
    ```cpp

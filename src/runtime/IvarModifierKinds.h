@@ -26,6 +26,18 @@ inline const char* modifierName(IvarModifier m) {
     return "plain";
 }
 
+// The declaration clause that declares a variable with `m`:
+// "instanceVariableNames:", "constantNames:", "writeOnceNames:", "atomicNames:".
+inline const char* modifierClauseName(IvarModifier m) {
+    switch (m) {
+    case IvarModifier::Plain:     return "instanceVariableNames:";
+    case IvarModifier::Constant:  return "constantNames:";
+    case IvarModifier::WriteOnce: return "writeOnceNames:";
+    case IvarModifier::Atomic:    return "atomicNames:";
+    }
+    return "instanceVariableNames:";
+}
+
 // The inverse of modifierName; false for any other text.
 inline bool parseModifierName(std::string_view text, IvarModifier& out) {
     for (IvarModifier m : {IvarModifier::Plain, IvarModifier::Constant, IvarModifier::WriteOnce,
@@ -101,6 +113,58 @@ inline std::string constructorRedefinitionText(const std::string& selector,
                                                const std::string& className) {
     return selector + " is the generated constructor of " + className
            + " and cannot be redefined; give your constructor another name";
+}
+
+// V8's text for the generated constructor of a value class (explicit-state
+// spec §12), without the line: `x:y: is the generated constructor of the value
+// class Pt and cannot be redefined; give your constructor another name`. The
+// compiler and the install-time check share it.
+inline std::string valueConstructorRedefinitionText(const std::string& selector,
+                                                    const std::string& className) {
+    return selector + " is the generated constructor of the value class " + className
+           + " and cannot be redefined; give your constructor another name";
+}
+
+// V8's text for a generated update of a value class (`withX:` or `withAll:`,
+// explicit-state spec §5.2, §12; the wording is this implementation's, the
+// spec pins only the constructor's), without the line: `withX: is a
+// generated update of the value class Pt and cannot be redefined; give your
+// method another name`. The compiler and the install-time check share it.
+inline std::string valueUpdateRedefinitionText(const std::string& selector,
+                                               const std::string& className) {
+    return selector + " is a generated update of the value class " + className
+           + " and cannot be redefined; give your method another name";
+}
+
+// The selector of the one-field update of the value field `field`: "withX:",
+// "withLowBound:", "with_oid:" (a leading underscore is kept, spec §5.2).
+inline std::string valueWithSelectorFor(const std::string& field) {
+    std::string tail = field;
+    if (!tail.empty() && tail[0] >= 'a' && tail[0] <= 'z') tail[0] = static_cast<char>(tail[0] - 'a' + 'A');
+    return "with" + tail + ":";
+}
+
+// V12's text (explicit-state spec §5.5, §12), with the line: `cannot assign to
+// the field 'x' of the value class Pt: a value is complete at birth; answer a
+// new one with withX: (line N)`. A derived field has no withX:; its text ends
+// by naming who computes it. The compiler and the install-time check of a
+// late method share it.
+inline std::string valueFieldAssignmentText(const std::string& field, const std::string& className,
+                                            bool derived, int line) {
+    return "cannot assign to the field '" + field + "' of the value class " + className
+           + ": a value is complete at birth; "
+           + (derived ? std::string("initialize derives it")
+                      : "answer a new one with " + valueWithSelectorFor(field))
+           + " (line " + std::to_string(line) + ")";
+}
+
+// V10's text (spec §5.3, §12; addendum A6 for thisContext), with the line:
+// `self is not available in initialize of the value class Pt: the value does
+// not exist yet (line N)`; `word` is self, super or thisContext.
+inline std::string prebirthPseudoVariableText(const std::string& word, const std::string& className,
+                                              int line) {
+    return word + " is not available in initialize of the value class " + className
+           + ": the value does not exist yet (line " + std::to_string(line) + ")";
 }
 
 // Why `:=` to a modified instance variable is refused (explicit-state spec

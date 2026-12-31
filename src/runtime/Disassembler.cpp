@@ -67,6 +67,10 @@ const char* opName(Op op) {
         case Op::STORE_CONST_INSTVAR: return "STORE_CONST_INSTVAR";
         case Op::STORE_ONCE_INSTVAR: return "STORE_ONCE_INSTVAR";
         case Op::PUSH_CONST_INSTVAR: return "PUSH_CONST_INSTVAR";
+        case Op::RETURN_FIELDS:      return "RETURN_FIELDS";
+        case Op::SEAL_CAPTURED:      return "SEAL_CAPTURED";
+        case Op::MAKE_LITERAL_ARRAY: return "MAKE_LITERAL_ARRAY";
+        case Op::MAKE_VALUE_SEQUENCE: return "MAKE_VALUE_SEQUENCE";
         case Op::JUMP_IF_NIL:        return "JUMP_IF_NIL";
         case Op::JUMP_IF_NOT_NIL:    return "JUMP_IF_NOT_NIL";
         case Op::IDENTICAL:          return "IDENTICAL";
@@ -200,6 +204,12 @@ void listModule(const BytecodeModule& m, const std::string& path, std::string& o
          + " (deepest " + std::to_string(m.cachedMaxOperandDepth()) + ")\n";
     if (!m.definingClass().empty())
         out += "  defining class " + m.definingClass() + "\n";
+    if (m.isPrebirth()) {
+        std::string fields;
+        for (const auto& f : m.prebirthFields()) fields += (fields.empty() ? "" : " ") + f;
+        out += "  pre-birth initialize of the fields '" + fields + "', epilogue at word "
+             + std::to_string(m.prebirthEpilogue() / kInstrSize) + "\n";
+    }
     if (m.isCallForm()) {
         out += "  call form: " + std::to_string(m.callPosArity()) + " positional";
         for (const auto& k : m.callNamedKeys()) out += ", " + k + "=";
@@ -307,10 +317,26 @@ void listModule(const BytecodeModule& m, const std::string& path, std::string& o
                 }
                 break;
             case Op::MAKE_ARRAY:
+            case Op::MAKE_LITERAL_ARRAY:
+            case Op::MAKE_VALUE_SEQUENCE:
                 withOperand(std::to_string(in.arg) + (in.arg == 1 ? " element" : " elements"));
+                break;
+            case Op::RETURN_FIELDS:
+                withOperand(std::to_string(in.arg) + (in.arg == 1 ? " field" : " fields"));
                 break;
             case Op::MAKE_CAPTURED:
                 withOperand(in.arg == 1 ? "child of the inherited dict" : "method root dict");
+                break;
+            case Op::SEAL_CAPTURED:
+                // The names sealed, in the operand column: "k (names: s, x)".
+                if (in.arg < m.numSealEntries()) {
+                    std::string names;
+                    for (const auto& [sym, slot] : m.sealEntry(in.arg).names)
+                        names += (names.empty() ? "" : ", ") + nameAt(m, sym);
+                    operand = std::to_string(in.arg) + " (names: " + names + ")";
+                } else {
+                    withOperand("<seal entry out of range>");
+                }
                 break;
             case Op::IVAR_GROUP:
             case Op::IVAR_GROUP_END:

@@ -280,3 +280,26 @@ TEST_CASE("parseDecimalDouble refuses what is not a decimal numeral", "[lexer][k
     REQUIRE(protoST::parseDecimalDouble("-1e400", d));
     REQUIRE((std::isinf(d) && d < 0));
 }
+
+// Explicit state II (addendum §5.6, D78): `#{` opens a value-sequence literal.
+// `#(`, `#[`, a plain `{` and the characters `#{` inside a string or a comment
+// keep their meaning.
+TEST_CASE("lexer reads #{ as the start of a value-sequence literal", "[lexer]") {
+    Lexer L("#{ 1. 2 } #( { #[ '#{' \"#{\" }");
+    auto t = L.next();
+    REQUIRE(t.kind == TokenKind::HashLBrace);
+    REQUIRE(t.text == "#{");
+    REQUIRE(t.column == 1);
+    REQUIRE(L.next().kind == TokenKind::Integer);
+    REQUIRE(L.next().kind == TokenKind::Period);
+    REQUIRE(L.next().kind == TokenKind::Integer);
+    REQUIRE(L.next().kind == TokenKind::RBrace);
+    REQUIRE(L.next().kind == TokenKind::HashLParen);
+    REQUIRE(L.next().kind == TokenKind::LBrace);
+    REQUIRE(L.next().kind == TokenKind::HashLBracket);
+    auto s = L.next();
+    REQUIRE(s.kind == TokenKind::String);
+    REQUIRE(s.text == "#{");
+    REQUIRE(L.next().kind == TokenKind::RBrace);   // the comment is skipped
+    REQUIRE(L.next().kind == TokenKind::EndOfFile);
+}

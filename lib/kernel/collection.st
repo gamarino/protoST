@@ -443,13 +443,33 @@ Dictionary class >> newFrom: aCollection
 
 "--- Association ---------------------------------------------------------------"
 
+"An Association is a value (addendum §5.4, D77): Association key:value: and
+ Association new, sent to Association itself, answer an immutable one, as ->
+ does, and key:, value: and key:value: refuse it (ModificationForbidden);
+ withKey: and withValue: answer a new one. The instance-side key:, value:,
+ key:value:, withKey: and withValue: are primitives (collection_prims.cpp).
+ Association new and basicNew, sent to Association itself, answer nil -> nil
+ too (class primitives). A user subclass keeps Pharo's shape: its new and
+ basicNew make an ordinary mutable instance, which those writers write; new
+ sends initialize, as Object class >> new does."
 Association class >> key: aKey value: aValue
+  self == Association ifTrue: [^ self __key: aKey value: aValue].
   ^ self new key: aKey value: aValue.
 
-Association >> key: aKey value: aValue
-  self key: aKey.
-  self value: aValue.
-  ^ self.
+"A copy of a value is the value itself (as D74 / D75). An instance of
+ Association itself is always a value (basicNew included); a mutable
+ instance of a user subclass keeps the ordinary copies."
+Association >> copy
+  self class == Association ifTrue: [^ self].
+  ^ super copy.
+
+Association >> shallowCopy
+  self class == Association ifTrue: [^ self].
+  ^ super shallowCopy.
+
+Association >> deepCopy
+  self class == Association ifTrue: [^ Association __key: self key deepCopy value: self value deepCopy].
+  ^ super deepCopy.
 
 Association >> = anObject
   self == anObject ifTrue: [^ true].
@@ -497,6 +517,12 @@ SortedCollection >> addLast: anObject
   ^ self shouldNotImplement.
 
 SortedCollection >> add: anObject beforeIndex: anIndex
+  ^ self shouldNotImplement.
+
+SortedCollection >> replaceFrom: start to: stop with: replacement
+  ^ self shouldNotImplement.
+
+SortedCollection >> replaceFrom: start to: stop with: replacement startingAt: repStart
   ^ self shouldNotImplement.
 
 "--- equality ----------------------------------------------------------------
@@ -566,6 +592,13 @@ Interval class >> from: start to: stop by: step
 
 Interval >> species
   ^ Array.
+
+"An Interval is immutable, so the copy of one is too (another object, as
+ before). copy reaches this through Object >> copy. A subclass instance,
+ NumericInterval included, keeps the ordinary copy."
+Interval >> shallowCopy
+  self class == Interval ifTrue: [^ self __copyInterval].
+  ^ super shallowCopy.
 
 Interval >> intervalStart
   ^ self first.

@@ -117,10 +117,12 @@ ast::NodePtr Parser::parseTopForm() {
             synchronize();
             return nullptr;
         }
-        if (after.kind == TokenKind::Keyword && after.text == "subclass:") {
+        if (after.kind == TokenKind::Keyword
+            && (after.text == "subclass:" || after.text == "valueSubclass:")) {
+            const bool isValue = after.text == "valueSubclass:";
             advance(); // consume class id
-            advance(); // consume 'subclass:'
-            return parseClassDecl(classId);
+            advance(); // consume 'subclass:' / 'valueSubclass:'
+            return parseClassDecl(classId, isValue);
         }
     }
     auto stmt = parseStatement();
@@ -345,16 +347,23 @@ ast::NodePtr Parser::parsePrimary() {
         }
         case TokenKind::LBracket:
             return parseBlock();
-        case TokenKind::LBrace: {
+        // A brace `{ e1. e2 }`, or (explicit state II, addendum §5.6, D78)
+        // the value literal `#{ e1. e2 }`, parsed the same way: each element
+        // is an expression evaluated at run time.
+        case TokenKind::LBrace:
+        case TokenKind::HashLBrace: {
             Token open = current_; advance();
+            const bool value = open.kind == TokenKind::HashLBrace;
             NestedExpressionScope nested(*this);
-            auto arr = ast::makeNode(ast::NodeKind::DynArrayLit, open.line, open.column);
+            auto arr = ast::makeNode(value ? ast::NodeKind::ValueSeqLit : ast::NodeKind::DynArrayLit,
+                                     open.line, open.column);
             while (current_.kind != TokenKind::RBrace && current_.kind != TokenKind::EndOfFile) {
                 auto e = parseExpression();
                 if (e) arr->children.push_back(std::move(e));
                 if (!match(TokenKind::Period)) break;
             }
-            consume(TokenKind::RBrace, "expected '}' to close dynamic array");
+            consume(TokenKind::RBrace, value ? "expected '}' to close value-sequence literal"
+                                             : "expected '}' to close dynamic array");
             return arr;
         }
         case TokenKind::HashLParen: {
@@ -621,7 +630,8 @@ ast::NodePtr Parser::parseMethodDecl(Token classIdent, bool classSide) {
             if (p.kind == TokenKind::GtGt) break;
             if (p.kind == TokenKind::Identifier && p.text == "class"
                 && lexer_.peekSecond().kind == TokenKind::GtGt) break;
-            if (p.kind == TokenKind::Keyword && p.text == "subclass:") break;
+            if (p.kind == TokenKind::Keyword
+                && (p.text == "subclass:" || p.text == "valueSubclass:")) break;
         }
         auto stmt = parseStatement();
         const bool isReturn = stmt && stmt->kind == ast::NodeKind::Return;
@@ -639,13 +649,15 @@ ast::NodePtr Parser::parseMethodDecl(Token classIdent, bool classSide) {
 // Stubs that subsequent tasks fill in
 ast::NodePtr Parser::parseAssignmentRHS(ast::NodePtr) { return nullptr; }
 
-ast::NodePtr Parser::parseClassDecl(Token classIdent) {
+ast::NodePtr Parser::parseClassDecl(Token classIdent, bool isValue) {
     auto cd = ast::makeNode(ast::NodeKind::ClassDecl, classIdent.line, classIdent.column);
     cd->stringList.push_back(classIdent.text);   // superclass name at [0]
+    cd->isValueDecl = isValue;
 
     // expect a Symbol literal #Name
     if (current_.kind != TokenKind::Symbol) {
-        error(current_, "expected #ClassName after subclass:");
+        error(current_, std::string("expected #ClassName after ")
+                        + (isValue ? "valueSubclass:" : "subclass:"));
         synchronize();
         return cd;
     }
@@ -682,6 +694,7 @@ ast::NodePtr Parser::parseClassDecl(Token classIdent) {
     // names keep source order: clause by clause as written, and in order
     // within each clause.
     auto ivarClause = [&](IvarModifier mod) {
+        if (mod != IvarModifier::Plain) cd->modifierClauses.push_back(mod);
         advance();
         parseStringList(ivs);
         ivMods.resize(ivs.size(), mod);
@@ -696,6 +709,13 @@ ast::NodePtr Parser::parseClassDecl(Token classIdent) {
             ivarClause(IvarModifier::WriteOnce);
         } else if (current_.text == "atomicNames:") {
             ivarClause(IvarModifier::Atomic);
+        } else if (current_.text == "derivedNames:") {
+            // Explicit-state spec §5.1: the fields of a value class that its
+            // initialize computes. Accepted on either form so that the
+            // compiler can name the misplaced clause on subclass: (V19).
+            cd->hasDerivedClause = true;
+            advance();
+            parseStringList(cd->derivedNames);
         } else if (current_.text == "uses:") {
             // T3-b: multiple inheritance / mixins. `uses:` takes an expression
             // — typically a `{ MixinA. MixinB }` dynamic-array literal — whose
@@ -995,7 +1015,8 @@ ast::NodePtr Parser::parseCallMethodDecl(Token classIdent, bool classSide,
             if (p.kind == TokenKind::GtGt) break;
             if (p.kind == TokenKind::Identifier && p.text == "class"
                 && lexer_.peekSecond().kind == TokenKind::GtGt) break;
-            if (p.kind == TokenKind::Keyword && p.text == "subclass:") break;
+            if (p.kind == TokenKind::Keyword
+                && (p.text == "subclass:" || p.text == "valueSubclass:")) break;
         }
         auto stmt = parseStatement();
         const bool isReturn = stmt && stmt->kind == ast::NodeKind::Return;

@@ -86,6 +86,7 @@ namespace protoST { void installImportGlobal(STRuntime& rt); }
 namespace protoST { void installWorkerPoolGlobal(STRuntime& rt); }
 namespace protoST { void installExceptionPrimitives(STRuntime& rt); }
 namespace protoST { void installCollectionPrimitives(STRuntime& rt); }
+namespace protoST { void installValueCollectionPrimitives(STRuntime& rt); }
 namespace protoST { void installIoPrimitives(STRuntime& rt); }
 namespace protoST { void installBytesPrimitives(STRuntime& rt); }
 namespace protoST { void installBinaryFilePrimitives(STRuntime& rt); }
@@ -648,6 +649,16 @@ struct STRuntime::Impl {
         globals->setAttribute(rootCtx,
             proto::ProtoString::createSymbol(rootCtx, "Association"),
             bootstrap.associationProto);
+        // Explicit state II (addendum §4.2): the immutable sequence.
+        globals->setAttribute(rootCtx,
+            proto::ProtoString::createSymbol(rootCtx, "ValueSequence"),
+            bootstrap.valueSequenceProto);
+        globals->setAttribute(rootCtx,
+            proto::ProtoString::createSymbol(rootCtx, "ValueMap"),
+            bootstrap.valueMapProto);
+        globals->setAttribute(rootCtx,
+            proto::ProtoString::createSymbol(rootCtx, "ValueSet"),
+            bootstrap.valueSetProto);
 
         // Track 4 slice b (T4-b): register the numeric class hierarchy in
         // globals so user code can name `Number`, `SmallInteger`,
@@ -785,6 +796,10 @@ struct STRuntime::Impl {
             pinPermanent(bootstrap.deoptForwardProto);
             pinPermanent(bootstrap.closureTemplate);
             pinPermanent(bootstrap.arrayTemplate);
+            pinPermanent(bootstrap.associationTemplate);
+            pinPermanent(bootstrap.valueSequenceTemplate);
+            pinPermanent(bootstrap.valueMapTemplate);
+            pinPermanent(bootstrap.valueSetTemplate);
             // Track 2 slice a (COL-a): the collection prototypes carry the
             // iteration protocol + Array base operations — pin them for the
             // runtime's whole lifetime, exactly like the other built-in classes.
@@ -807,6 +822,11 @@ struct STRuntime::Impl {
             // the runtime's whole lifetime, like every other built-in class.
             pinPermanent(bootstrap.dictionaryProto);
             pinPermanent(bootstrap.associationProto);
+            // Explicit state II: the value collections carry their update
+            // protocol, like every other built-in class.
+            pinPermanent(bootstrap.valueSequenceProto);
+            pinPermanent(bootstrap.valueMapProto);
+            pinPermanent(bootstrap.valueSetProto);
         }
     }
 
@@ -921,6 +941,9 @@ void STRuntime::construct() {
     installMessagePackPrimitives(*this);
     installTimerPrimitives(*this);
     installCollectionPrimitives(*this);
+    // After the collection primitives: the value collections bind their own
+    // protocol and asValueSequence on Collection (value_collection_prims.cpp).
+    installValueCollectionPrimitives(*this);
     installImportGlobal(*this);
     installWorkerPoolGlobal(*this);
     // The entry another runtime sends Smalltalk messages through

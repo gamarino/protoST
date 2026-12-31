@@ -1,0 +1,617 @@
+{
+ "date": "2026-12-30T23:25:04",
+ "builds": [
+  {
+   "label": "old",
+   "path": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/ref-0193/build_release/protost",
+   "sha256": "a9a60c08957c3ad7688656c7ca93e45c57f4eb098509bc11847b6476c29d3ca6",
+   "stdlib": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/ref-0193/lib"
+  },
+  {
+   "label": "new",
+   "path": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/build_release/protost",
+   "sha256": "bfd5e60ae0f4f7d255807433b0b09cd3c9e620c41f47290b29b3f930a1517fdf",
+   "stdlib": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/lib"
+  }
+ ],
+ "repeat": 3,
+ "rounds": 3,
+ "measurements": [
+  {
+   "program": "startup",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/235",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/235/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/235/libprotoCore.so.3.7.2",
+   "cycles": 127539591,
+   "stddev_pct": 4.14,
+   "runs": 3,
+   "verified": "3 x VERIFIED 42",
+   "load_before": [
+    1.83,
+    2.12,
+    2.31
+   ],
+   "load_after": [
+    1.83,
+    2.12,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:04"
+  },
+  {
+   "program": "startup",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/236",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/236/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/236/libprotoCore.so.3.7.2",
+   "cycles": 133364306,
+   "stddev_pct": 5.21,
+   "runs": 3,
+   "verified": "3 x VERIFIED 42",
+   "load_before": [
+    1.83,
+    2.12,
+    2.31
+   ],
+   "load_after": [
+    1.83,
+    2.12,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:04"
+  },
+  {
+   "program": "basicnew",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/237",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/237/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/237/libprotoCore.so.3.7.2",
+   "cycles": 1219973562,
+   "stddev_pct": 0.23,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.83,
+    2.12,
+    2.31
+   ],
+   "load_after": [
+    1.83,
+    2.12,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:05"
+  },
+  {
+   "program": "basicnew",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/238",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/238/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/238/libprotoCore.so.3.7.2",
+   "cycles": 1464141288,
+   "stddev_pct": 2.42,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.83,
+    2.12,
+    2.31
+   ],
+   "load_after": [
+    1.83,
+    2.12,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:06"
+  },
+  {
+   "program": "assoc-sub",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/239",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/239/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/239/libprotoCore.so.3.7.2",
+   "cycles": 1265808342,
+   "stddev_pct": 2.4,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.83,
+    2.12,
+    2.31
+   ],
+   "load_after": [
+    1.83,
+    2.12,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:07"
+  },
+  {
+   "program": "assoc-sub",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/240",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/240/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/240/libprotoCore.so.3.7.2",
+   "cycles": 1879940931,
+   "stddev_pct": 0.6,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.83,
+    2.12,
+    2.31
+   ],
+   "load_after": [
+    1.76,
+    2.1,
+    2.3
+   ],
+   "time": "2026-12-30T23:25:09"
+  },
+  {
+   "program": "new",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/241",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/241/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/241/libprotoCore.so.3.7.2",
+   "cycles": 1409757774,
+   "stddev_pct": 0.55,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.76,
+    2.1,
+    2.3
+   ],
+   "load_after": [
+    1.76,
+    2.1,
+    2.3
+   ],
+   "time": "2026-12-30T23:25:10"
+  },
+  {
+   "program": "new",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/242",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/242/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/242/libprotoCore.so.3.7.2",
+   "cycles": 1425183647,
+   "stddev_pct": 0.46,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.76,
+    2.1,
+    2.3
+   ],
+   "load_after": [
+    1.76,
+    2.1,
+    2.3
+   ],
+   "time": "2026-12-30T23:25:11"
+  },
+  {
+   "program": "startup",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/243",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/243/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/243/libprotoCore.so.3.7.2",
+   "cycles": 130528901,
+   "stddev_pct": 3.97,
+   "runs": 3,
+   "verified": "3 x VERIFIED 42",
+   "load_before": [
+    1.76,
+    2.1,
+    2.3
+   ],
+   "load_after": [
+    1.76,
+    2.1,
+    2.3
+   ],
+   "time": "2026-12-30T23:25:11"
+  },
+  {
+   "program": "startup",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/244",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/244/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/244/libprotoCore.so.3.7.2",
+   "cycles": 120582751,
+   "stddev_pct": 3.44,
+   "runs": 3,
+   "verified": "3 x VERIFIED 42",
+   "load_before": [
+    1.76,
+    2.1,
+    2.3
+   ],
+   "load_after": [
+    1.76,
+    2.1,
+    2.3
+   ],
+   "time": "2026-12-30T23:25:12"
+  },
+  {
+   "program": "basicnew",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/245",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/245/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/245/libprotoCore.so.3.7.2",
+   "cycles": 1439045089,
+   "stddev_pct": 1.88,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.76,
+    2.1,
+    2.3
+   ],
+   "load_after": [
+    1.86,
+    2.12,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:13"
+  },
+  {
+   "program": "basicnew",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/246",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/246/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/246/libprotoCore.so.3.7.2",
+   "cycles": 1217971722,
+   "stddev_pct": 0.35,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.86,
+    2.12,
+    2.31
+   ],
+   "load_after": [
+    1.86,
+    2.12,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:14"
+  },
+  {
+   "program": "assoc-sub",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/247",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/247/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/247/libprotoCore.so.3.7.2",
+   "cycles": 1891851808,
+   "stddev_pct": 0.54,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.86,
+    2.12,
+    2.31
+   ],
+   "load_after": [
+    1.86,
+    2.12,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:15"
+  },
+  {
+   "program": "assoc-sub",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/248",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/248/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/248/libprotoCore.so.3.7.2",
+   "cycles": 1407282595,
+   "stddev_pct": 1.36,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.86,
+    2.12,
+    2.31
+   ],
+   "load_after": [
+    1.86,
+    2.12,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:17"
+  },
+  {
+   "program": "new",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/249",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/249/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/249/libprotoCore.so.3.7.2",
+   "cycles": 1443592245,
+   "stddev_pct": 1.05,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.86,
+    2.12,
+    2.31
+   ],
+   "load_after": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:18"
+  },
+  {
+   "program": "new",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/250",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/250/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/250/libprotoCore.so.3.7.2",
+   "cycles": 1443324548,
+   "stddev_pct": 1.46,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "load_after": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:19"
+  },
+  {
+   "program": "startup",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/251",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/251/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/251/libprotoCore.so.3.7.2",
+   "cycles": 122273542,
+   "stddev_pct": 3.12,
+   "runs": 3,
+   "verified": "3 x VERIFIED 42",
+   "load_before": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "load_after": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:19"
+  },
+  {
+   "program": "startup",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/252",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/252/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/252/libprotoCore.so.3.7.2",
+   "cycles": 131430300,
+   "stddev_pct": 3.0,
+   "runs": 3,
+   "verified": "3 x VERIFIED 42",
+   "load_before": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "load_after": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:19"
+  },
+  {
+   "program": "basicnew",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/253",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/253/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/253/libprotoCore.so.3.7.2",
+   "cycles": 1220319689,
+   "stddev_pct": 0.63,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "load_after": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:20"
+  },
+  {
+   "program": "basicnew",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/254",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/254/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/254/libprotoCore.so.3.7.2",
+   "cycles": 1438484346,
+   "stddev_pct": 1.66,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "load_after": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:22"
+  },
+  {
+   "program": "assoc-sub",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/255",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/255/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/255/libprotoCore.so.3.7.2",
+   "cycles": 1249413183,
+   "stddev_pct": 0.53,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "load_after": [
+    1.95,
+    2.13,
+    2.31
+   ],
+   "time": "2026-12-30T23:25:23"
+  },
+  {
+   "program": "assoc-sub",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/256",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/256/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/256/libprotoCore.so.3.7.2",
+   "cycles": 1915323280,
+   "stddev_pct": 0.38,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    2.28,
+    2.2,
+    2.33
+   ],
+   "load_after": [
+    2.28,
+    2.2,
+    2.33
+   ],
+   "time": "2026-12-30T23:25:24"
+  },
+  {
+   "program": "new",
+   "build": "old",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/257",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/257/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/257/libprotoCore.so.3.7.2",
+   "cycles": 1404109097,
+   "stddev_pct": 0.36,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    2.28,
+    2.2,
+    2.33
+   ],
+   "load_after": [
+    2.28,
+    2.2,
+    2.33
+   ],
+   "time": "2026-12-30T23:25:25"
+  },
+  {
+   "program": "new",
+   "build": "new",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/258",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/258/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/258/libprotoCore.so.3.7.2",
+   "cycles": 1425713756,
+   "stddev_pct": 1.25,
+   "runs": 3,
+   "verified": "3 x VERIFIED 1000000",
+   "load_before": [
+    2.28,
+    2.2,
+    2.33
+   ],
+   "load_after": [
+    2.28,
+    2.2,
+    2.33
+   ],
+   "time": "2026-12-30T23:25:27"
+  }
+ ],
+ "mean_cycles": {
+  "startup": {
+   "old": 123465295,
+   "new": 131774502
+  },
+  "basicnew": {
+   "old": 1219421658,
+   "new": 1447223574
+  },
+  "assoc-sub": {
+   "old": 1307501373,
+   "new": 1895705340
+  },
+  "new": {
+   "old": 1419063806,
+   "new": 1431496549
+  }
+ },
+ "rounds_cycles": {
+  "startup": {
+   "old": [
+    127539591,
+    120582751,
+    122273542
+   ],
+   "new": [
+    133364306,
+    130528901,
+    131430300
+   ]
+  },
+  "basicnew": {
+   "old": [
+    1219973562,
+    1217971722,
+    1220319689
+   ],
+   "new": [
+    1464141288,
+    1439045089,
+    1438484346
+   ]
+  },
+  "assoc-sub": {
+   "old": [
+    1265808342,
+    1407282595,
+    1249413183
+   ],
+   "new": [
+    1879940931,
+    1891851808,
+    1915323280
+   ]
+  },
+  "new": {
+   "old": [
+    1409757774,
+    1443324548,
+    1404109097
+   ],
+   "new": [
+    1425183647,
+    1443592245,
+    1425713756
+   ]
+  }
+ }
+}

@@ -51,11 +51,12 @@ TEST_CASE("COL-a: #(...) literal — size and at:", "[collections][track2]") {
 TEST_CASE("COL-a: at:put: mutates the slot then at: reads it",
           "[collections][track2]") {
     // at:put: replaces element 2; the subsequent at: 2 reads the new value.
+    // A literal array is read-only (D76), so the Array written is its copy.
     const char* src =
         "Object subclass: #Box. "
         "Box >> run "
         "  | a | "
-        "  a := #(10 20 30). "
+        "  a := #(10 20 30) copy. "
         "  a at: 2 put: 99. "
         "  ^ a at: 2. "
         "b := Box newChild. b run.";
@@ -1217,10 +1218,10 @@ TEST_CASE("COL-d: -> builds an Association with the right key and value",
         REQUIRE(r->asLong(rt.rootCtx()) == 7);
     }
     {
-        // key: / value: mutators.
+        // An Association is a value (D77): withValue: answers a new one.
         protoST::STRuntime rt;
         auto* r = runSrc(rt,
-            "a := 1 -> 2. a value: 50. a value.");
+            "a := 1 -> 2. (a withValue: 50) value.");
         REQUIRE(r != nullptr);
         REQUIRE(r->asLong(rt.rootCtx()) == 50);
     }

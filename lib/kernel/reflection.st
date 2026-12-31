@@ -86,6 +86,8 @@ Behavior >> deepCopy
 Object >> instVarAt: index
   ^ self instVarNamed: (self class allInstVarNames at: index).
 
+"instVarAt:put: follows instVarNamed:put:, refusals included: on a value it
+ signals ModificationForbidden with V13 (LANGUAGE.md §4.14.7)."
 Object >> instVarAt: index put: anObject
   ^ self instVarNamed: (self class allInstVarNames at: index) put: anObject.
 

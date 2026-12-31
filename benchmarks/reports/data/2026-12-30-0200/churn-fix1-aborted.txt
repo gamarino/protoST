@@ -1,0 +1,7 @@
+# Aborted gate run (fix round 1, 23:12:49): all modes in one invocation; the gate refused the third mode because a
+# protoBaseST protost process had started (exit 2, no JSON written). Console output, verbatim:
+  put    ratio  1.277  births 5000000  handles 357263  ms 86.2 90.3 105.0 109.4 110.6 112.2 109.1 111.5 112.1 108.1  .../gate-runs/219
+  seq    ratio  1.092  births 0  handles -10  ms 46.7 46.9 47.2 46.8 48.1 47.5 49.0 51.0 50.8 51.2  .../gate-runs/220
+refusing to measure value: running ['protost']
+# Run dirs 219 and 220 keep stdout.txt. Not used for the verdict: the competitor check runs only between modes, so
+# these two modes may have overlapped the competitor's start. The gate was then re-run one mode per invocation.

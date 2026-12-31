@@ -93,7 +93,7 @@ const proto::ProtoObject* prim_Atom_cas(STRuntime&, proto::ProtoContext* ctx,
         return cell->setAttributeIfEqual(ctx, key, expected, newValue) ? PROTO_TRUE : PROTO_FALSE;
     // S39: a cell made by `new` holds nothing yet, and reads as nil. An
     // expected nil matches it, as an unset instance variable matches nil in
-    // setInstVar:from:to:; protoCore's CAS names "absent" with nullptr. An
+    // compareAndSet:from:to:; protoCore's CAS names "absent" with nullptr. An
     // empty cell first, then an explicit nil: a cell never becomes empty
     // again, so when both fail the cell held something other than nil at the
     // second attempt (the answer false is then exact), and an explicit nil

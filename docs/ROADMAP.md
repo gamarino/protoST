@@ -32,7 +32,7 @@ possible. The measure of success is not "does it match Smalltalk-80" but
 
 Phases F1–F8 are complete, plus a backlog hardening pass. Tracks 1–11 below
 are also complete; each has a `trackN-complete` git tag (`track1-complete` …
-`track11-complete`). The latest release is `v0.19.3` (2026-12-28; floor
+`track11-complete`). The latest release is `v0.20.0` (2026-12-31; floor
 protoCore 3.6.1 and protoIO 0.8.0; its `.deb` is built against protoCore 3.6.2
 and also runs on protoCore 3.7.0). The release history is in
 [`CHANGELOG.md`](../CHANGELOG.md); the current test count and the state of
@@ -41,12 +41,20 @@ each item are in [`STATUS.md`](STATUS.md). Release **0.4.0**
 below, with 1041 `ctest` cases passing at commit `d3f7235`.
 
 0.17.0 (2026-11-24) added explicit state I: instance-variable modifiers
-(constant, write-once, atomic; [`LANGUAGE.md`](LANGUAGE.md) §4.13). Planned
-for a later release (explicit state II; 0.18.0 shipped the `String` and
-`BinaryFile` work and 0.19.0 `ScopedValue` instead): declared value classes, which the runtime keeps
-immutable, and the removal of `setInstVar:from:to:`, deprecated since 0.17.0
-and still present in 0.19.3 (D63 in `STATUS.md`; after removal a send will be
-`MessageNotUnderstood`; use `compareAndSet:from:to:`).
+(constant, write-once, atomic; [`LANGUAGE.md`](LANGUAGE.md) §4.13).
+Explicit state II shipped in 0.20.0 (2026-12-31; 0.18.0 shipped the `String`
+and `BinaryFile` work and 0.19.0 `ScopedValue` first): value classes, fixed at
+birth, with a pre-birth `initialize` (§4.14, D74); the value collections
+`ValueSequence`, `ValueMap` and `ValueSet` (§9.11, D75); and fewer hidden
+mutables: sealed closure environments for read-only captures, read-only
+literal arrays (D76), `Association`s as values (D77), immutable integer
+`Interval`s and the `#{ … }` value literal (D78). The removal of
+`setInstVar:from:to:`, deprecated since 0.17.0, is part of it (D63 in
+`STATUS.md`, closed): a send is `MessageNotUnderstood`; use
+`compareAndSet:from:to:`. Still open: converting the kernel's hand-rolled
+values (`Point`, `UUID`, the calendar classes, `Decimal`) to value classes,
+one measured change each, and protoBaseST's migration to values, its own
+release.
 
 | Area | Status |
 |------|--------|

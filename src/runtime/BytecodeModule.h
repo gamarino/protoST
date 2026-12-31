@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace proto { class ProtoContext; class ProtoObject; class ProtoString; }
@@ -266,6 +267,31 @@ public:
     DeoptEntry&       deoptEntry(size_t i)       { return deoptEntries_.at(i); }
     const DeoptEntry& deoptEntry(size_t i) const { return deoptEntries_.at(i); }
     size_t numDeoptEntries() const { return deoptEntries_.size(); }
+
+    // Explicit state II (0.20.0, addendum §5.2, C1): the operands of
+    // SEAL_CAPTURED. A scope whose captured names are all sealable keeps them
+    // in frame locals; each entry names
+    //   sealedSlot  the scope's hidden local `__sealed__`: nil until the
+    //               activation's sealed environment is made, then that
+    //               environment, so repeated sealing sites share one;
+    //   names       each captured name (a constant-pool symbol) and the
+    //               local slot that holds its value;
+    //   rootParent  the environment's parent is Object (a method, as
+    //               MAKE_CAPTURED 0 makes it), not the inherited environment
+    //               (a block, as MAKE_CAPTURED 1).
+    // Like the de-optimisation entries, the table lives only in memory: no
+    // serialized bytecode exists.
+    struct SealEntry {
+        int32_t  sealedSlot = 0;
+        std::vector<std::pair<uint32_t, uint32_t>> names;   // (constant-pool symbol, local slot)
+        bool     rootParent = false;
+    };
+    size_t addSealEntry(SealEntry e) {
+        sealEntries_.push_back(std::move(e));
+        return sealEntries_.size() - 1;
+    }
+    const SealEntry& sealEntry(size_t k) const { return sealEntries_.at(k); }
+    size_t numSealEntries() const { return sealEntries_.size(); }
     // Turns every PUSH_LOCAL / STORE_LOCAL of a slot that a de-optimisation
     // entry may forward (a temporary it shares) into PUSH_SHARED_LOCAL /
     // STORE_SHARED_LOCAL. Called once the module's code is complete; the
@@ -293,6 +319,30 @@ public:
     // real closure.
     void setDeoptCopy(bool deoptCopy) { isDeoptCopy_ = deoptCopy; }
     bool isDeoptCopy() const { return isDeoptCopy_; }
+
+    // Explicit state II (0.20.0, spec §5.3, addendum A6, plan decision D-e):
+    // the pre-birth `initialize` of a value class. Its arguments are self
+    // (the class) and the class's fields in layout order, `prebirthFields()`,
+    // which its code reads and assigns as temporaries. Every exit reaches one
+    // epilogue, at byte offset `prebirthEpilogue()`, which pushes each field
+    // and ends with RETURN_FIELDS. A `^` in the method's own code jumps
+    // there; a non-local return whose home is a frame running this module
+    // lands there too (ExecutionEngine): the frame continues at the epilogue
+    // instead of returning. Set by Compiler::compilePrebirthInitialize.
+    void setPrebirth(bool prebirth) { isPrebirth_ = prebirth; }
+    bool isPrebirth() const { return isPrebirth_; }
+    void setPrebirthFields(std::vector<std::string> fields) { prebirthFields_ = std::move(fields); }
+    const std::vector<std::string>& prebirthFields() const { return prebirthFields_; }
+    void setPrebirthEpilogue(size_t pc) { prebirthEpilogue_ = pc; }
+    size_t prebirthEpilogue() const { return prebirthEpilogue_; }
+    // The jumps of the method's `^`s to the epilogue, while the method is
+    // compiled: each is emitted three words wide (EXTEND EXTEND JUMP) with
+    // its operand left 0, and patched with the epilogue's offset once the
+    // epilogue exists. The byte offsets of their first word are shifted by
+    // insertExtendPrefixes, as the epilogue's is (pre-flight ruling C8).
+    void addPrebirthExit(size_t pos) { prebirthExits_.push_back(pos); }
+    const std::vector<size_t>& prebirthExits() const { return prebirthExits_; }
+
     bool lateReadsFallBackToGlobals() const { return lateReadsGlobal_; }
     const std::vector<std::string>& lateMethodNames() const { return lateMethodNames_; }
     // The resolution of the module's late-bound instructions, done once, by
@@ -540,8 +590,13 @@ private:
     std::vector<Const>                  consts_;
     std::vector<InstVarGroupEntry>      groupEntries_;  // IVAR_GROUP operands
     std::vector<DeoptEntry>             deoptEntries_;  // DEOPT_ENTER/EXIT operands
+    std::vector<SealEntry>              sealEntries_;   // SEAL_CAPTURED operands
     bool                                hasLateBinding_ = false;   // S37
     bool                                isDeoptCopy_ = false;
+    bool                                isPrebirth_ = false;          // explicit state II
+    std::vector<std::string>            prebirthFields_;
+    size_t                              prebirthEpilogue_ = 0;
+    std::vector<size_t>                 prebirthExits_;
     bool                                lateReadsGlobal_ = false;
     std::vector<std::string>            lateMethodNames_;
     mutable std::atomic<int>            lateState_{0};   // kLate*

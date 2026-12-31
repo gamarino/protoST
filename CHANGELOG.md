@@ -3,7 +3,416 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
-## Unreleased
+## 0.20.0 — 2026-12-31
+
+Explicit state II: value classes, immutable value collections and fewer hidden
+mutables. **Requires protoCore 3.6.1** and **protoIO 0.8.0** at build time,
+both unchanged; protoCore 3.7.2 is recommended. **Breaking:** literal arrays
+are read-only, `Association`s are values, `setInstVar:from:to:` is removed and
+`ValueSequence`, `ValueMap` and `ValueSet` are new globals.
+
+### Added
+
+- **Range replacement on sequenceable collections** (`docs/LANGUAGE.md`
+  §9.4.1): `replaceFrom:to:with:` and `replaceFrom:to:with:startingAt:` on
+  `Array` and `OrderedCollection`, and `copyReplaceFrom:to:with:` on those and
+  on `ValueSequence`. Each send builds one new store from protoCore slices; the
+  replacement must be a sequence. Literal arrays, `SortedCollection`s and
+  `ValueSequence`s refuse the two writers.
+- **Private diagnostics that count mutables**, for tests and benchmarks:
+  `Smalltalk __mutableBirthCount` (mutable births, written or not) and
+  `Smalltalk __mutableHandleCount` (entries in protoCore's mutable table; -1
+  when the scan was truncated). See `docs/debugging.md`, Counting mutables.
+- **Value-class declarations** (`docs/LANGUAGE.md` §4.14.1, STATUS D74):
+  `Object valueSubclass: #Span instanceVariableNames: 'low high'`, with
+  `derivedNames:` for the fields `initialize` computes, in the textual form
+  and as messages (`valueSubclass:`, `…instanceVariableNames:`,
+  `…instanceVariableNames:derivedNames:`, `…instanceVariableNames:uses:`).
+  `isValueClass` answers whether a class is one, and `instVarModifierOf:`
+  answers `#field` for its fields. The declaration is checked before
+  anything is recorded: a superclass with instance variables (V1) or a
+  native representation (V18), a mixin with instance variables (V2),
+  `subclass:` on a value class (V3), a modifier clause (V4, compile error),
+  a field whose generated selector collides or hides an `Object` selector
+  (V7), `derivedNames:` on `subclass:` (V19, compile error) and a
+  redeclaration that changes the kind of a class (V20).
+- **Values are born from their generated constructor** (`docs/LANGUAGE.md`
+  §4.14.2): `Pt x: 1 y: 2` answers one immutable object, made in one step on
+  the class's instance template, with no mutable object created. Each field
+  has a reader, which a method on the class overrides. `new` (unless it is
+  the constructor of a class without non-derived fields), `new:`,
+  `basicNew`, `basicNew:` and `newChild` are refused (V5), an inherited
+  constructor sent to a value subclass is refused (V6), and the constructor
+  cannot be redefined (V8).
+- **Value updates, equality and copies** (`docs/LANGUAGE.md` §4.14.5,
+  §4.14.6): `p withX: 3` answers a new value with one field replaced, and
+  `b withAll: { #low -> 5. #high -> 10 }` (or a `Dictionary`) several in one
+  birth, validated once; both run the class's initializers again, answer the
+  receiver when nothing changes and make no mutable object. A `withAll:` key
+  that names no field (V14), a derived field (V15) or a field twice (V16),
+  and a malformed argument (V17) signal `InvalidArgument` before anything
+  runs. `withX:` and `withAll:` cannot be redefined (V8). `=` and `hash`
+  compare the non-derived fields; `copy` and `shallowCopy` answer the
+  receiver, and `deepCopy` builds a new value through the constructor.
+- **Pre-birth `initialize` for value classes** (`docs/LANGUAGE.md` §4.14.3,
+  §4.14.4): a value class's `initialize` validates and derives fields before
+  the value is born. Its fields are temporaries it may read and assign; the
+  initializers of the chain run automatically, root class first; a `^` ends
+  only that initializer; an exception means nothing is born. `self`, `super`
+  and `thisContext` in it are compile errors (V10), sending `initialize` to a
+  value signals an `Error` (V11), an `initialize` for a value class the
+  compiler could not identify is refused at install (V9), and assigning a
+  field anywhere else is a compile or install error (V12). New opcode
+  `RETURN_FIELDS` (66, `docs/VM.md` Example 21).
+- **Every run-time write to a value is refused** (`docs/LANGUAGE.md`
+  §4.14.7): a store opcode, `instVarNamed:put:`, `instVarAt:put:`,
+  `compareAndSet:from:to:` and `update:with:` on a value signal
+  `ModificationForbidden` with
+  `Pt is a value class: its field 'x' is fixed at birth; nothing was written`
+  (V13), and write nothing. The CAS messages never answer `false` on a value.
+  Reflection on value classes (§4.14.7): `isValueClass`,
+  `instVarModifierOf:` answering `#field`, `instVarIsSet:` on fields;
+  `selectors` and `includesSelector:` list the class's own methods, not the
+  readers, `=` and `hash` of its hidden parent, and `lookupSelector:`
+  answers the value class asked.
+- **`ValueSequence`, an immutable sequence** (`docs/LANGUAGE.md` §9.10,
+  §9.11.1, STATUS D75): `ValueSequence with: 1 with: 2` (up to eight
+  `with:`), `new`, `new:`, `new:withAll:` and `withAll:` build one; `with:`,
+  `withFirst:`, `withAt:put:`, `withAt:insert:`, `withoutAt:`,
+  `withoutFirst`, `withoutLast`, `withoutFrom:to:`, `without:`, `withAll:`,
+  `,` and `copyFrom:to:` answer a new one, or the receiver when nothing
+  changes, and make no mutable object. Its in-place mutators (`at:put:`,
+  `add:`, `removeFirst`, `sort` …) signal `ModificationForbidden` naming the
+  update to use (VC1). `collect:`, `select:`, `reject:` and `,` answer a
+  `ValueSequence`. `asValueSequence` (any collection; an `Array` or
+  `OrderedCollection` shares its snapshot) and `asArray` /
+  `asOrderedCollection` of a `ValueSequence` convert without copying
+  elements; a `String` converts to its characters. A collection without a
+  native store (a program's `Collection` subclass) is refused with
+  `InvalidArgument` naming `asArray` as the way out (VC6). `subclass:` and
+  `valueSubclass:` on it signal VC2.
+- **`ValueMap` and `ValueSet`, immutable hashed collections**
+  (`docs/LANGUAGE.md` §9.11.2–§9.11.5, STATUS D75): `ValueMap new`,
+  `withAll:` (a `Dictionary`, a `ValueMap` or `Association`s) and `with:`;
+  `withAt:put:`, `withoutKey:` and `withAll:` answer a new map, or the
+  receiver when nothing changes. `ValueSet new`, `with:` (up to eight) and
+  `withAll:`; `with:`, `without:`, `withAll:`, `union:`, `intersection:`
+  and `difference:` answer a new set. None makes a mutable object. Their
+  in-place mutators (`at:put:`, `removeKey:`, `add:`, `remove:` …) signal
+  `ModificationForbidden` naming the update to use (VC1); a `withAll:`
+  element that is not an `Association` is refused with `InvalidArgument`
+  (VC3). `=` compares entries; `hash` agrees with it whatever the insertion
+  order. `collect:` and `select:` answer a `ValueSet` from a `ValueSet` and a
+  `ValueSequence` of values from a `ValueMap`. `asValueMap` / `asDictionary`
+  and `asValueSet` / `asSet` convert without copying entries. A value
+  class's `withAll:` takes a `ValueMap`.
+- **The value literal `#{ ... }`** (D78, `docs/LANGUAGE.md` §2.9, §9.11.1,
+  approved by the maintainer): `#{ x. x + 1 }` evaluates its elements as a
+  brace does and answers a `ValueSequence` in one immutable birth (new
+  opcode `MAKE_VALUE_SEQUENCE`, 69), with no mutable `Array` first; `#{ }`
+  is the empty sequence, and the literal nests and holds literal arrays,
+  braces and associations (`#{ 'k' -> v }` makes no mutable at all). Its
+  mutators are refused as any `ValueSequence`'s (VC1). A brace `{ ... }`
+  still answers a mutable `Array`. `#{` was a malformed-symbol error
+  before, so no program changes meaning.
+- **MessagePack encodes value collections** (`docs/LANGUAGE.md` §12.12.3):
+  `MessagePack encode:` writes a `ValueSequence` as an array and a
+  `ValueMap` as a map, the same bytes as the `Array` and the `Dictionary`
+  with the same contents. Decoding is unchanged (`Array`, `Dictionary`).
+- **Values and value collections cross actors without a proxy**
+  (`docs/LANGUAGE.md` §4.14.8, §9.11.6): five new `tsan`-labelled
+  conformance programs share values and value collections between actors,
+  update a `ValueMap` held in an atomic variable from 8 actors without
+  losing an entry, and build and read values while the collector runs
+  (collections measured with `PROTOCORE_HEAP_TRACE=1`); all pass under
+  ThreadSanitizer with no report.
+
+### Changed
+
+- **New globals `ValueSequence`, `ValueMap` and `ValueSet`.** A program that
+  declares a class of one of those names now meets the kernel class:
+  `Object subclass: #ValueSequence` signals `ValueSequence cannot be
+  subclassed; hold one in a field of a value class instead` (`ValueMap` and
+  `ValueSet` alike). Rename the class.
+
+- **`instVarNamed:put:` on an integer `Interval` is refused** (addendum §5.5,
+  C4; `docs/LANGUAGE.md` §9.5). Up to 0.19.3 `(1 to: 5) instVarNamed: 'zork'
+  put: 9` (any name, and the variables of a redeclared `Interval`) wrote the
+  object; the `Interval` is now immutable, so it signals
+  `ModificationForbidden`: `instVarNamed:put: cannot write the instance
+  variable 'zork' of an Interval: the receiver is immutable; nothing was
+  written`. `instVarNamed:` still reads.
+- **Literal arrays are read-only** (D76, `docs/LANGUAGE.md` §2.9, approved
+  by the maintainer). `#( ... )`, nested literals included, now answers an
+  `Array` born immutable (new opcode `MAKE_LITERAL_ARRAY`, 68), which makes no
+  mutable object; `at:put:`, `sort`, `sort:`, `replaceFrom:to:with:` and
+  `replaceFrom:to:with:startingAt:` on it signal
+  `ModificationForbidden`: `a literal Array is read-only: at:put: cannot
+  change it; send copy for a writable Array` (the selector varies: it names
+  the message sent). Before, each evaluation built a
+  fresh mutable `Array` and a write into it was silently lost at the next
+  evaluation. Every read, `=`, `hash`, printing and `class` are unchanged,
+  and `copy`, `collect:`, `select:`, `,`, `asArray` and `sorted` answer
+  writable `Array`s. **Breaking** for code that writes into a literal
+  (`buf := #(0 0 0). buf at: 1 put: x`): write `#(0 0 0) copy` or a brace
+  `{0. 0. 0}`. Every collection write site now compares the answer of its
+  write with the receiver (one pointer comparison; reads unchanged), so no
+  write into an immutable collection is lost silently.
+
+- **`Association`s are values** (D77, `docs/LANGUAGE.md` §9.9, approved by
+  the maintainer). Every `Association` the kernel makes (`->`,
+  `Association key:value:`, `Association new`, `Association basicNew`,
+  `associations`, `associationsDo:`, the MessagePack decoder) is born
+  immutable in one write and makes no mutable object; `copy` and
+  `shallowCopy` answer the receiver and `deepCopy` a new value. New
+  `withKey:` and `withValue:` answer a new `Association`. `key:`, `value:` and `key:value:` on one signal
+  `ModificationForbidden`: `an Association is a value: value: cannot change
+  it; answer a new one with withValue:` (`withKey:` for `key:`, `->` for
+  `key:value:`), and write nothing. `key`, `value`, `=`, `hash`, printing and
+  every `Dictionary` operation are unchanged: protoST's `Dictionary` never
+  held its associations, so a write into one never reached it. A user
+  subclass of `Association` made with `new` is still an ordinary mutable
+  instance and keeps writing. **Breaking** for code that writes into an
+  `Association` (`a value: 3`): write `a := a withValue: 3`, or a new `->`.
+  `key:value:` on a user subclass now writes both attributes at once and no
+  longer sends `key:` and `value:`, as Pharo's `key:value:` assigns both
+  directly.
+
+- `derivedNames:` and `valueSubclass:` in a class declaration are no longer
+  parse errors (`unknown keyword in class declaration`), and a top-level
+  statement whose receiver is followed by `valueSubclass:` starts a class
+  declaration, as `subclass:` does. A method body ends at such a line.
+
+### Removed
+
+- **`setInstVar:from:to:`** (D63, closed), deprecated since 0.17.0: a send is
+  now `MessageNotUnderstood`. Use `compareAndSet:from:to:`. Warning W1 and
+  its CLI test `cli_setinstvar_deprecation` are retired; conformance 85
+  (`setinstvar-alias`) is replaced by 86 (`setinstvar-removed`).
+
+### Fixed
+
+- The collection primitives no longer read a `NumericInterval` (Float or
+  Fraction bounds, or an empty interval) as empty: `#(1) , (0.5 to: 2)`
+  answers `#(1 0.5 1.5)`, and `withAll:` and `addAll:` take its elements
+  (STATUS S52). The class object `Interval` is refused as any other
+  non-collection argument.
+- A collection class object is no longer read as an empty collection:
+  `#(1) , Array`, `ValueSequence withAll: Array`, a value's `withAll: Array`,
+  `Float fsum: Array` and `MessagePack encode: Array` signal their usual
+  refusal. An interval whose `size` is not an Integer is
+  refused instead of recursing (STATUS S53).
+- A method or block temporary spelled like one of the compiler's hidden
+  frame slots (`__deopt_box__`, `__deopt_scope__`, `__cascade_tmp_3`,
+  `__td_i_4`, `__nn_3`, `__bt_3`, `__dy_coll_4`, ...) is its own variable:
+  it used to share the hidden slot, so a de-optimised conditional, a
+  cascade, an inlined `to:do:` or `ifNotNil:`, an inlined block's
+  temporaries or `doYielding:` overwrote it or read it (STATUS S54, also in
+  0.19.3).
+- Found by the final review of this release, before it shipped:
+  - `ValueMap withAll:` and a value's `withAll:` kept the key and value
+    pairs read from the argument's `Association`s as raw pointers while user
+    code ran (`=`, `hash`, a pre-birth `initialize`). A user subclass of
+    `Association` is mutable (D77), so that code could empty one and a
+    collection free its old value: under `PROTOCORE_HEAP_LIMIT_CELLS` both
+    crashed (the value case when split into REPL inputs, CLI test
+    `cli_repl_value_withall_pairs_gc`). The pairs are now gathered into one pinned
+    immutable list before any user code runs.
+  - `reversed`, `reverse`, `with:collect:`, `withIndexCollect:`, `sorted`
+    and `sorted:` of a `ValueSequence` answered a mutable `Array` (built
+    through an `OrderedCollection`); they answer a `ValueSequence` and make
+    no mutable. `reversed` of an `Array` or an `Interval` still answers an
+    `Array`. `withIndexCollect:` (and so `with:collect:`) of a `ValueSequence`
+    with an argument that is not a block now signals `Error: a block was
+    expected here, but the argument is not a block`, as `sorted:` does,
+    where it signalled `MessageNotUnderstood: value:value:`.
+  - `ValueSequence newChild` (and `ValueMap`, `ValueSet`) answered a mutable
+    child of the kernel class; it signals VC2, as subclassing one does.
+  - The private, compiler-emitted `__declareValueClass:fields:derived:`
+    converted an existing mutable class, live mutable instances included,
+    into a value class; it now declares only a class a value-class
+    declaration built, or redeclares a value class.
+  - `sort:` and `sort` on a literal `Array` ran the comparison block before
+    refusing; the refusal comes first.
+  - A declaration checks the `withX:` of every field against a user's
+    method (V8), inherited fields included, so a subclass's `withW:` written
+    before its superclass gained `w` no longer shadows the generated update.
+  - With a debugger attached, the `Association` subclass `new` sends an
+    empty `initialize` too, so a breakpoint in it is hit, as with the
+    frame-free `new`.
+  - A pre-birth `initialize` installed as the `initialize` of another value
+    class with the same fields (through the private `__installMethod:as:`)
+    is refused.
+  - An empty modifier clause on `valueSubclass:` (`atomicNames: ''`) and an
+    empty `derivedNames: ''` on `subclass:` are refused (V4, V19): the
+    clause, not its names, is what is refused.
+  - V9 for an `initialize` compiled for other fields (a later declaration
+    of the class in the same module) names both field lists.
+  - `ValueSequence withAll:`, `withAll:` and `,` take a `ByteArray`, as
+    `Array withAll:` does; `ValueSet union:` names `union:` in its refusal;
+    `ValueMap copyWith: anAssociation` answers the map with that entry
+    (it named `add:`); the class object `Association` is not taken for an
+    `Association` (V17, VC3); an `Interval` that does not understand `at:`
+    is refused rather than read as nils.
+  - `Smalltalk __mutableBirthCount` answers protoCore's raw counter: only
+    differences of two readings mean anything (as every caller uses it). The
+    runtime no longer copies protoCore's internal layout of a mutable
+    reference.
+  - A value birth no longer interns the construction-cache key or builds the
+    class name unless it fails, and `withX:` compares field keys by spelling
+    instead of interning one per call.
+
+### Performance
+
+Counted in protoCore cells (`ProtoContext::allocatedCellsCount`, unit case
+`ValueCollections: cells per operation`), not timed; the full table is in
+`docs/LANGUAGE.md` §9.11.
+
+- **A value costs its data and one object, and no mutable.** The birth of a
+  value-collection object from its template is 1 cell (`ValueSequence new`
+  is 2 with its empty list); a value-class birth is 1 cell with 2 fields and
+  2 with 6. On 10 000 elements, `withAt:put:` allocates 8 cells, `with:` 3,
+  `withoutAt:` 13 and `ValueMap withAt:put:` of a new key 19; an update
+  that changes nothing allocates none, and `asValueSequence` of an `Array`
+  one. Ten thousand values held in a `ValueSequence` and a `ValueMap` of
+  ten thousand entries make no mutable and add no entry to protoCore's
+  global mutable table, within a slack of 16 (measured 0; conformance
+  `values-no-mutable-entries.st`), where ten thousand ordinary objects make
+  ten thousand mutables and table entries.
+- **Closure environments of read-only captures are immutable** (addendum
+  §5.2, C1; `docs/VM.md` §1.4, example 22). A method or block whose captured
+  variables are never assigned once a block reads them (arguments, and
+  temporaries assigned only before the first such block, outside loops that
+  make it) keeps them in frame locals and builds one immutable environment
+  per activation with the new opcode `SEAL_CAPTURED` (67), instead of a
+  mutable dict and one write per variable (`MAKE_CAPTURED`,
+  `DEFINE_CAPTURED`). Any other scope compiles exactly as before. Ten
+  thousand calls of `m: x in: coll  ^ coll detect: [:e | e = x] ifNone:
+  [nil]` make no mutable, within a slack of 16 (conformance
+  `sealed-capture-no-mutable.st`). In the protoBaseST commit of addendum
+  §1.1 (`count_mutables.st`, 2 measured commits after 20, references drawn
+  per commit; Task 12, sealed environments alone), captured environments fall from 1,895 (0.19.3) to 345, and
+  all references from 5,621 to 4,027 (repeat runs: 1,894 to 369, 5,619 to
+  4,290).
+- **Integer `Interval`s are born immutable** (addendum §5.5, C4). The native
+  `Interval` that `to:` and `to:by:` answer for SmallInteger bounds (at least
+  two elements, a stop the stride reaches), its `copy` and `shallowCopy`, and
+  `Interval basicNew` make no mutable object (conformance
+  `interval-no-mutable.st`, `interval-copy-is-value.st`). The other intervals
+  (`NumericInterval`) stay ordinary mutable objects. One visible change, listed
+  under Changed.
+- **`basicNew` is 18 to 23 % slower than in 0.19.3, and `new` on an
+  `Association` subclass 1.16 to 1.29 times 0.19.3's.** Both had been worse
+  earlier in this cycle. The value-class refusal in the `basicNew` and
+  `newChild` primitives interned its mark's name on every call (about 480
+  cycles; `Point x:y:` was 12 % slower); it now reads a symbol interned once
+  at bootstrap, and what remains is the refusal's own read: +461
+  instructions and about +200 to +245 cycles per `basicNew` (+18 to +23 %),
+  `Point x:y:` +3 to +6 %. `Association new` is a class-side primitive, as
+  its `basicNew` is; a Smalltalk `new` with `super new` had cost a subclass
+  4.9 times 0.19.3's birth. For a user subclass the primitive resolves
+  `basicNew` and `initialize` by lookup, as the frame-free `new` does: a
+  `basicNew` the subclass defines is sent, and `initialize` is sent unless
+  the method found is `^ self`. A birth is about 1 470 cycles against
+  0.19.3's 1 190 (×1.16 to ×1.29 per round, ×1.23 on average). Figures in
+  `benchmarks/reports/2026-12-30-release-0.20.0-values.md` §8 and §9.
+
+- **The value churn gate passes** (`benchmarks/value_churn_gate.py`, report
+  `benchmarks/reports/2026-12-30-release-0.20.0-values.md`, DEV12, against
+  0.19.3 on protoCore 3.7.2). Time of a fixed batch of allocations after
+  rounds of 500 000 updates, last rounds over first: the mutable baseline
+  (`(Array new: 2) at: 1 put:`) grows by 1.63 to 1.84 times; updates of a
+  `ValueSequence`, a value class (birth and `withX:`) and a `ValueMap` stay
+  between 0.85 and 1.02, with 0 mutable births.
+- **The inventory transaction of protoBaseST** (not changed, no value class
+  declared yet) goes from 5,711 to 3,320 mutable births per commit (second
+  run 5,765 to 3,365), 42 % fewer: captured environments -81 %, array
+  literals and braces -51 %, `Association`s and integer `Interval`s to 0.
+- **The plain path** (`perf stat` cycles, startup subtracted): `instances.st`
+  and `vm_ops.st` are unchanged in total; startup is 4.9 to 5.5 % slower (the
+  kernel grew); `attr_lookup` is 4 % slower and a hand-written reader 10 to
+  12 % slower with fewer instructions, **unexplained** (instruction-cache,
+  iTLB and branch misses are ruled out). `micro/closures.st` runs in 0.67 of
+  the cycles, which is not the sealed environments' effect alone: its mutable
+  control speeds up as much, for a cause not identified.
+- **Value classes cost** (cycles per iteration): a birth without
+  `initialize` 2 436, about 0.4 of an ordinary constructor; an `initialize`
+  adds about 1 200 (a nested engine per birth); a generated reader is about
+  16 % slower than a hand-written one (it pushes a frame).
+- **Not covered:** `d associations` still makes one mutable per call (the
+  answered `Array`; its `Association`s are values), and integer ranges that
+  are empty, hold one element or have a stride that misses the stop remain
+  mutable `NumericInterval`s (10 000 to 20 000 births per 10 000
+  evaluations).
+
+### Tests
+
+- `ctest` registers 1918 cases when protoCore's example geometry module is not
+  built (1694 for 0.19.3 the same way), all passing on 2026-12-30 against
+  protoCore 3.7.2 and protoIO 0.8.0, and against the floor protoCore 3.6.1
+  (1917 passed, 1 skipped for want of a sibling protoIO checkout). New conformance directories:
+  `18-value-collections/` and the explicit state II programs of
+  `16-explicit-state/`. The concurrency programs, including the sealed closure
+  environments and the values shared between actors, pass under
+  ThreadSanitizer.
+
+### Documentation
+
+- **The tutorial teaches values.** Chapter 11 gains §11.5, "Values,
+  versions and retries": what a value is and why protoST has no freeze, a
+  `Bounds` value class, a `Sensor` holding a `Track` value (a `Bounds` and a
+  reading count) in an atomic variable and a
+  stock index held as a `ValueMap`, both updated by four actors at once, the
+  one pattern from the attribute to the commit, and the habits that make
+  objects a program does not need: a brace where `#{ … }` would do and a
+  captured temporary assigned after its closure, whose mutables a runnable
+  script counts (1,000 against 0 each), `associationsDo:` where
+  `keysAndValuesDo:` will do (an extra `Association` per entry, not a
+  mutable, explained rather than measured), and a value holding a mutable
+  collection (a runnable script shows its `=` changing). Chapter 8 gains §8.10, "Value collections";
+  chapter 3 the read-only literal and the `#{ … }` literal; chapter 14 the
+  deviations D74-D78.
+- `docs/LANGUAGE.md`: §4.14 is complete; §6.3 states the sealing rule per
+  scope first; §2.9 notes that an out-of-range write into a literal reports
+  `SubscriptOutOfBounds`; §8.1, §10.9 (the pattern table's invariant row
+  with value collections), §12.1, §12.8 and the deviation summary §14 cover
+  the release. STATUS D74 and D75 are final, and the *Implemented* list has
+  the release's entries. The addendum's print example for `ValueMap`, its
+  list of refused literal writers and its VC3 row match the implementation.
+- **VS Code:** the TextMate grammar highlights the byte-array literal
+  `#[ … ]` and the value literal `#{ … }`, braces included nested ones
+  (before, `#[` and `#{` were a stray `#` followed by block or brace
+  punctuation).
+
+### Follow-up
+
+- **protoBaseST's migration to values** (its own release). Values are fixed at
+  birth: there is no post-birth write-once field and no `lazyNames:`
+  (maintainer, addendum §11 answer 1). Its atoms become value classes by
+  drawing their oid at construction and keeping the saved state and the memo
+  in a commit-level or space-level map.
+- **protoBaseST and read-only literals (D76).** The literal-array refusal was
+  run against protoBaseST's own programs (commit 43d9427, from a copy): 594
+  `.st` files of `tests/` (less `tests/audit` and `tests/interop`) and
+  `examples/`, sequentially, with a per-file timeout (90 s, then 20 s).
+  None signalled `a literal Array is read-only`; 45 files did not finish in
+  the timeout and the `.sh` tests (the Python interop, the ERP and model
+  database runners) were not run, so a write into a literal on those paths
+  is not excluded. protoBaseST is not changed by this release.
+
+- **protoBaseST and Associations as values (D77).** The same run against
+  protoBaseST ea6d88b (597 `.st` files, from a copy; files that timed out at
+  20 s and not in the D76 run were re-run with up to 170 s and answered as
+  before) found two programs that write into an `Association` and now
+  signal `an Association is a value: value: cannot change it; answer a new
+  one with withValue:`: `tests/unit/registry_build.st:293`
+  (`defs first value: …`, checking that a `PBChainLink`'s definitions
+  cannot be changed through their associations) and
+  `tests/unit/values_immutable.st:119` (`map associations first value: 5`,
+  the same check on a `PBFrozenDict`). Both tests check that such a write
+  does not reach the collection; they need to expect the refusal instead.
+  No other program changed its exit status; the timeouts and the `.sh`
+  tests are as for D76. protoBaseST is not changed by this release.
 
 ## 0.19.3 — 2026-12-28
 

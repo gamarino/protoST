@@ -95,6 +95,24 @@ struct Bootstrap {
     // prototypes' chains are final (no prototype is re-parented later).
     const proto::ProtoObject* closureTemplate    = nullptr;
     const proto::ProtoObject* arrayTemplate      = nullptr;
+    // The template of every Association the kernel makes (explicit state II,
+    // addendum §5.4, D77): an immutable child of associationProto whose shape
+    // holds `__assoc_key__` and `__assoc_value__`. An Association is this
+    // template with both written in one setAttributes, never a mutable
+    // (makeAssociation in collection_prims.cpp).
+    const proto::ProtoObject* associationTemplate = nullptr;
+    // The template of every ValueSequence (explicit state II, plan D-f): an
+    // immutable child of valueSequenceProto holding an empty ProtoList as
+    // `__data__`. A ValueSequence is this template with `__data__` replaced,
+    // never cloned mutable (CollectionSupport.h, makeValueSequence).
+    const proto::ProtoObject* valueSequenceTemplate = nullptr;
+    // The templates of every ValueMap and ValueSet (plan D-f): immutable
+    // children of valueMapProto / valueSetProto holding an empty ProtoMap as
+    // `__data__` and 0 as `__size__`. A ValueMap or ValueSet is its template
+    // with both replaced in one setAttributes, never cloned mutable
+    // (CollectionSupport.h, makeValueMap / makeValueSet).
+    const proto::ProtoObject* valueMapTemplate      = nullptr;
+    const proto::ProtoObject* valueSetTemplate      = nullptr;
     // Track 2 slice a (COL-a): collection class hierarchy.
     //   Collection                 (abstract — shared iteration protocol)
     //     |-- SequenceableCollection (abstract — ordered, indexable)
@@ -127,6 +145,20 @@ struct Bootstrap {
     // collection — it supports `associationsDo:` and the `->` literal.
     const proto::ProtoObject* dictionaryProto             = nullptr;
     const proto::ProtoObject* associationProto            = nullptr;
+    // Explicit state II (addendum §4): the value collections.
+    //   SequenceableCollection
+    //     `-- ValueSequence          (immutable — ProtoList backing, update
+    //                                 protocol answering new values)
+    // The class itself is a mutable prototype, so primitives can be bound on
+    // it; its instances are immutable clones of valueSequenceTemplate.
+    const proto::ProtoObject* valueSequenceProto          = nullptr;
+    //   HashedCollection
+    //     |-- ValueMap               (immutable — ProtoMap through the hashed
+    //     |                           helper, `__size__` entry count)
+    //     `-- ValueSet               (immutable — as ValueMap, each element
+    //                                 stored under itself, as Set does)
+    const proto::ProtoObject* valueMapProto               = nullptr;
+    const proto::ProtoObject* valueSetProto               = nullptr;
 
     // Call-form named-arg "unset" sentinel. The SEND_CALL dispatcher writes
     // this singleton into named-arg slots that the caller omitted; the
@@ -254,6 +286,12 @@ struct Bootstrap {
         // Whether a class declares or inherits a constant (explicit-state
         // spec §6.2, plan decision D-a): read by every `new` (D-e).
         const proto::ProtoString* hasConstants          = nullptr;  // __has_constants__
+        // The mark a value class owns (ValueClass.cpp, ownsValueMark): read
+        // by every basicNew / newChild refusal check and every value birth.
+        const proto::ProtoString* valueClass            = nullptr;  // __value_class__
+        // A value class's construction cache (ValueClass.cpp, valueCache):
+        // read by every value birth, update, = and hash.
+        const proto::ProtoString* valueCache            = nullptr;  // __value_cache__
         // 2026-06-15: actor priority bands (high/medium/low). `__priority__`
         // is a SmallInteger 0/1/2 stored on the actor; absence means medium.
         // The scheduler reads this on schedule() to pick which of three
@@ -294,6 +332,7 @@ struct Bootstrap {
         const proto::ProtoString* ivNumerator     = nullptr;  // _iv_numerator
         const proto::ProtoString* ivDenominator   = nullptr;  // _iv_denominator
         const proto::ProtoString* initialize      = nullptr;  // initialize
+        const proto::ProtoString* basicNew        = nullptr;  // basicNew
         const proto::ProtoString* elementsForIteration = nullptr;  // __elementsForIteration
     } sym;
 };

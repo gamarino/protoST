@@ -92,6 +92,46 @@ static std::vector<std::string> instVarsThroughChain(
     return chain;
 }
 
+// The fields the pre-birth initialize of `className` receives (spec §5.3,
+// addendum A2): per value class of its chain, root first, its non-derived
+// fields then its derived ones. Empty when `className` is not a value class
+// in view. The walk stops at a class it does not know, at a superclass that is
+// not a value class, and after a class whose superclass is an expression
+// (mixinsUnknown): the fields of the part it cannot see are missing, and the
+// install-time check (V9) refuses an initializer whose fields are not its
+// class's.
+static std::vector<std::string> prebirthLayoutOf(
+        const std::unordered_map<std::string, Compiler::ClassInfo>& classes,
+        const std::string& className) {
+    std::vector<const Compiler::ClassInfo*> chain;
+    std::unordered_set<std::string> seen;
+    for (std::string cur = className; !cur.empty() && seen.insert(cur).second;) {
+        auto it = classes.find(cur);
+        if (it == classes.end() || !it->second.isValue) break;
+        chain.push_back(&it->second);
+        if (it->second.mixinsUnknown) break;
+        cur = it->second.superclassName;
+    }
+    std::vector<std::string> layout;
+    for (auto k = chain.rbegin(); k != chain.rend(); ++k) {
+        layout.insert(layout.end(), (*k)->valueFields.begin(), (*k)->valueFields.end());
+        layout.insert(layout.end(), (*k)->valueDerived.begin(), (*k)->valueDerived.end());
+    }
+    return layout;
+}
+
+// Whether the MethodDecl `n` is the pre-birth initialize of a value class in
+// view: instance side, unary `initialize`, its class declared with
+// valueSubclass:.
+static bool isPrebirthInitializeDecl(
+        const std::unordered_map<std::string, Compiler::ClassInfo>& classes, const Node& n) {
+    if (n.kind != NodeKind::MethodDecl || n.boolFlag || n.stringList.empty()
+        || n.stringList[0] != "initialize" || n.intValue != 0)
+        return false;
+    auto it = classes.find(n.text);
+    return it != classes.end() && it->second.isValue;
+}
+
 // One walker per scope (module, method, or block). Accumulates:
 //   - declared: names introduced in THIS scope (module-level assignments,
 //               method args/locals, block args/locals)
@@ -376,6 +416,16 @@ void walkNode(const Node& n, ScopeWalker& cur,
             for (size_t i = 1; i < n.stringList.size(); ++i) {
                 ivarSet.erase(n.stringList[i]);  // a method-local shadows it
             }
+            // Explicit state II: the pre-birth initialize of a value class
+            // binds its fields as temporaries of the method
+            // (compilePrebirthInitialize), so a block that uses one captures
+            // it like any temporary.
+            if (classes && isPrebirthInitializeDecl(*classes, n)) {
+                for (const auto& f : prebirthLayoutOf(*classes, n.text)) {
+                    methodScope.declared.insert(f);
+                    ivarSet.erase(f);
+                }
+            }
             methodScope.instVars = &ivarSet;
             methodScope.lateNames = classes && !chainFullyKnown(*classes, n.text);
             for (const auto& child : n.children) {
@@ -440,6 +490,204 @@ void walkBlockBody(const Node& blockNode, ScopeWalker& blockScope,
     }
 }
 
+// ---------------------------------------------------------------------------
+// Explicit state II (addendum §5.2, C1): sealed closure environments.
+//
+// A scope's captured environment can be one immutable object, built once per
+// activation right before the first block that needs it, when no assignment
+// to any of its names can run after that block exists. The check below is
+// conservative: whatever it cannot prove keeps today's mutable environment.
+// It walks the scope's code in emission order (children in order, which is
+// the order the compiler emits them), with the inlined sends exactly as the
+// analysis above decided them (inlinedSends).
+
+// Whether `n` names one of `names` (a read or an assignment) at any depth.
+// A nested declaration of the same name (shadowing) is ignored, which only
+// ever answers yes more often.
+bool namesAny(const Node& n, const std::unordered_set<std::string>& names) {
+    if ((n.kind == NodeKind::Identifier || n.kind == NodeKind::Assignment)
+        && names.count(n.text) != 0)
+        return true;
+    for (const auto& c : n.children)
+        if (c && namesAny(*c, names)) return true;
+    return false;
+}
+
+// Whether child `i` of the inlined send `send` is one of its inlined block
+// bodies (as walkNode and the emission treat them): every block argument, and
+// the receiver block of whileTrue: / whileFalse:; for to:do: only the body
+// (its bounds are ordinary expressions).
+bool isInlinedBody(const Node& send, std::size_t i) {
+    const Node* c = send.children[i].get();
+    if (!c || c->kind != NodeKind::Block) return false;
+    switch (Compiler::inlineShapeOf(send)) {
+        case Compiler::InlineShape::WhileTrue: return true;
+        case Compiler::InlineShape::ToDo:      return i == 2;
+        case Compiler::InlineShape::None:      return false;
+        default:                               return i >= 1;
+    }
+}
+
+class SealCheck {
+public:
+    SealCheck(const Compiler::ScopeAnalysis& an, const std::unordered_set<std::string>& names,
+              const std::unordered_set<std::string>& temps)
+        : an_(an), names_(names), temps_(temps) {}
+
+    // Walks the statements of the scope; answers whether it is sealable.
+    bool run(const std::vector<NodePtr>& body) {
+        for (const auto& st : body)
+            if (st && ok_) walk(*st);
+        return ok_;
+    }
+    // The real blocks the scope makes in its own frame that name a captured
+    // name: SEAL_CAPTURED precedes each.
+    const std::vector<const Node*>& points() const { return points_; }
+
+private:
+    void walk(const Node& n) {
+        if (!ok_) return;
+        switch (n.kind) {
+            case NodeKind::Assignment:
+                // The value is computed before the store.
+                if (!n.children.empty() && n.children[0]) walk(*n.children[0]);
+                if (temps_.count(n.text) != 0
+                    && (realDepth_ > 0          // rule 2a: in a real block
+                        || deoptArms_ > 0       // in an inlined block that may become real
+                        || sawCapture_          // rule 2b, scope-wide
+                        || capturingLoops_ > 0)) // rule 2c
+                    ok_ = false;
+                return;
+            case NodeKind::Block:
+                // A real block: inlined bodies are walked by walkInlinedSend.
+                if (realDepth_ == 0 && namesAny(n, names_)) {
+                    points_.push_back(&n);
+                    sawCapture_ = true;
+                }
+                ++realDepth_;
+                for (const auto& c : n.children)
+                    if (c) walk(*c);
+                --realDepth_;
+                return;
+            case NodeKind::KeywordSend:
+                if (an_.inlinedSends.count(&n) != 0) { walkInlinedSend(n); return; }
+                break;
+            case NodeKind::MethodDecl:
+            case NodeKind::CallMethodDecl:
+                return;   // never nested in a method or a block
+            default:
+                break;
+        }
+        for (const auto& c : n.children)
+            if (c) walk(*c);
+    }
+
+    void walkInlinedSend(const Node& send) {
+        const Compiler::InlineShape shape = Compiler::inlineShapeOf(send);
+        const bool loop = shape == Compiler::InlineShape::WhileTrue
+                       || shape == Compiler::InlineShape::ToDo;
+        // The arms of a value conditional are de-optimised copies when the
+        // receiver is not a Boolean (pre-flight ruling C10).
+        const bool valueConditional = shape == Compiler::InlineShape::IfTrue
+                                   || shape == Compiler::InlineShape::IfTrueIfFalse
+                                   || shape == Compiler::InlineShape::AndOr;
+        const bool capturing = loop && realDepth_ == 0 && makesCapturingBlock(send);
+        if (capturing) ++capturingLoops_;
+        for (std::size_t i = 0; i < send.children.size(); ++i) {
+            const Node* c = send.children[i].get();
+            if (!c) continue;
+            if (!isInlinedBody(send, i)) { walk(*c); continue; }
+            if (valueConditional) ++deoptArms_;
+            for (const auto& st : c->children)
+                if (st) walk(*st);
+            if (valueConditional) --deoptArms_;
+        }
+        if (capturing) --capturingLoops_;
+    }
+
+    // Whether `n`, read as code of the scope's own frame, makes a real block
+    // that names a captured name.
+    bool makesCapturingBlock(const Node& n) const {
+        if (n.kind == NodeKind::Block) return namesAny(n, names_);
+        const bool inlined = n.kind == NodeKind::KeywordSend && an_.inlinedSends.count(&n) != 0;
+        for (std::size_t i = 0; i < n.children.size(); ++i) {
+            const Node* c = n.children[i].get();
+            if (!c) continue;
+            if (inlined && isInlinedBody(n, i)) {
+                for (const auto& st : c->children)
+                    if (st && makesCapturingBlock(*st)) return true;
+            } else if (makesCapturingBlock(*c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    const Compiler::ScopeAnalysis&         an_;
+    const std::unordered_set<std::string>& names_;   // the scope's captured names
+    const std::unordered_set<std::string>& temps_;   // those that are not arguments
+    std::vector<const Node*> points_;
+    bool ok_          = true;
+    bool sawCapture_  = false;
+    int  realDepth_   = 0;
+    int  deoptArms_   = 0;
+    int  capturingLoops_ = 0;
+};
+
+// Decides sealableByScope and sealPoints for every method and real block
+// whose captured set is not empty. The module scope is never sealed (its
+// variables are the module dictionary's).
+void analyseSealing(Compiler::ScopeAnalysis& an, const ClassMap& classes) {
+    std::vector<std::pair<const Node*, const std::unordered_set<std::string>*>> scopes;
+    for (const auto& [node, captured] : an.capturedByScope)
+        if (node && !captured.empty()) scopes.emplace_back(node, &captured);
+    for (const auto& [node, captured] : scopes) {
+        const Node& n = *node;
+        // The scope's arguments, and every name it declares.
+        std::unordered_set<std::string> args, declared;
+        bool eligible = true;
+        switch (n.kind) {
+            case NodeKind::Block:
+                for (std::size_t i = 0; i < n.stringList.size(); ++i) {
+                    declared.insert(n.stringList[i]);
+                    if (static_cast<long long>(i) < n.intValue) args.insert(n.stringList[i]);
+                }
+                break;
+            case NodeKind::MethodDecl:
+            case NodeKind::CallMethodDecl:
+                // A call-form method with named parameters stores their
+                // defaults into argument slots in its prologue, around
+                // expressions that may make blocks: not sealed.
+                if (n.kind == NodeKind::CallMethodDecl && n.intValue2 != 0) eligible = false;
+                for (std::size_t i = 1; i < n.stringList.size(); ++i) {
+                    declared.insert(n.stringList[i]);
+                    if (static_cast<long long>(i) <= n.intValue) args.insert(n.stringList[i]);
+                }
+                // The fields of a pre-birth initialize are temporaries bound
+                // before the body runs (addendum §5.2, A6).
+                if (isPrebirthInitializeDecl(classes, n))
+                    for (const auto& f : prebirthLayoutOf(classes, n.text)) declared.insert(f);
+                break;
+            default:
+                eligible = false;
+                break;
+        }
+        std::unordered_set<std::string> temps;
+        for (const auto& name : *captured) {
+            if (declared.count(name) == 0) eligible = false;   // an undeclared name (a compile error)
+            if (args.count(name) == 0) temps.insert(name);
+        }
+        bool sealable = false;
+        if (eligible) {
+            SealCheck check(an, *captured, temps);
+            sealable = check.run(n.children);
+            if (sealable)
+                for (const Node* b : check.points()) an.sealPoints[b] = &n;
+        }
+        an.sealableByScope[&n] = sealable;
+    }
+}
+
 } // namespace
 
 void Compiler::analyseClosures(const Node& mod) {
@@ -464,6 +712,7 @@ void Compiler::analyseClosures(const Node& mod) {
     // (matches the documented contract on ScopeAnalysis::capturedByScope
     // for the module scope).
     analysis_.capturedByScope[nullptr] = analysis_.moduleCaptured;
+    analyseSealing(analysis_, classes_);
 }
 
 std::vector<std::string>
@@ -552,6 +801,53 @@ static bool chainHasAddedBehavior(
     return false;
 }
 
+// The selector of the generated constructor of the value class `className`
+// (explicit-state spec §5.2: every non-derived field, the root value class's
+// first), or "" when it is not a value class or the compiler does not see its
+// whole chain of value classes (an expression superclass or `uses:`, or a
+// class it does not know): the install-time check judges those.
+static std::string valueConstructorInView(
+        const std::unordered_map<std::string, Compiler::ClassInfo>& classes,
+        const std::string& className) {
+    std::vector<const Compiler::ClassInfo*> chain;
+    std::unordered_set<std::string> seen;
+    for (std::string cur = className;;) {
+        auto it = classes.find(cur);
+        if (it == classes.end() || !seen.insert(cur).second) return {};
+        const Compiler::ClassInfo& info = it->second;
+        if (!info.isValue) {
+            if (chain.empty()) return {};
+            break;   // a superclass without fields (V1)
+        }
+        if (info.mixinsUnknown) return {};
+        chain.push_back(&info);
+        cur = info.superclassName;
+    }
+    std::vector<std::string> fields;
+    for (auto k = chain.rbegin(); k != chain.rend(); ++k)
+        fields.insert(fields.end(), (*k)->valueFields.begin(), (*k)->valueFields.end());
+    return fields.empty() ? std::string("new") : constructorSelectorFor(fields);
+}
+
+// Whether `selector` is a generated update (`withAll:`, or the withX: of a
+// non-derived field, own or inherited) of the value class `className`, when
+// the compiler sees its whole chain of value classes (V8, spec §5.2). A class
+// it cannot see whole is left to the install-time check.
+static bool isValueUpdateInView(const std::unordered_map<std::string, Compiler::ClassInfo>& classes,
+                                const std::string& className, const std::string& selector) {
+    if (selector.compare(0, 4, "with") != 0 || valueConstructorInView(classes, className).empty())
+        return false;
+    if (selector == "withAll:") return true;
+    std::unordered_set<std::string> seen;
+    for (std::string cur = className;;) {
+        auto it = classes.find(cur);
+        if (it == classes.end() || !it->second.isValue || !seen.insert(cur).second) return false;
+        for (const std::string& f : it->second.valueFields)
+            if (valueWithSelectorFor(f) == selector) return true;
+        cur = it->second.superclassName;
+    }
+}
+
 IvarModifier Compiler::modifierThroughChain(const std::string& cls, const std::string& name) const {
     IvarModifier out = IvarModifier::Plain;
     std::unordered_set<std::string> seen;
@@ -582,12 +878,73 @@ void Compiler::publishNativeClasses(const std::vector<std::string>& names) {
     }
 }
 
+// Explicit-state spec §5.1 (Proposed there), addendum A7: a top-level
+// message-form statement whose selector starts with `valueSubclass:` and whose
+// class name is a literal symbol declares a value class the compiler knows.
+// The name, or nullptr for any other statement.
+static const std::string* valueMessageFormName(const Node& n) {
+    if (n.kind != NodeKind::KeywordSend || n.text.rfind("valueSubclass:", 0) != 0
+        || n.children.size() < 2 || !n.children[1] || n.children[1]->kind != NodeKind::SymbolLit)
+        return nullptr;
+    return &n.children[1]->text;
+}
+
+// The ClassInfo of a message-form value-class declaration (valueMessageFormName).
+static Compiler::ClassInfo valueMessageFormInfo(const Node& n) {
+    Compiler::ClassInfo info;
+    info.name = n.children[1]->text;
+    info.isValue = true;
+    const Node* recv = n.children[0].get();
+    if (recv && recv->kind == NodeKind::Identifier) {
+        info.superclassName = recv->text;
+    } else {
+        // The superclass is an expression: the fields it gives the class are
+        // unknown here, so the class's methods resolve them when installed
+        // (S37), as for a class whose mixins are unknown.
+        info.mixinsUnknown = true;
+    }
+    // The keywords after valueSubclass:, each with its argument.
+    std::vector<std::string> keywords;
+    std::string kw;
+    for (char c : n.text) {
+        kw += c;
+        if (c == ':') { keywords.push_back(kw); kw.clear(); }
+    }
+    for (size_t k = 1; k < keywords.size() && k + 1 < n.children.size(); ++k) {
+        const Node* arg = n.children[k + 1].get();
+        if (!arg) continue;
+        if (keywords[k] == "instanceVariableNames:" || keywords[k] == "derivedNames:") {
+            if (arg->kind != NodeKind::StringLit) { info.mixinsUnknown = true; continue; }
+            auto& out = keywords[k] == "derivedNames:" ? info.valueDerived : info.valueFields;
+            for (auto& name : splitNames(arg->text)) out.push_back(std::move(name));
+        } else if (keywords[k] == "uses:") {
+            if (arg->kind != NodeKind::DynArrayLit && arg->kind != NodeKind::ArrayLit) {
+                info.mixinsUnknown = true;
+                continue;
+            }
+            for (const auto& el : arg->children) {
+                if (el && (el->kind == NodeKind::Identifier || el->kind == NodeKind::SymbolLit))
+                    info.mixinNames.push_back(el->text);
+                else
+                    info.mixinsUnknown = true;
+            }
+        }
+    }
+    info.instVarNames = info.valueFields;
+    info.instVarNames.insert(info.instVarNames.end(), info.valueDerived.begin(),
+                             info.valueDerived.end());
+    return info;
+}
+
 void Compiler::publishToSharedClassRegistry(const Node& module) {
     if (module.kind != NodeKind::Module) return;
     std::lock_guard<std::mutex> lock(g_classRegistryMutex);
     for (const auto& topPtr : module.children) {
-        if (!topPtr || topPtr->kind != NodeKind::ClassDecl) continue;
-        auto it = classes_.find(topPtr->text);
+        if (!topPtr) continue;
+        const std::string* name = topPtr->kind == NodeKind::ClassDecl ? &topPtr->text
+                                                                     : valueMessageFormName(*topPtr);
+        if (!name) continue;
+        auto it = classes_.find(*name);
         if (it != classes_.end()) classRegistry()[it->first] = it->second;
     }
     // A class of another module that this one composes keeps the mark.
@@ -630,6 +987,31 @@ void Compiler::collectClasses(const Node& module) {
             if (i - 1 < cd.ivarModifiers.size() && cd.ivarModifiers[i - 1] != IvarModifier::Plain)
                 info.modifiers.emplace(iv, cd.ivarModifiers[i - 1]);
         }
+        const std::string atLine = " (line " + std::to_string(cd.line) + ")";
+        if (cd.isValueDecl) {
+            // Explicit-state spec §5.1: the fields of a value class, its
+            // non-derived ones first, then its derived ones (addendum A2).
+            info.isValue = true;
+            info.valueFields = info.instVarNames;
+            for (const std::string& d : cd.derivedNames) {
+                if (std::find(info.instVarNames.begin(), info.instVarNames.end(), d)
+                    != info.instVarNames.end())
+                    error("instance variable '" + d + "' is declared twice in " + info.name);
+                info.instVarNames.push_back(d);
+                info.valueDerived.push_back(d);
+            }
+            // V4: every field of a value is fixed at birth, so a value class
+            // takes no modifier clause, even one that names nothing (the
+            // first one written is named).
+            if (!cd.modifierClauses.empty())
+                error("the value class " + info.name + " cannot declare "
+                      + modifierClauseName(cd.modifierClauses.front())
+                      + ": every field of a value is fixed at birth" + atLine);
+        } else if (cd.hasDerivedClause) {
+            // V19 (addendum A10).
+            error("derivedNames: is a clause of valueSubclass: only; " + info.name
+                  + " is declared with subclass:" + atLine);
+        }
         for (size_t i = ivEnd; i < cd.stringList.size(); ++i) {
             info.classVarNames.push_back(cd.stringList[i]);
         }
@@ -646,6 +1028,13 @@ void Compiler::collectClasses(const Node& module) {
             info.mixinsUnknown = true;
         }
         classes_[info.name] = std::move(info);
+    }
+    // Message-form value-class declarations with a literal name (§5.1).
+    for (const auto& topPtr : module.children) {
+        if (topPtr && valueMessageFormName(*topPtr)) {
+            ClassInfo info = valueMessageFormInfo(*topPtr);
+            classes_[info.name] = std::move(info);
+        }
     }
     // Class-instance variables: `Name class instanceVariableNames: 'a b'.`
     for (const auto& topPtr : module.children) {
@@ -747,9 +1136,33 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
     // F8-1: track the current source line for instruction line-mapping.
     if (n.line > 0) currentLine_ = n.line;
     if (n.kind == NodeKind::Return) {
+        if (&m == prebirthModule_) {
+            // A `^` in the pre-birth initialize's own code (inlined blocks
+            // included) ends the initializer: its value is dropped and the
+            // code jumps to the one epilogue. The value is computed only for
+            // its effects, so a bare `^` or a `^ nil` / `^ true` / `^ false`
+            // emits nothing before the jump. The jump is three words wide
+            // (EXTEND EXTEND JUMP) so no later widening changes its size; its
+            // operand is written once the epilogue exists.
+            const Node* value = n.children.empty() ? nullptr : n.children[0].get();
+            if (value && value->kind != NodeKind::NilLit && value->kind != NodeKind::TrueLit
+                && value->kind != NodeKind::FalseLit) {
+                emitExpr(m, *value);
+                m.emit(Op::POP, 0, currentLine_);
+            }
+            m.addPrebirthExit(m.pos());
+            m.emit(Op::EXTEND, 0, currentLine_);
+            m.emit(Op::EXTEND, 0, currentLine_);
+            m.emit(Op::JUMP, 0, currentLine_);
+            return;
+        }
         if (!n.children.empty()) emitExpr(m, *n.children[0]);
         else                     m.emit(Op::PUSH_NIL, 0, currentLine_);
         m.emit(Op::RETURN, 0, currentLine_);
+        return;
+    }
+    if (n.kind == NodeKind::ClassDecl && n.isValueDecl) {
+        emitValueClassDecl(m, n);
         return;
     }
     if (n.kind == NodeKind::ClassDecl) {
@@ -932,6 +1345,17 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
                 error(constructorRedefinitionText(n.stringList[0], n.text)
                       + " (line " + std::to_string(headerLine) + ")");
         }
+        // V8 (explicit-state spec §5.2, §12): nor that of a value class's
+        // generated constructor.
+        if (n.boolFlag && !currentMethodLate_ && !n.stringList.empty()
+            && n.stringList[0] == valueConstructorInView(classes_, n.text))
+            error(valueConstructorRedefinitionText(n.stringList[0], n.text)
+                  + " (line " + std::to_string(headerLine) + ")");
+        // V8: nor, instance side, a generated withX: or withAll:.
+        if (!n.boolFlag && !currentMethodLate_ && !n.stringList.empty()
+            && isValueUpdateInView(classes_, n.text, n.stringList[0]))
+            error(valueUpdateRedefinitionText(n.stringList[0], n.text)
+                  + " (line " + std::to_string(headerLine) + ")");
         currentMethodDebugName_     = n.text + ">>" + (n.stringList.empty() ? std::string("<method>") : n.stringList[0]);
         reportDuplicateNames(n.stringList, 1,
                              n.text + ">>" + (n.stringList.empty() ? std::string() : n.stringList[0]));
@@ -942,6 +1366,26 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
                 if (iv == n.stringList[i])
                     error("'" + iv + "' is already defined as an instance variable of "
                           + n.text + " (in " + n.text + ">>" + n.stringList[0] + ")");
+
+        // Explicit state II (spec §5.3, addendum A6): the initialize of a
+        // value class is compiled before birth.
+        if (isPrebirthInitializeDecl(classes_, n)) {
+            auto sub = compilePrebirthInitialize(n, prebirthLayoutOf(classes_, n.text));
+            sub->setHeaderLine(headerLine);
+            currentMethodDebugName_ = sub->debugName();
+            size_t blkIdx = m.addBlockModule(std::move(sub));
+            auto classIdx    = m.internSymbol(n.text);
+            auto selectorIdx = m.internSymbol(n.stringList[0]);
+            auto installIdx  = m.internSymbol("__installMethod:as:");
+            currentLine_ = headerLine;
+            m.emitWide(Op::PUSH_GLOBAL,  static_cast<unsigned int>(classIdx), currentLine_);
+            m.emitWide(Op::PUSH_BLOCK,   static_cast<unsigned int>(blkIdx), currentLine_);
+            m.emitWide(Op::PUSH_CONST,   static_cast<unsigned int>(selectorIdx), currentLine_);
+            m.emitWide(Op::SEND_KEYWORD, static_cast<unsigned int>(installIdx), currentLine_);
+            currentMethodDebugName_.clear();
+            leaveMethodClass();
+            return;
+        }
 
         // Build sub-BytecodeModule for the method body.
         auto sub = std::make_unique<BytecodeModule>();
@@ -955,10 +1399,7 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
             // of names that inner blocks capture from this method so that
             // isCaptured() routes those names to PUSH_CAPTURED/STORE_CAPTURED.
             s.astNode = &n;
-            auto it = analysis_.capturedByScope.find(&n);
-            if (it != analysis_.capturedByScope.end()) {
-                s.capturedNames = it->second;
-            }
+            loadCapturedNames(s, n);
         }
         int nArgs = static_cast<int>(n.intValue);
         declareLocal("self");                              // slot 0
@@ -1094,10 +1535,7 @@ void Compiler::emitStatement(BytecodeModule& m, const Node& n) {
         {
             auto& s = scopes_.back();
             s.astNode = &n;
-            auto it = analysis_.capturedByScope.find(&n);
-            if (it != analysis_.capturedByScope.end()) {
-                s.capturedNames = it->second;
-            }
+            loadCapturedNames(s, n);
         }
         declareLocal("self");                              // slot 0
         for (int i = 0; i < nArgs; ++i) {
@@ -1373,10 +1811,19 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
         case NodeKind::TrueLit:  m.emit(Op::PUSH_TRUE, 0, currentLine_); return;
         case NodeKind::FalseLit: m.emit(Op::PUSH_FALSE, 0, currentLine_); return;
         case NodeKind::NilLit:   m.emit(Op::PUSH_NIL, 0, currentLine_); return;
-        case NodeKind::Self:     m.emit(Op::PUSH_SELF, 0, currentLine_); return;
+        case NodeKind::Self:
+            // V10: before birth there is no value to be self.
+            if (prebirthModule_)
+                error(prebirthPseudoVariableText("self", currentMethodClass_, currentLine_));
+            m.emit(Op::PUSH_SELF, 0, currentLine_);
+            return;
         // `super` as a value is self; as the receiver of a send it makes
         // that one send a SEND_SUPER (the send cases below).
-        case NodeKind::Super:    m.emit(Op::PUSH_SELF, 0, currentLine_); return;
+        case NodeKind::Super:
+            if (prebirthModule_)
+                error(prebirthPseudoVariableText("super", currentMethodClass_, currentLine_));
+            m.emit(Op::PUSH_SELF, 0, currentLine_);
+            return;
         case NodeKind::Identifier: {
             // Captured-dict path: any ancestor scope marked this name as
             // captured by an inner block.
@@ -1643,6 +2090,11 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             // that order. See docs/archive/design-specs/2026-06-13-protocore-call-syntax.md.
             const int nPos   = static_cast<int>(n.intValue);
             const int nNamed = static_cast<int>(n.intValue2);
+            if (isSuperReceiver(n) && prebirthModule_) {
+                error(prebirthPseudoVariableText("super", currentMethodClass_, currentLine_));
+                m.emit(Op::PUSH_NIL, 0, currentLine_);
+                return;
+            }
             if (isSuperReceiver(n)) {
                 // SEND_CALL has no super form; sending to self instead would
                 // run the override the programmer meant to skip.
@@ -1675,7 +2127,7 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             // Every message of a cascade to super is a super send.
             const bool toSuper = isSuperReceiver(n);
             emitExpr(m, *n.children[0]);
-            int tmp = declareLocal("__cascade_tmp_" + std::to_string(scopes_.back().nextSlot));
+            int tmp = declareHiddenLocal("__cascade_tmp_" + std::to_string(scopes_.back().nextSlot));
             for (size_t i = 1; i < n.children.size(); ++i) {
                 auto& msg = *n.children[i];
                 // For all but the last partial, duplicate receiver before evaluating the send,
@@ -1713,7 +2165,8 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             return;
         }
         case NodeKind::ArrayLit:
-        case NodeKind::DynArrayLit: {
+        case NodeKind::DynArrayLit:
+        case NodeKind::ValueSeqLit: {
             // COL-a: collection literals lower to a sequence of element
             // pushes followed by MAKE_ARRAY N. The MAKE_ARRAY engine handler
             // pops the N values (oldest-first → element 0) and pushes a fresh
@@ -1726,10 +2179,21 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             //            emitExpr emits a single PUSH_CONST for it.
             //   {...}  — each child is an arbitrary expression evaluated at
             //            runtime; emitExpr emits whatever it needs.
+            //
+            // Explicit state II (addendum §5.3, C2): a literal `#(...)` ends
+            // with MAKE_LITERAL_ARRAY N instead, a read-only Array that
+            // creates no mutable; a nested literal is an ArrayLit child, so
+            // it is read-only too. A brace keeps MAKE_ARRAY (a mutable Array).
+            //
+            // Explicit state II (addendum §5.6, C5, D78): a value literal
+            // `#{...}` evaluates its children as a brace does and ends with
+            // MAKE_VALUE_SEQUENCE N, one immutable ValueSequence birth.
             for (const auto& child : n.children) {
                 if (child) emitExpr(m, *child);
             }
-            m.emitWide(Op::MAKE_ARRAY,
+            m.emitWide(n.kind == NodeKind::ArrayLit      ? Op::MAKE_LITERAL_ARRAY
+                       : n.kind == NodeKind::ValueSeqLit ? Op::MAKE_VALUE_SEQUENCE
+                                                         : Op::MAKE_ARRAY,
                        static_cast<unsigned int>(n.children.size()),
                        currentLine_);
             return;
@@ -1742,11 +2206,27 @@ void Compiler::emitExpr(BytecodeModule& m, const Node& n) {
             auto sub = compileBlockModule(n, /*deoptBoundary=*/false, nullptr);
             size_t blkIdx = m.addBlockModule(std::move(sub));
             currentLine_ = blockLine;
+            // Explicit state II (addendum §5.2, C1): a block that reads a
+            // sealed name of the scope whose frame makes it is preceded by
+            // the seal of that scope's environment (only the first one an
+            // activation runs builds it). Never in a de-optimised copy: its
+            // analysis has no seal points, and its frame is not the scope's.
+            if (auto sp = analysis_.sealPoints.find(&n); sp != analysis_.sealPoints.end()) {
+                const Scope& fs = scopes_.back();
+                if (fs.sealEntry >= 0 && fs.astNode == sp->second)
+                    m.emitWide(Op::SEAL_CAPTURED, static_cast<unsigned int>(fs.sealEntry),
+                               currentLine_);
+            }
             m.emitWide(Op::PUSH_BLOCK, static_cast<unsigned int>(blkIdx), currentLine_);
             return;
         }
         case NodeKind::ThisContext:
-            error("thisContext is not supported in protoST (it is reserved; see STATUS D17)");
+            // V10 first (pre-flight ruling C23): in a pre-birth initialize
+            // the reason is the missing value, not D17.
+            if (prebirthModule_)
+                error(prebirthPseudoVariableText("thisContext", currentMethodClass_, currentLine_));
+            else
+                error("thisContext is not supported in protoST (it is reserved; see STATUS D17)");
             m.emit(Op::PUSH_NIL, 0, currentLine_);
             return;
         default:
@@ -1769,10 +2249,7 @@ Compiler::compileBlockModule(const Node& n, bool deoptBoundary,
         auto& s = scopes_.back();
         s.astNode = &n;
         s.deoptBoundary = deoptBoundary;
-        auto it = analysis_.capturedByScope.find(&n);
-        if (it != analysis_.capturedByScope.end()) {
-            s.capturedNames = it->second;
-        }
+        loadCapturedNames(s, n);
     }
     reportDuplicateNames(n.stringList, 0, "a block");
     int nArgs = static_cast<int>(n.intValue);
@@ -1848,6 +2325,78 @@ void Compiler::compileDeoptBlock(BytecodeModule& m, const Node& blk, size_t bloc
 // variable unchanged. Top-level scripts keep implicit globals.
 // Record a class declaration's instance-variable names on the class object on
 // top of the stack (reflection: instVarNames, instVarAt:, deepCopy).
+std::unique_ptr<BytecodeModule>
+Compiler::compilePrebirthInitialize(const Node& n, const std::vector<std::string>& layout) {
+    auto sub = std::make_unique<BytecodeModule>();
+    scopes_.emplace_back();
+    {
+        auto& s = scopes_.back();
+        s.astNode = &n;
+        loadCapturedNames(s, n);
+    }
+    // Slot 0 = self (the class: no code reads it, V10, but a class
+    // variable's lookup starts there); slots 1..n = the fields, received as
+    // arguments but assignable; then the method's temporaries.
+    declareLocal("self");
+    std::vector<std::string> names{n.stringList[0]};
+    for (const auto& f : layout) {
+        if (resolveLocal(f) >= 0) continue;   // a duplicate name, reported at declaration
+        declareLocal(f);
+        names.push_back(f);
+    }
+    for (size_t i = 1; i < n.stringList.size(); ++i) {
+        for (const auto& f : layout)
+            if (f == n.stringList[i])
+                error("'" + f + "' is already defined as an instance variable of "
+                      + n.text + " (in " + n.text + ">>initialize)");
+        declareLocal(n.stringList[i]);
+        names.push_back(n.stringList[i]);
+    }
+    const int nFields = static_cast<int>(layout.size());
+    sub->setArgCount(nFields + 1);
+    // A field a block captures is copied into the captured dictionary.
+    emitCaptureProlog(*sub, /*isMethod=*/true, names, /*nArgs=*/nFields, /*argNameOffset=*/1);
+
+    BytecodeModule* const enclosing = prebirthModule_;
+    prebirthModule_ = sub.get();
+    const bool endsWithReturn = !n.children.empty() && n.children.back()->kind == NodeKind::Return;
+    const bool lastLeftValue =
+        emitStatements(*sub, n.children, 0, n.children.size(), !endsWithReturn);
+    if (!endsWithReturn && !n.children.empty() && lastLeftValue)
+        sub->emit(Op::POP, 0, currentLine_);
+    // The epilogue: each field through its binding, then RETURN_FIELDS.
+    const std::size_t epilogue = sub->pos();
+    for (const auto& f : layout) {
+        if (isCaptured(f)) {
+            auto sym = sub->internSymbol(f);
+            sub->emitWide(Op::PUSH_CAPTURED, static_cast<unsigned int>(sym), currentLine_);
+        } else {
+            sub->emitWide(Op::PUSH_LOCAL, static_cast<unsigned int>(resolveLocal(f)), currentLine_);
+        }
+    }
+    sub->emitWide(Op::RETURN_FIELDS, static_cast<unsigned int>(nFields), currentLine_);
+    prebirthModule_ = enclosing;
+    // Every `^` jumps to it: the operand counts words from the one after the
+    // JUMP word, which follows two EXTEND words.
+    for (const std::size_t exit : sub->prebirthExits())
+        sub->patchWideArg(exit, 2, static_cast<unsigned int>(
+            (epilogue - (exit + 3 * kInstrSize)) / kInstrSize));
+    sub->setPrebirth(true);
+    sub->setPrebirthFields(layout);
+    sub->setPrebirthEpilogue(epilogue);
+
+    recordLocalNames(*sub);
+    sub->routeSharedLocals();
+    sub->setDebugName(n.text + ">>initialize");
+    sub->setDefiningClass(n.text);
+    // The method's own temporaries (the fields are the class's variables).
+    if (currentMethodLate_)
+        sub->setLateBinding(replMode_, std::vector<std::string>(n.stringList.begin() + 1,
+                                                                n.stringList.end()));
+    scopes_.pop_back();
+    return sub;
+}
+
 void Compiler::enterMethodClass(const Node& n) {
     currentMethodClass_       = n.text;
     currentMethodIsClassSide_ = n.boolFlag;
@@ -1860,6 +2409,8 @@ void Compiler::enterMethodClass(const Node& n) {
         currentClassVars_.clear();
     }
     currentMethodLate_ = !chainFullyKnown(classes_, n.text);
+    auto cls = classes_.find(n.text);
+    currentMethodIsValue_ = !n.boolFlag && cls != classes_.end() && cls->second.isValue;
 }
 
 void Compiler::leaveMethodClass() {
@@ -1868,6 +2419,7 @@ void Compiler::leaveMethodClass() {
     currentClassVars_.clear();
     currentMethodIsClassSide_ = false;
     currentMethodLate_        = false;
+    currentMethodIsValue_     = false;
     currentMethodSelector_.clear();
 }
 
@@ -1890,6 +2442,22 @@ Op Compiler::instVarStoreOp(const std::string& name) {
     // A class-side method's instance variables are the class object's own
     // (class-instance variables), which take no modifiers (plan ruling G1).
     if (currentMethodIsClassSide_) return Op::STORE_INSTVAR;
+    // V12 (spec §5.5): a field of a value is complete at birth. (The
+    // pre-birth initialize binds its fields as temporaries, so its
+    // assignments never reach here.)
+    if (currentMethodIsValue_) {
+        bool derived = false;
+        std::unordered_set<std::string> seen;
+        for (std::string cur = currentMethodClass_; !cur.empty() && seen.insert(cur).second;) {
+            auto it = classes_.find(cur);
+            if (it == classes_.end() || !it->second.isValue) break;
+            const auto& d = it->second.valueDerived;
+            if (std::find(d.begin(), d.end(), name) != d.end()) { derived = true; break; }
+            cur = it->second.superclassName;
+        }
+        error(valueFieldAssignmentText(name, currentMethodClass_, derived, currentLine_));
+        return Op::STORE_INSTVAR;
+    }
     switch (modifierThroughChain(currentMethodClass_, name)) {
         case IvarModifier::Constant:
             // A de-optimised copy inlines nothing, so a block the enclosing
@@ -1926,6 +2494,53 @@ Op Compiler::instVarStoreOp(const std::string& name) {
 void Compiler::emitLateVar(BytecodeModule& m, Op op, const std::string& name) {
     auto sym = m.internSymbol(name);
     m.emitWide(op, static_cast<unsigned int>(sym), currentLine_);
+}
+
+// Explicit-state spec §5.1, plan decision D-a: a textual valueSubclass:
+// declaration builds the class (`__valueSubclassNamed:`, which reuses a value
+// class of that name and superclass, or `__valueSubclass:uses:`), then declares
+// it with ONE `__declareValueClass:fields:derived:` send, which records the
+// fields and applies the declaration checks before anything is recorded, then
+// initializes the class variables and binds the class. A refused declaration
+// stops before the STORE_GLOBAL, so no half-built class is bound. The stack
+// holds the class throughout, as in the plain form.
+void Compiler::emitValueClassDecl(BytecodeModule& m, const Node& n) {
+    const std::string superName = n.stringList.empty() ? std::string("Object") : n.stringList[0];
+    const size_t ivCount = static_cast<size_t>(n.intValue);
+    auto joined = [](auto first, auto last) {
+        std::string out;
+        for (auto it = first; it != last; ++it) {
+            if (!out.empty()) out += ' ';
+            out += *it;
+        }
+        return out;
+    };
+    auto pushString = [&](const std::string& text) {
+        m.emitWide(Op::PUSH_CONST, static_cast<unsigned int>(m.addString(text)), currentLine_);
+    };
+    auto send = [&](const char* selector) {
+        m.emitWide(Op::SEND_KEYWORD, static_cast<unsigned int>(m.internSymbol(selector)),
+                   currentLine_);
+    };
+    m.emitWide(Op::PUSH_GLOBAL, static_cast<unsigned int>(m.internSymbol(superName)), currentLine_);
+    if (!n.children.empty() && n.children[0]) {
+        m.emitWide(Op::PUSH_CONST, static_cast<unsigned int>(m.internSymbol(n.text)), currentLine_);
+        emitExpr(m, *n.children[0]);
+        send("__valueSubclass:uses:");
+    } else {
+        pushString(n.text);
+        send("__valueSubclassNamed:");
+    }
+    m.emitWide(Op::PUSH_GLOBAL, static_cast<unsigned int>(m.internSymbol(superName)), currentLine_);
+    pushString(joined(n.stringList.begin() + 1, n.stringList.begin() + 1 + static_cast<long>(ivCount)));
+    pushString(joined(n.derivedNames.begin(), n.derivedNames.end()));
+    send("__declareValueClass:fields:derived:");
+    if (n.stringList.size() > 1 + ivCount) {
+        pushString(joined(n.stringList.begin() + 1 + static_cast<long>(ivCount), n.stringList.end()));
+        send("__initClassVars:");
+    }
+    m.emit(Op::DUP, 0, currentLine_);
+    m.emitWide(Op::STORE_GLOBAL, static_cast<unsigned int>(m.internSymbol(n.text)), currentLine_);
 }
 
 bool Compiler::hasIvarModifiers(const Node& classDecl) {
@@ -2010,6 +2625,20 @@ bool Compiler::assignsReplGlobalInBlock(const std::string& name) const {
     return resolveLocal(name) < 0;
 }
 
+// A slot the compiler itself uses (a deopt box, a loop counter, the sealed
+// environment, ...). It is recorded under `name` for the listings and the
+// debugger, but outside the scope's name table, so no identifier of the
+// program reaches it: a user temporary spelled the same way is a different
+// slot. The same hidden name in one frame answers the same slot.
+int Compiler::declareHiddenLocal(const std::string& name) {
+    auto& s = scopes_.back();
+    auto it = s.hiddenSlots.find(name);
+    if (it != s.hiddenSlots.end()) return it->second;
+    int slot = s.nextSlot++;
+    s.hiddenSlots[name] = slot;
+    return slot;
+}
+
 int Compiler::declareLocal(const std::string& name) {
     auto& s = scopes_.back();
     auto it = s.slots.find(name);
@@ -2047,10 +2676,19 @@ bool Compiler::isCaptured(const std::string& name) const {
     // slot of an enclosing scope belongs to another frame: the copy reaches
     // it through its box, as a captured name. It is recorded on the boundary
     // nearest the slot's scope.
+    //
+    // A sealed name (explicit state II, addendum §5.2) is a frame local of
+    // its scope: a local in the scope's own code, captured (read through the
+    // sealed environment) in a real block nested in it, and boxed like any
+    // frame local in a de-optimised copy made in the scope's frame (the copy
+    // may run before the environment is sealed).
     const Scope* boundary = nullptr;
+    const Scope* inner = nullptr;   // the scope visited just before `it`
     for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
         if (it->capturedNames.count(name) != 0) return true;
         if (auto f = it->slots.find(name); f != it->slots.end()) {
+            if (inner && !inner->deoptBoundary && it->sealedNames.count(name) != 0)
+                return true;
             if (!boundary) return false;
             bool known = false;
             for (const auto& [n, slot] : boundary->boxed) known = known || n == name;
@@ -2059,8 +2697,19 @@ bool Compiler::isCaptured(const std::string& name) const {
         }
         if (isMethodScope(*it)) break;
         if (it->deoptBoundary) boundary = &*it;
+        inner = &*it;
     }
     return false;
+}
+
+void Compiler::loadCapturedNames(Scope& s, const Node& n) const {
+    auto it = analysis_.capturedByScope.find(&n);
+    if (it == analysis_.capturedByScope.end()) return;
+    auto sealed = analysis_.sealableByScope.find(&n);
+    if (sealed != analysis_.sealableByScope.end() && sealed->second)
+        s.sealedNames = it->second;
+    else
+        s.capturedNames = it->second;
 }
 
 void Compiler::recordLocalNames(BytecodeModule& m) const {
@@ -2070,6 +2719,12 @@ void Compiler::recordLocalNames(BytecodeModule& m) const {
     // appear in `slots`, so the inversion only covers real local slots.
     const auto& s = scopes_.back();
     std::vector<std::string> names(static_cast<size_t>(s.nextSlot));
+    // Hidden slots first: a program name bound to one (an inlined loop
+    // variable still in scope) names it instead.
+    for (const auto& [name, slot] : s.hiddenSlots) {
+        if (slot >= 0 && static_cast<size_t>(slot) < names.size())
+            names[static_cast<size_t>(slot)] = name;
+    }
     for (const auto& [name, slot] : s.slots) {
         if (slot >= 0 && static_cast<size_t>(slot) < names.size())
             names[static_cast<size_t>(slot)] = name;
@@ -2080,7 +2735,25 @@ void Compiler::recordLocalNames(BytecodeModule& m) const {
 void Compiler::emitCaptureProlog(BytecodeModule& m, bool isMethod,
                                  const std::vector<std::string>& argNames,
                                  int nArgs, int argNameOffset) {
-    const auto& s = scopes_.back();
+    auto& s = scopes_.back();
+    // Explicit state II (addendum §5.2, C1): a sealed scope has no prologue.
+    // Its captured names stay in their frame locals; its seal entry lists
+    // them, in declaration order, for the SEAL_CAPTURED emitted before each
+    // block that reads one (the Block case of emitExpr).
+    if (!s.sealedNames.empty()) {
+        BytecodeModule::SealEntry e;
+        e.rootParent = isMethod;
+        for (size_t i = static_cast<size_t>(argNameOffset); i < argNames.size(); ++i) {
+            if (s.sealedNames.count(argNames[i]) == 0) continue;
+            const int slot = resolveLocal(argNames[i]);
+            if (slot < 0) continue;   // defensive: the analysis saw it declared
+            e.names.emplace_back(static_cast<uint32_t>(m.internSymbol(argNames[i])),
+                                 static_cast<uint32_t>(slot));
+        }
+        e.sealedSlot = declareHiddenLocal("__sealed__");
+        s.sealEntry = static_cast<int>(m.addSealEntry(std::move(e)));
+        return;
+    }
     if (s.capturedNames.empty()) return;
     // The names this scope DECLARES (arguments and temporaries) that inner
     // blocks capture. Each activation needs its own binding for them.
@@ -2169,10 +2842,10 @@ void Compiler::emitDoYieldingLoop(BytecodeModule& m,
     // Reserve fresh locals — mangled with the next-slot count so each
     // nested doYielding: in the same scope gets distinct names.
     int baseSlot = scopes_.back().nextSlot;
-    int slotColl = declareLocal("__dy_coll_" + std::to_string(baseSlot));
-    int slotBlk  = declareLocal("__dy_blk_"  + std::to_string(baseSlot));
-    int slotN    = declareLocal("__dy_n_"    + std::to_string(baseSlot));
-    int slotI    = declareLocal("__dy_i_"    + std::to_string(baseSlot));
+    int slotColl = declareHiddenLocal("__dy_coll_" + std::to_string(baseSlot));
+    int slotBlk  = declareHiddenLocal("__dy_blk_"  + std::to_string(baseSlot));
+    int slotN    = declareHiddenLocal("__dy_n_"    + std::to_string(baseSlot));
+    int slotI    = declareHiddenLocal("__dy_i_"    + std::to_string(baseSlot));
 
     // The interned `1` constant — reused for the i++ at loop tail.
     size_t oneConstIdx = m.addInteger(1);
@@ -2388,7 +3061,7 @@ bool Compiler::tryEmitInlinedControl(BytecodeModule& m, const ast::Node& n) {
             // block captures it, or the send would not be inlined).
             auto& s = scopes_.back();
             const std::string& argName = notNilArm->stringList[0];
-            const int slot = declareLocal("__nn_" + std::to_string(s.nextSlot));
+            const int slot = declareHiddenLocal("__nn_" + std::to_string(s.nextSlot));
             m.emitWide(Op::STORE_LOCAL, static_cast<unsigned int>(slot), currentLine_);
             const size_t from = m.pos();
             auto saved = s.slots.find(argName);
@@ -2434,8 +3107,8 @@ bool Compiler::tryEmitInlinedControl(BytecodeModule& m, const ast::Node& n) {
             // block scopes: scopes_ is a std::deque (see Compiler.h, D29).
             auto& s = scopes_.back();
             int baseSlot = s.nextSlot;
-            int slotI   = declareLocal("__td_i_"   + std::to_string(baseSlot));
-            int slotEnd = declareLocal("__td_end_" + std::to_string(baseSlot));
+            int slotI   = declareHiddenLocal("__td_i_"   + std::to_string(baseSlot));
+            int slotEnd = declareHiddenLocal("__td_end_" + std::to_string(baseSlot));
             // Setup: i := start; end := endExpr. The receiver is evaluated
             // once: a copy stays on the operand stack under the loop as the
             // value of the whole expression (to:do: answers its receiver).
@@ -2563,7 +3236,7 @@ void Compiler::emitInlinedConditional(BytecodeModule& m, const ast::Node& send, 
     }
     const int line = currentLine_;
     const auto selSym = static_cast<unsigned int>(m.internSymbol(send.text));
-    const int boxSlot = declareLocal("__deopt_box__");
+    const int boxSlot = declareHiddenLocal("__deopt_box__");
     const size_t entry = m.addDeoptEntry();
     std::vector<std::pair<const ast::Node*, size_t>> copies;   // (literal, sub-module)
     for (size_t i = 1; i < send.children.size(); ++i)
@@ -2627,7 +3300,7 @@ void Compiler::emitInlinedConditional(BytecodeModule& m, const ast::Node& send, 
     // The dictionaries of scopes 0 .. deepest, outermost first. Copies that
     // share no temporary need none.
     if (deepest >= 0) {
-        if (fs.frameDictSlot < 0) fs.frameDictSlot = declareLocal("__deopt_scope__");
+        if (fs.frameDictSlot < 0) fs.frameDictSlot = declareHiddenLocal("__deopt_scope__");
         e.scopeDictSlots.push_back(static_cast<uint32_t>(fs.frameDictSlot));
         for (int32_t k = 1; k <= deepest; ++k) {
             // Every inlined block with temporaries that contains a value
@@ -2687,7 +3360,7 @@ bool Compiler::emitInlinedBlockBody(BytecodeModule& m, const ast::Node& block,
             s.freeHidden.pop_back();
             return slot;
         }
-        return declareLocal("__bt_" + std::to_string(s.nextSlot));
+        return declareHiddenLocal("__bt_" + std::to_string(s.nextSlot));
     };
     Scope::InlineScope scope;
     for (std::size_t i = nArgs; i < block.stringList.size(); ++i) {
@@ -2803,6 +3476,9 @@ bool Compiler::isInstVarAssignment(const Node& n) const {
     if (std::find(currentInstVars_.begin(), currentInstVars_.end(), n.text)
         == currentInstVars_.end())
         return false;
+    // A value's field is never assigned (V12, reported by instVarStoreOp
+    // through the plain path).
+    if (currentMethodIsValue_) return false;
     // Only a plain variable joins a run: a constant or write-once store is a
     // CAS, its own publication, and an atomic one is refused (plan D-g,
     // spec §6.6). Class-instance variables are always plain (G1).

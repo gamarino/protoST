@@ -7,11 +7,11 @@
 #include "runtime/NativeError.h"
 #include "runtime/NativeExceptionBridge.h"
 #include "runtime/TransientPin.h"
+#include "runtime/ValueClass.h"
 #include "runtime/ValueFormat.h"
 #include "protoCore.h"
 
 #include <atomic>
-#include <cstdio>
 #include <string>
 
 namespace protoST {
@@ -23,15 +23,14 @@ extern const proto::ProtoObject* invokeBlock(STRuntime& rt, proto::ProtoContext*
                                               int argc);
 
 // ===========================================================================
-// The state messages (explicit-state spec §6.4, §6.5, §13.1).
+// The state messages (explicit-state spec §6.4, §6.5).
 //
 //   anObject compareAndSet: aName from: expected to: new   → Boolean
 //   anObject update: aName with: aBlock                     → the installed value
-//   anObject setInstVar: aName from: expected to: new       (deprecated alias)
 //   anObject instVarIsSet: aName                            → Boolean (§6.8)
 //
 // Every object understands them. They address the receiver's OWN attribute
-// `_iv_<name>`, never the chain. The three CAS messages write it with
+// `_iv_<name>`, never the chain. The two CAS messages write it with
 // protoCore's attribute CAS, as the Atom primitives write `__atom_value__`;
 // before anything is read or written they check the name (a String or
 // Symbol the receiver declares, else M8) and then the variable's modifier,
@@ -58,13 +57,6 @@ public:
     UpdateBlockScope(const UpdateBlockScope&) = delete;
     UpdateBlockScope& operator=(const UpdateBlockScope&) = delete;
 };
-
-// D-i: W1 is printed once per process, whatever the threads and runtimes.
-std::atomic<bool> gSetInstVarWarned{false};
-
-constexpr const char* kSetInstVarWarning =
-    "protoST: warning: setInstVar:from:to: is deprecated since protoST 0.17.0; "
-    "it will be removed in a later release; use compareAndSet:from:to:";
 
 // The receiver as the error texts name it: "an Account", or a class by its
 // bare name (pre-flight ruling C7), nil as nil. Reads attributes only;
@@ -130,13 +122,18 @@ bool checkStateTarget(STRuntime& rt, proto::ProtoContext* ctx, const proto::Prot
 }
 
 // The refusal for a receiver protoCore cannot write (an immutable object):
-// ModificationForbidden, never a false answer (spec §6.5, Task 7 brief).
+// ModificationForbidden, never a false answer (spec §5.6, §6.5). A value
+// gets V13 (spec §12); any other immutable receiver the immutable-receiver
+// text. Reached only from the failed-CAS branch (pre-flight ruling D2), so
+// the value test costs the successful CAS nothing.
 const proto::ProtoObject* signalImmutableReceiver(STRuntime& rt, proto::ProtoContext* ctx,
                                                   const proto::ProtoObject* r,
                                                   const char* selector, const StateTarget& t) {
-    return signalErrorNamed(rt, ctx, "ModificationForbidden",
-        immutableReceiverText(std::string(selector) + " cannot write", t.modifier, t.name,
-                              receiverPhrase(rt, ctx, r)));
+    std::string text = valueWriteRefusalText(rt, ctx, r, t.name);
+    if (text.empty())
+        text = immutableReceiverText(std::string(selector) + " cannot write", t.modifier, t.name,
+                                     receiverPhrase(rt, ctx, r));
+    return signalErrorNamed(rt, ctx, "ModificationForbidden", text);
 }
 
 // The CAS of the variable `key` from `expected` to `newValue`, on the
@@ -152,7 +149,7 @@ bool casVariable(proto::ProtoContext* ctx, const proto::ProtoObject* r,
         : obj->setAttributeIfEqual(ctx, key, expected, newValue);
 }
 
-// compareAndSet:from:to: and its alias, under the selector that was sent.
+// compareAndSet:from:to:, under the selector that was sent.
 const proto::ProtoObject* compareAndSet(STRuntime& rt, proto::ProtoContext* ctx,
                                         const proto::ProtoObject* r,
                                         const proto::ProtoObject* const* a, const char* selector) {
@@ -186,22 +183,6 @@ const proto::ProtoObject* prim_Object_compareAndSet(STRuntime& rt, proto::ProtoC
                                                     const proto::ProtoObject* const* a, int argc) {
     if (argc != 3) throw NativeError("compareAndSet:from:to: expects 3 arguments");
     return compareAndSet(rt, ctx, r, a, "compareAndSet:from:to:");
-}
-
-// anObject setInstVar: aName from: expected to: new   (deprecated, §13.1)
-//   compareAndSet:from:to:, with its checks, under its own selector. The
-//   first call of the process prints warning W1 on stderr.
-const proto::ProtoObject* prim_Object_setInstVarFromTo(STRuntime& rt, proto::ProtoContext* ctx,
-                                                       const proto::ProtoObject* r,
-                                                       const proto::ProtoObject* const* a,
-                                                       int argc) {
-    if (argc != 3) throw NativeError("setInstVar:from:to: expects 3 arguments");
-    if (!gSetInstVarWarned.exchange(true, std::memory_order_relaxed)) {
-        std::fputs(kSetInstVarWarning, stderr);
-        std::fputc('\n', stderr);
-        std::fflush(stderr);
-    }
-    return compareAndSet(rt, ctx, r, a, "setInstVar:from:to:");
 }
 
 // anObject update: aName with: aBlock
@@ -305,14 +286,27 @@ bool receiverIsWritable(STRuntime& rt, proto::ProtoContext* ctx, const proto::Pr
         ctx, rt.bootstrap().sym.mutabilityProbe, nullptr, nullptr);
 }
 
+unsigned long long mutableBirthCount(proto::ProtoContext* ctx) {
+    // The raw counter, never decoded: how protoCore lays out a mutable_ref
+    // (which bits name the space) is its own internal matter. Every birth
+    // adds one and the space is fixed for the process, so a difference of
+    // two readings is the births between them, which is all a caller uses.
+    return ctx->space->nextMutableRef.load(std::memory_order_relaxed);
+}
+
+unsigned long long mutableHandleCount(proto::ProtoContext* ctx, unsigned long long cellBudget) {
+    const proto::MutableGraphReport report = ctx->space->findMutableCycles(ctx, cellBudget);
+    if (report.truncated)
+        throw NativeError("mutable handle count: the scan of the mutable graph was truncated");
+    return report.handles;
+}
+
 void installStatePrimitives(STRuntime& rt) {
     auto& b = rt.bootstrap();
     bindPrimitive(rt, b.objectProto, "compareAndSet:from:to:",
                   primitiveMethod<prim_Object_compareAndSet>);
     bindPrimitive(rt, b.objectProto, "update:with:",
                   primitiveMethod<prim_Object_updateWith>);
-    bindPrimitive(rt, b.objectProto, "setInstVar:from:to:",
-                  primitiveMethod<prim_Object_setInstVarFromTo>);
     bindPrimitive(rt, b.objectProto, "instVarIsSet:",
                   primitiveMethod<prim_Object_instVarIsSet>);
 }

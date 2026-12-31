@@ -1,0 +1,55 @@
+# perf record (no -g) of benchmarks/micro/point_new.st, build new (0.20.0 at 1a45506 = new, before the fix-round symbol cache; 0.19.3 = old), recorded 2026-12-30 22:2x
+# perf report -i pn-new.data --no-children --stdio --sort sym: top 40, then every symbol matching intern|wellFormed|createSymbol|strlen|memcmp|refuse|ValueClass
+    17.57%  [.] protoST::ExecutionEngine::runLoop(proto::ProtoContext*)
+    11.69%  [.] proto::ProtoObject::getAttribute(proto::ProtoContext*, proto::ProtoString const*, bool) const
+     6.47%  [.] proto::gcThreadLoop(proto::ProtoSpace*)
+     5.94%  [.] proto::ProtoObject::getOwnAttributeDirect(proto::ProtoContext*, proto::ProtoString const*) const
+     3.45%  [.] protoST::methodHolder(protoST::Bootstrap const&, proto::ProtoContext*, proto::ProtoObject const*)
+     3.35%  [.] proto::ProtoContext::allocCell()
+     2.91%  [.] proto::ProtoSparseListImplementation const* proto::sparse_avl::(anonymous namespace)::removeSorted<proto::ProtoSparseListImplementation>(proto::ProtoContext*, proto::ProtoSparseListImplementation const*, proto::ProtoSparseListImplementation::KeyType const*, proto::ProtoSparseListImplementation::KeyType const*)
+     2.49%  [.] proto::ProtoSparseListImplementation const* proto::sparse_avl::(anonymous namespace)::rebalance<proto::ProtoSparseListImplementation>(proto::ProtoContext*, proto::ProtoSparseListImplementation const*)
+     2.19%  [k] 0xffffffffa3436bee
+     2.00%  [.] void std::__introsort_loop<__gnu_cxx::__normal_iterator<unsigned long*, std::vector<unsigned long, std::allocator<unsigned long> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<proto::(anonymous namespace)::releaseFinalizedMutableEntries(proto::ProtoSpace*)::{lambda(unsigned long, unsigned long)#1}> >(__gnu_cxx::__normal_iterator<unsigned long*, std::vector<unsigned long, std::allocator<unsigned long> > >, __gnu_cxx::__normal_iterator<unsigned long*, std::vector<unsigned long, std::allocator<unsigned long> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<proto::(anonymous namespace)::releaseFinalizedMutableEntries(proto::ProtoSpace*)::{lambda(unsigned long, unsigned long)#1}>) [clone .isra.0]
+     1.61%  [.] void proto::sweep::(anonymous namespace)::sweepLoop<false, true, false>(proto::sweep::SegmentSource&, proto::sweep::SweeperLocal&, unsigned int, proto::sweep::Engagement)
+     1.58%  [.] proto::wellFormedUTF8Prefix(unsigned char const*, unsigned long)
+     1.51%  [.] proto::ProtoSparseListImplementation const* proto::sparse_avl::(anonymous namespace)::setAt<proto::ProtoSparseListImplementation>(proto::ProtoContext*, proto::ProtoSparseListImplementation const*, proto::ProtoSparseListImplementation::KeyType, proto::ProtoObject const*)
+     1.45%  [.] proto::ProtoObject::setAttributes(proto::ProtoContext*, unsigned int, proto::ProtoString const* const*, proto::ProtoObject const* const*) const
+     1.35%  [.] __memcmp_avx2_movbe
+     1.17%  [.] proto::ProtoObject::setAttributes(proto::ProtoContext*, unsigned int, proto::ProtoString const* const*, proto::ProtoObject const* const*) const::{lambda(proto::ProtoObjectCell const*)#1}::operator()(proto::ProtoObjectCell const*) const
+     1.08%  [.] protoST::ExecutionEngine::pushFrame(protoST::BytecodeModule const*, proto::ProtoObject const*, proto::ProtoObject const*, proto::ProtoObject const* const*, unsigned int, unsigned long)
+     0.86%  [.] proto::ProtoSpace::getFreeCells(proto::ProtoContext*)
+     0.85%  [.] proto::ProtoObject const* protoST::primitiveMethod<&protoST::(anonymous namespace)::prim_Behavior_checkConstructed>(proto::ProtoContext*, proto::ProtoObject const*, proto::ParentLink const*, proto::ProtoArguments const*, proto::ProtoKeywordArguments const*)
+     0.79%  [.] proto::(anonymous namespace)::releaseFinalizedMutableEntries(proto::ProtoSpace*)
+     0.79%  [.] proto::SymbolTable::internUTF8(proto::ProtoContext*, unsigned char const*, unsigned long)
+     0.71%  [.] proto::Cell::Cell(proto::ProtoContext*, proto::Cell*)
+     0.62%  [.] proto::ProtoObject const* protoST::translateNativeException<protoST::ExecutionEngine::runLoop(proto::ProtoContext*)::{lambda()#1}>(protoST::STRuntime&, proto::ProtoContext*, protoST::ExecutionEngine::runLoop(proto::ProtoContext*)::{lambda()#1}&&)
+     0.56%  [.] proto::ProtoObject::newClone(proto::ProtoContext*, bool) const
+     0.52%  [.] proto::ProtoSparseListImplementation const* proto::sparse_avl::(anonymous namespace)::replaceValue<proto::ProtoSparseListImplementation>(proto::ProtoContext*, proto::ProtoSparseListImplementation const*, proto::ProtoSparseListImplementation::KeyType, proto::ProtoObject const*, bool&) [clone .constprop.0]
+     0.51%  [k] 0xffffffffa4359ea0
+     0.42%  [.] protoST::instanceTemplate(protoST::STRuntime&, proto::ProtoContext*, proto::ProtoObject const*)
+     0.38%  [.] proto::ProtoSparseListImplementation::implGetAt(proto::ProtoContext*, unsigned long) const
+     0.38%  [.] proto::ProtoObject const* protoST::primitiveMethod<&protoST::(anonymous namespace)::prim_Behavior_basicNew>(proto::ProtoContext*, proto::ProtoObject const*, proto::ParentLink const*, proto::ProtoArguments const*, proto::ProtoKeywordArguments const*)
+     0.38%  [.] proto::ProtoContext::addCell2Context(proto::Cell*)
+     0.37%  [.] protoST::(anonymous namespace)::isChained(proto::ProtoContext*, proto::ProtoObject const*)
+     0.33%  [.] proto::ProtoContext::safepoint()
+     0.33%  [k] 0xffffffffa2c01268
+     0.33%  [.] proto::ProtoObject::asCellPointer(proto::ProtoObject const*)
+     0.33%  [.] protoST::refuseValueInstantiation(protoST::STRuntime&, proto::ProtoContext*, proto::ProtoObject const*)
+     0.33%  [.] proto::SymbolTable::find(unsigned long, proto::SymbolTable::Key const&) const
+     0.32%  [.] proto::(anonymous namespace)::ropeEqualsBytes(proto::ProtoObject const*, unsigned char const*, unsigned long)
+     0.29%  [.] proto::ProtoThreadImplementation::implAllocCell(proto::ProtoContext*)
+     0.28%  [.] proto::ProtoObject::isDouble(proto::ProtoContext*) const
+     0.28%  [.] proto::ProtoSparseList::setAt(proto::ProtoContext*, unsigned long, proto::ProtoObject const*) const
+# --- matching symbols
+     1.58%  [.] proto::wellFormedUTF8Prefix(unsigned char const*, unsigned long)
+     1.35%  [.] __memcmp_avx2_movbe
+     0.79%  [.] proto::SymbolTable::internUTF8(proto::ProtoContext*, unsigned char const*, unsigned long)
+     0.33%  [.] protoST::refuseValueInstantiation(protoST::STRuntime&, proto::ProtoContext*, proto::ProtoObject const*)
+     0.23%  [.] proto::ProtoString::createSymbol(proto::ProtoContext*, char const*)
+     0.19%  [.] memcmp@plt
+     0.14%  [.] strlen@plt
+     0.12%  [.] protoST::BytecodeModule::internSymbol(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+     0.09%  [.] __strlen_avx2
+     0.09%  [.] proto::(anonymous namespace)::internedExtendShape(proto::ProtoContext*, proto::ProtoShape const*, proto::ProtoString const*)
+     0.05%  [.] proto::ProtoString::createSymbol(proto::ProtoContext*, char const*)@plt
+     0.00%  [.] __internal_syscall_cancel

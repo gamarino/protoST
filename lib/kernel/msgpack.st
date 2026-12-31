@@ -12,8 +12,9 @@
    Float                            float64                      Float (a float32 widens)
    String, Symbol                   str (UTF-8, NUL kept)        String
    ByteArray                        bin                          ByteArray
-   Array, OrderedCollection         array                        Array
-   Dictionary                       map, in no specified order   Dictionary
+   Array, OrderedCollection,        array                        Array
+     ValueSequence
+   Dictionary, ValueMap             map, in no specified order   Dictionary
    MessagePackMap                   map, in the order it holds   MessagePackMap (decodeOrdered: only)
    MessagePackExt                   ext                          MessagePackExt
    anything else                    signals Error 'MessagePack cannot encode an instance of <Class>'

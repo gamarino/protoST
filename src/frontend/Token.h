@@ -24,6 +24,7 @@ enum class TokenKind : uint8_t {
     LBrace, RBrace,     // { }
     HashLParen,         // #(   array literal
     HashLBracket,       // #[   byte array literal
+    HashLBrace,         // #{   value-sequence literal (explicit state II, D78)
     Pipe,               // |    locals separator and binary op (disambiguated by parser)
     Period,             // .    statement terminator
     Semicolon,          // ;    cascade
@@ -74,6 +75,7 @@ inline const char* tokenKindName(TokenKind k) {
         case TokenKind::RBrace:     return "RBrace";
         case TokenKind::HashLParen: return "HashLParen";
         case TokenKind::HashLBracket: return "HashLBracket";
+        case TokenKind::HashLBrace: return "HashLBrace";
         case TokenKind::Pipe:       return "Pipe";
         case TokenKind::Period:     return "Period";
         case TokenKind::Semicolon:  return "Semicolon";

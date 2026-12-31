@@ -1,0 +1,243 @@
+{
+ "date": "2026-12-30T22:20:21",
+ "host": "DEV12",
+ "kernel": "7.0.0-56-generic",
+ "protost": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/build_release/protost",
+ "protost_sha256": "ad37beb24c868545d95e503c40ac8a0499763993ba309c0d97b6ed272db4aed1",
+ "version": "protoST 0.19.3",
+ "stdlib": "/home/gamarino/Documentos/proyectos/worktrees/protost-explicit-state-ii/lib",
+ "libdir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/pc-372/lib",
+ "program_sha256": "4224978ecee618fe565c5669922e7e258c4bae573530e27ebd57daf9c0fb92a3",
+ "rounds": 10,
+ "per": 500000,
+ "modes": [
+  {
+   "mode": "put",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/2",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/2/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/2/libprotoCore.so.3.7.2",
+   "rounds": 10,
+   "per": 500000,
+   "round_ms": [
+    68.5,
+    113.0,
+    176.6,
+    143.2,
+    169.2,
+    110.8,
+    123.8,
+    173.2,
+    117.7,
+    134.3
+   ],
+   "ratio": 1.8394,
+   "births": [
+    210,
+    5000210
+   ],
+   "birth_delta": 5000000,
+   "handles": [
+    186,
+    360598
+   ],
+   "handle_delta": 360412,
+   "verified": 5000000,
+   "started": "2026-12-30T22:20:22",
+   "load_before": [
+    3.34,
+    3.48,
+    4.16
+   ],
+   "load_after": [
+    4.18,
+    3.7,
+    4.21
+   ],
+   "competitors_after": []
+  },
+  {
+   "mode": "seq",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/3",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/3/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/3/libprotoCore.so.3.7.2",
+   "rounds": 10,
+   "per": 500000,
+   "round_ms": [
+    56.7,
+    55.2,
+    56.2,
+    54.0,
+    54.8,
+    56.4,
+    54.6,
+    53.5,
+    54.0,
+    54.9
+   ],
+   "ratio": 0.9603,
+   "births": [
+    213,
+    213
+   ],
+   "birth_delta": 0,
+   "handles": [
+    189,
+    179
+   ],
+   "handle_delta": -10,
+   "verified": 5000000,
+   "started": "2026-12-30T22:20:49",
+   "load_before": [
+    4.18,
+    3.7,
+    4.21
+   ],
+   "load_after": [
+    3.84,
+    3.64,
+    4.19
+   ],
+   "competitors_after": []
+  },
+  {
+   "mode": "value",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/4",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/4/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/4/libprotoCore.so.3.7.2",
+   "rounds": 10,
+   "per": 500000,
+   "round_ms": [
+    52.5,
+    48.4,
+    48.6,
+    48.3,
+    48.9,
+    48.4,
+    48.0,
+    48.0,
+    48.4,
+    50.9
+   ],
+   "ratio": 0.9457,
+   "births": [
+    213,
+    213
+   ],
+   "birth_delta": 0,
+   "handles": [
+    189,
+    186
+   ],
+   "handle_delta": -3,
+   "verified": 5000000,
+   "started": "2026-12-30T22:20:58",
+   "load_before": [
+    3.84,
+    3.64,
+    4.19
+   ],
+   "load_after": [
+    3.77,
+    3.63,
+    4.18
+   ],
+   "competitors_after": []
+  },
+  {
+   "mode": "withx",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/5",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/5/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/5/libprotoCore.so.3.7.2",
+   "rounds": 10,
+   "per": 500000,
+   "round_ms": [
+    57.7,
+    52.8,
+    50.0,
+    50.8,
+    50.5,
+    51.2,
+    51.8,
+    51.9,
+    48.9,
+    48.7
+   ],
+   "ratio": 0.8458,
+   "births": [
+    213,
+    213
+   ],
+   "birth_delta": 0,
+   "handles": [
+    189,
+    183
+   ],
+   "handle_delta": -6,
+   "verified": 5000000,
+   "started": "2026-12-30T22:21:07",
+   "load_before": [
+    3.77,
+    3.63,
+    4.18
+   ],
+   "load_after": [
+    3.53,
+    3.58,
+    4.16
+   ],
+   "competitors_after": []
+  },
+  {
+   "mode": "map",
+   "run_dir": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/6",
+   "protoCore": "libprotoCore.so.5 => /home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/6/libprotoCore.so.5",
+   "protoCore_file": "/home/gamarino/Documentos/proyectos/protoBaseST/.superpowers/sdd/2026-12-30-values-not-mutables/impl/gate-runs/6/libprotoCore.so.3.7.2",
+   "rounds": 10,
+   "per": 500000,
+   "round_ms": [
+    53.5,
+    53.1,
+    54.2,
+    52.4,
+    55.7,
+    53.9,
+    52.1,
+    53.0,
+    52.9,
+    52.5
+   ],
+   "ratio": 0.985,
+   "births": [
+    213,
+    213
+   ],
+   "birth_delta": 0,
+   "handles": [
+    189,
+    178
+   ],
+   "handle_delta": -11,
+   "verified": 5000000,
+   "started": "2026-12-30T22:21:19",
+   "load_before": [
+    3.53,
+    3.58,
+    4.16
+   ],
+   "load_after": [
+    3.37,
+    3.55,
+    4.14
+   ],
+   "competitors_after": []
+  }
+ ],
+ "verdict": [
+  "  seq    ratio 0.960  births 0  handles -10  ok",
+  "  value  ratio 0.946  births 0  handles -3  ok",
+  "  withx  ratio 0.846  births 0  handles -6  ok",
+  "  map    ratio 0.985  births 0  handles -11  ok",
+  "  put    ratio 1.839  births 5000000  handles 360412  (baseline, needs >= 1.3)"
+ ],
+ "status": 0
+}

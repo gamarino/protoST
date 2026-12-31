@@ -1,0 +1,12 @@
+parallel_speedup pool    old     67.2 ms  new     57.3 ms
+parallel_speedup w=1     old    113.1 ms  new    104.1 ms
+cooperative_yield w=2    old     99.8 ms  new     98.5 ms
+message_throughput       old     44.5 ms  new     45.2 ms
+saturation_big w=1       old    412.0 ms  new    373.6 ms
+saturation_big w=2       old    223.4 ms  new    202.6 ms
+saturation_big w=3       old    175.4 ms  new    161.5 ms
+saturation_big w=4       old    163.6 ms  new    127.5 ms
+saturation_big w=5       old    126.1 ms  new    130.5 ms
+saturation_big w=6       old    130.9 ms  new    105.9 ms
+
+All runs verified.

@@ -56,7 +56,7 @@ module main: <module>
      34  PUSH_CONST         9     ; 'str'
      35  PUSH_CONST         10    ; #sym
      36  PUSH_CONST         11    ; 2.5
-     37  MAKE_ARRAY         5     ; 5 elements
+     37  MAKE_LITERAL_ARRAY 5     ; 5 elements
      38  SEND_UNARY         12    ; #size
      39  SEND_UNARY         13    ; #printNl
      40  POP

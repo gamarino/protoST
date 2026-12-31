@@ -1,7 +1,7 @@
 # protoST benchmarks
 
 The protoST performance benchmark suite (Roadmap **Track 11**): two benchmark
-families and the constant-read gate of 0.17.0.
+families, the constant-read gate of 0.17.0 and the value churn gate of 0.20.0.
 
 ## 1. Comparable workloads — `comparable/`
 
@@ -94,6 +94,69 @@ the gate programs); `micro/instances.st`, `micro/vm_ops.st`,
 `micro/point_new.st` and `micro/fraction_new.st` are measured that way. The
 0.17.0 figures are in `reports/2026-11-23-release-0.17.0-const-read.md`.
 
+## 4. The value churn flatness gate — `value_churn_gate.py`
+
+The release gate of explicit state II (addendum
+`docs/superpowers/specs/2026-12-30-explicit-state-ii-design.md` §6.2,
+criterion 3) for protoST 0.20.0. `micro/value_churn.st <mode> <rounds> <per>`
+runs the F1 report's `rt5.st` shape: each round makes `per` churn operations,
+every result dropped, then times 10 × 200 000 `Array new: 4` and prints
+`ROUND <r> <writes so far> <ms per 200000>`.
+
+| Mode | Churn operation |
+|---|---|
+| `put` | `(Array new: 2) at: 1 put: k`, rt5's mutable churn (the baseline) |
+| `seq` | `(ValueSequence new: 2) withAt: 1 put: k` |
+| `value` | `Pair a: k b: k`, a two-field value class |
+| `withx` | `p withA: k`, `p` one live `Pair` |
+| `map` | `ValueMap new withAt: k put: k` |
+
+At the end the program prints `BIRTHS` and `HANDLES` (the mutable births and
+the mutable-table handle rises of the churn phases only, read with
+`Smalltalk __mutableBirthCount` and `__mutableHandleCount` around each churn
+phase, never inside the timed phase), `CHECKSUM` (one field read back from
+every fifth churn result, summed, so a churn operation that does nothing
+fails) and `VERIFIED <rounds × per>`, counted by the churn loops. `put` also runs on a build without value classes or
+counters (0.19.3): it then prints `BIRTHS unavailable`.
+
+The script runs one program per mode, with the discipline of
+`const_read_gate.py`: it refuses to start while a compiler, a test runner or a
+protoCore runtime runs; copies the binary and `libprotoCore.so*` into a new
+directory; checks with `ldd` that the copy is loaded; checks every `ROUND`
+line, `CHECKSUM` and `VERIFIED`. Per mode it reports the ratio (mean of the last two
+rounds) / (first round) and the birth and handle deltas. It exits 1 when a
+value mode's birth or handle delta exceeds 16 (or a handle count was
+incomplete) or its ratio exceeds 1.25, prints `baseline not reproduced` and
+exits 3 when `put`'s ratio is below 1.3 (flatness is then not demonstrated),
+and exits 2 when a run could not be made or verified. `--mode` (repeatable)
+measures a subset; `--combine A.json B.json …` applies the verdicts to the
+modes of earlier result files together. The protoCore version the copy must
+load is read from the `libprotoCore.so.X.Y.Z` in `--libdir` (`--core-version`
+overrides it).
+
+```bash
+python3 benchmarks/value_churn_gate.py --protost build_release/protost \
+    --libdir /path/to/protoCore/lib --rounds 10 --per 500000 \
+    --runs-root /path/to/scratch/gate-runs --json out.json [--mode put]
+```
+
+The 0.20.0 figures are in
+`reports/2026-12-30-release-0.20.0-values.md`. That report also uses three
+micro benchmarks of this release:
+
+- `micro/births.st <mode> <n>`: one birth (or read) of each kind 0.20.0
+  changed, on either build: `basicNew`, `new`, an `initialize`, an ordinary
+  and a `constantNames:` constructor, `Array new:`, `Array with:with:`, a
+  brace, a literal, `->`, an `Association` subclass's `new`, an integer
+  `Interval`, a hand-written reader.
+- `micro/value_births.st <mode> <n>` (0.20.0 only): a value-class birth with
+  and without `initialize`, `withA:`, and the generated reader.
+- `micro/closures.st` (`detect:ifNone:`, `inject:into:` and `do:` with blocks
+  that capture an argument, and a control whose block assigns a temporary)
+  and `micro/collection_write.st` (`at:put:`, `add:`, `Dictionary at:put:`).
+
+Each checks its own result and ends with a `VERIFIED` line.
+
 `micro/scoped_value.st` measures `ScopedValue` (LANGUAGE.md §8.8): 10^6 reads
 unbound, bound and under three other bindings, against a loop that reads an
 instance variable and one that sends a method answering it, and 10^5
@@ -144,5 +207,6 @@ python3 benchmarks/compare_builds.py --json out.json \
 
 Reports live in `reports/`, one dated file (or directory) per run; the first
 is `reports/2026-05-21-baseline.md`, the latest
-[`reports/2026-12-12-protocore-3.7.0.md`](reports/2026-12-12-protocore-3.7.0.md)
-(0.17.5 on protoCore 3.7.0; raw data in `reports/data/2026-12-12/`).
+[`reports/2026-12-30-release-0.20.0-values.md`](reports/2026-12-30-release-0.20.0-values.md)
+(the 0.20.0 candidate against 0.19.3 on protoCore 3.7.2; raw data in
+`reports/data/2026-12-30-0200/`).

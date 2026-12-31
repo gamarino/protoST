@@ -341,15 +341,40 @@ once, or changed only by compare-and-swap (D60; [Chapter 5](05-classes-and-metho
   `instVarIsSet: #name` asks without reading (D62).
 - A `wait` inside an `update:with:` block signals an `Error`: the block must
   be pure (D61).
-- `setInstVar:from:to:`, the pre-0.17.0 name of `compareAndSet:from:to:`, is
-  deprecated since 0.17.0 and still present in 0.19.3, with a one-time warning;
-  removal is planned for a later release (D63).
+- `setInstVar:from:to:`, the pre-0.17.0 name of `compareAndSet:from:to:`,
+  deprecated since 0.17.0, is removed in 0.20.0: a send is
+  `MessageNotUnderstood` (D63, closed).
 - A kernel or library constructor other than `new` (`Point x:y:`,
   `WriteStream on:`, `Random seed:`, …) does not send `initialize`, as in
   Pharo; so a subclass with constants built through one of them fails the
   end-of-construction check (`… not set at the end of construction (x:y:)`).
   Write a class-side constructor that goes through the generated one:
   `KP class >> x: ax y: ay  ^ (self label: 'k') setX: ax y: ay` (D72).
+
+### Explicit state II: values — D74 to D78
+
+protoST 0.20.0 adds objects that never change, and makes a few kernel
+objects values that Pharo keeps mutable
+([Chapter 11](11-advanced-object-model.md) §11.5,
+[Chapter 8](08-collections.md) §8.10, LANGUAGE.md §4.14 and §9.11):
+
+- `Object valueSubclass: #Bounds instanceVariableNames: 'low high'`
+  declares a **value class** (D74): instances come only from the generated
+  constructor `Bounds low:high:`, `initialize` runs *before* birth on the
+  fields as temporaries (no `self`), updates are `withLow:` and `withAll:`,
+  and every write signals `ModificationForbidden`. There is no
+  `beReadOnlyObject`-style freeze.
+- `ValueSequence`, `ValueMap` and `ValueSet` (D75) are immutable
+  collections with `with:` / `withAt:put:` updates; their mutators are
+  refused. They are protoST's own classes, not Pharo's.
+- **Literal arrays are read-only** (D76), as in Pharo and unlike the Blue
+  Book: `#(1 2 3) at: 1 put: 9` signals `ModificationForbidden`; use `copy`.
+- **An `Association` is a value** (D77): `->` and every kernel
+  `Association` refuse `key:`, `value:` and `key:value:`; use `withKey:`,
+  `withValue:` or a new `->`. protoST's `Dictionary` never held its
+  associations, so this changes no dictionary.
+- `#{ e1. e2 }` (D78) is a brace that answers a `ValueSequence`. It is not
+  GNU Smalltalk's `#{Name}` binding literal, which protoST does not have.
 
 ### Conditionals on a non-Boolean — D53
 
@@ -625,6 +650,10 @@ For full grammar, see `LANGUAGE.md` §3.5.1 and §3.3.
   whole-mailbox turns and the nested-wait limit (D56, D59).
 - **Explicit state (D60-D64, D72):** constant, write-once and atomic instance
   variables; constructors other than `new` do not send `initialize`.
+- **Explicit state II (D74-D78):** value classes with a pre-birth
+  `initialize`; the value collections `ValueSequence`, `ValueMap`,
+  `ValueSet`; read-only literal arrays; `Association`s as values; the
+  `#{ … }` value literal.
 - **Open bugs:** `superclass` answers a mixin after `uses:` (D65); a
   metaclass's `allInstVarNames` can miss a second mixin's variables (D66).
 - **Not implemented:** `thisContext` is reserved (D17); the classes and

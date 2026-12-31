@@ -66,6 +66,12 @@ unsigned int BytecodeModule::computeLocalCount(unsigned int argc) const {
         for (uint32_t d : e.scopeDictSlots) see(d);
         for (const DeoptLocal& l : e.locals) see(l.slot);
     }
+    // A seal entry's hidden `__sealed__` local is written only by
+    // SEAL_CAPTURED.
+    for (const SealEntry& e : sealEntries_) {
+        see(static_cast<unsigned int>(e.sealedSlot));
+        for (const auto& name : e.names) see(name.second);
+    }
     unsigned int needed = sawSlot ? (maxSlot + 1) : 0;
     needed = std::max(needed, argc);
     // The engine also enforces a kMinLocals floor (kSelfSlot + 1 + a few
@@ -192,7 +198,7 @@ unsigned int BytecodeModule::computeMaxOperandDepth() const {
             case Op::BIN_INT_AND: case Op::BIN_INT_OR:
                 pushes(-1);
                 break;
-            case Op::MAKE_ARRAY:
+            case Op::MAKE_ARRAY: case Op::MAKE_LITERAL_ARRAY: case Op::MAKE_VALUE_SEQUENCE:
                 pushes(1 - static_cast<long>(arg));
                 break;
             case Op::IVAR_GROUP_END:
@@ -214,7 +220,12 @@ unsigned int BytecodeModule::computeMaxOperandDepth() const {
             case Op::JUMP_BACK: case Op::RETURN: case Op::RETURN_TOP:
                 reachable = false;
                 break;
-            default:   // ASSERT_LOOP_BOOL, MAKE_CAPTURED, IVAR_GROUP,
+            case Op::RETURN_FIELDS:
+                // Pops the n fields and returns (pre-flight ruling C24).
+                pushes(-static_cast<long>(arg));
+                reachable = false;
+                break;
+            default:   // ASSERT_LOOP_BOOL, MAKE_CAPTURED, SEAL_CAPTURED, IVAR_GROUP,
                        // DEOPT_ENTER/EXIT, RESET_LOCAL, PUSH_DEOPT_BLOCK: no change
                 break;
         }
@@ -251,6 +262,12 @@ void BytecodeModule::insertExtendPrefixes(size_t bytePos, unsigned int count) {
         if (s.fromPc > bytePos) s.fromPc += added;
         if (s.toPc   > bytePos) s.toPc   += added;
     }
+    // The pre-birth epilogue and the jumps to it (pre-flight ruling C8). Each
+    // is the start of an instruction; prefixes inserted at that position
+    // belong to the instruction there, so only a later position moves.
+    if (prebirthEpilogue_ > bytePos) prebirthEpilogue_ += added;
+    for (size_t& exit : prebirthExits_)
+        if (exit > bytePos) exit += added;
 }
 
 void BytecodeModule::patchWideArg(size_t bytePos, unsigned int prefixes, unsigned int arg) {

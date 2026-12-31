@@ -22,54 +22,17 @@
 //   * that re-declaring a class's variables, or rebuilding the class with
 //     addBehavior:, gives it (and its subclasses) a new template.
 
-#include <catch2/catch_all.hpp>
+#include "ValuesTestSupport.h"
 
-#include <memory>
 #include <string>
 #include <vector>
 
-#include "protoST/STRuntime.h"
-#include "frontend/Parser.h"
-#include "frontend/Compiler.h"
-#include "runtime/BytecodeModule.h"
 #include "runtime/InstanceTemplate.h"
-#include "runtime/NativeError.h"
-#include "protoCore.h"
 
 namespace {
 
-struct Host {
-    std::vector<std::unique_ptr<protoST::BytecodeModule>> kept;
-    protoST::STRuntime rt;
-
-    const proto::ProtoObject* run(const std::string& src) {
-        protoST::Parser P(src.c_str());
-        auto ast = P.parseModule();
-        REQUIRE(P.errors().empty());
-        protoST::Compiler C;
-        auto bc = C.compileModule(*ast);
-        if (C.hasErrors()) FAIL(C.errors().front());
-        const proto::ProtoObject* r = nullptr;
-        std::string error;
-        try {
-            r = rt.runTopLevel(*bc);
-        } catch (const std::exception& e) {
-            error = protoST::nativeErrorText(e);
-        }
-        if (!error.empty()) FAIL("runTopLevel failed: " << error);
-        kept.push_back(std::move(bc));
-        return r;
-    }
-    proto::ProtoContext* ctx() { return rt.rootCtx(); }
-    const proto::ProtoString* sym(const char* s) {
-        return proto::ProtoString::createSymbol(ctx(), s);
-    }
-    const proto::ProtoObject* global(const char* name) {
-        const proto::ProtoObject* g = rt.globals()->getAttribute(ctx(), sym(name));
-        REQUIRE(g != nullptr);
-        REQUIRE(g != PROTO_NONE);
-        return g;
-    }
+// The shared runtime host, plus this file's cost probe.
+struct Host : protoSTTest::Host {
     // The cells one immutable attribute write on `o` allocates.
     long long writeCost(const proto::ProtoObject* o, const char* key) {
         proto::ProtoContext* c = ctx();

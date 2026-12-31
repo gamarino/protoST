@@ -422,3 +422,42 @@ bash tests/cli/test_cli_dap_session.sh ./build/protost
 `tests/cli/dap_client.py` is a small reusable client (a reader thread, waits
 with deadlines) that the exception, stepping and thread tests are written
 with; `test_cli_dap_threads.sh` shows a two-thread session step by step.
+
+## Counting mutables
+
+Two private diagnostics show whether a piece of code makes mutable objects.
+The tests and benchmarks of the explicit-state work use them. They are not
+part of the language, and their names or meaning may change in any release.
+
+| Selector | C++ function | What it counts |
+|----------|--------------|----------------|
+| `Smalltalk __mutableBirthCount` | `protoST::mutableBirthCount(ctx)` | A counter that grows by one for every mutable object born in this `ProtoSpace`, written or not, on every thread. It never decreases. Its absolute value carries protoCore's internal encoding and means nothing. |
+| `Smalltalk __mutableHandleCount` | `protoST::mutableHandleCount(ctx)` | Entries in protoCore's global mutable table: mutables that were written and whose entry has not been released. A mutable that was never written has no entry. |
+
+Both answer an Integer. Measure a difference, never an absolute value:
+
+```smalltalk
+| before |
+before := Smalltalk __mutableBirthCount.
+Object new.
+Smalltalk __mutableBirthCount - before.
+```
+
+The difference above is small but not necessarily 1: the measuring code itself
+may make a mutable (a block that captures a variable needs a mutable
+environment). A test allows a few such births (16) and always runs a control
+that the same counter does see.
+
+**Cost.** The birth count is one relaxed atomic load. The handle count is
+expensive: `ProtoSpace::findMutableCycles` walks every cell reachable from the
+mutable table, so it is proportional to the live mutable graph, and it stalls
+the collector while it walks. A space at its heap limit can run out of memory
+during that stall. Use it in tests and diagnostics only, at a quiet point.
+
+**Truncated scans.** The walk stops after protoCore's cell budget (8,000,000
+cells by default). The count would then be incomplete, so none is given:
+`__mutableHandleCount` answers `-1` and the C++ function throws.
+
+An entry of a mutable that has become garbage stays until a collection
+releases it, so the handle count can include dead objects and can decrease
+between two readings without the program doing anything.

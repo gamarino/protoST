@@ -37,27 +37,25 @@ module main: <module>
      17  PUSH_CONST         11    ; 2
      18  PUSH_CONST         12    ; 4
      19  PUSH_CONST         13    ; 8
-     20  MAKE_ARRAY         4     ; 4 elements
+     20  MAKE_LITERAL_ARRAY 4     ; 4 elements
      21  SEND_KEYWORD       6     ; #firstOver:in:, 2 args
      22  SEND_UNARY         14    ; #printNl
      23  RETURN_TOP
 
 module main.0: Finder>>firstOver:in:
-  args 3, locals 3 (0 self, 1 limit, 2 aColl), stack 48 (deepest 2)
+  args 3, locals 4 (0 self, 1 limit, 2 aColl, 3 __sealed__), stack 48 (deepest 2)
   defining class Finder
   constants:
     #0   symbol    #limit
     #1   symbol    #do:
   code:
-      0  MAKE_CAPTURED      0     ; method root dict
-      1  PUSH_LOCAL         1     ; limit
-      2  DEFINE_CAPTURED    0     ; limit
-      3  PUSH_LOCAL         2     ; aColl
-      4  PUSH_BLOCK         0     ; main.0.0 ([] in Finder>>firstOver:in:)
-      5  SEND_KEYWORD       1     ; #do:, 1 arg
-      6  POP
-      7  PUSH_NIL
-      8  RETURN
+      0  PUSH_LOCAL         2     ; aColl
+      1  SEAL_CAPTURED      0 (names: limit)
+      2  PUSH_BLOCK         0     ; main.0.0 ([] in Finder>>firstOver:in:)
+      3  SEND_KEYWORD       1     ; #do:, 1 arg
+      4  POP
+      5  PUSH_NIL
+      6  RETURN
 
 module main.0.0: [] in Finder>>firstOver:in:
   args 1, locals 2 (0 x, 1 __deopt_box__), stack 48 (deepest 2)

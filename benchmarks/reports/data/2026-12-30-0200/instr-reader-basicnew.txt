@@ -1,0 +1,8 @@
+births.st reader 1000000 old cycles=542831228 instructions=1390574495 
+births.st reader 1000000 new cycles=593810194 instructions=1360499115 
+births.st reader 1 old cycles=124024697 instructions=122473554 
+births.st reader 1 new cycles=133178937 instructions=132849698 
+births.st basicnew 1000000 old cycles=1209162948 instructions=2528021562 
+births.st basicnew 1000000 new cycles=1700989318 instructions=3779061154 
+births.st basicnew 1 old cycles=125485421 instructions=122539277 
+births.st basicnew 1 new cycles=131787040 instructions=132860564 

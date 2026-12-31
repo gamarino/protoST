@@ -108,6 +108,16 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     // supporting `associationsDo:` and the `aKey -> aValue` literal.
     out.dictionaryProto             = const_cast<proto::ProtoObject*>(out.hashedCollectionProto)->newChild(ctx, /*isMutable=*/true);
     out.associationProto            = const_cast<proto::ProtoObject*>(out.objectProto)->newChild(ctx, /*isMutable=*/true);
+    // Explicit state II (addendum §4.3): `ValueSequence`, an immutable
+    // sequence. Its instances hold the same `__data__` ProtoList an Array
+    // holds, but are born immutable from valueSequenceTemplate (below).
+    out.valueSequenceProto          = const_cast<proto::ProtoObject*>(out.sequenceableCollectionProto)->newChild(ctx, /*isMutable=*/true);
+    // `ValueMap` and `ValueSet` (addendum §4.3): immutable hashed
+    // collections. Their instances hold the same `__data__` ProtoMap and
+    // `__size__` count a Dictionary / Set holds, born immutable from
+    // valueMapTemplate / valueSetTemplate (below).
+    out.valueMapProto               = const_cast<proto::ProtoObject*>(out.hashedCollectionProto)->newChild(ctx, /*isMutable=*/true);
+    out.valueSetProto               = const_cast<proto::ProtoObject*>(out.hashedCollectionProto)->newChild(ctx, /*isMutable=*/true);
 
     // Call-form unset sentinel. A unique mutable child of objectProto so the
     // dispatcher can identify it by pointer identity (`==` in protoST is
@@ -201,6 +211,9 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     stamp(out.bagProto,                    "Bag");
     stamp(out.dictionaryProto,             "Dictionary");
     stamp(out.associationProto,            "Association");
+    stamp(out.valueSequenceProto,          "ValueSequence");
+    stamp(out.valueMapProto,               "ValueMap");
+    stamp(out.valueSetProto,               "ValueSet");
     stamp(out.unsetMarker,                 "UnsetMarker");
     stamp(out.behaviorProto,               "Behavior");
     stamp(out.classProto,                  "Class");
@@ -283,6 +296,8 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     out.sym.instanceTemplateEpoch = S("__instance_template_epoch__");
     out.sym.instVarNames          = S("__instvar_names__");
     out.sym.hasConstants          = S("__has_constants__");
+    out.sym.valueClass            = S("__value_class__");
+    out.sym.valueCache            = S("__value_cache__");
     out.sym.priority        = S("__priority__");
     out.sym.data            = S("__data__");
     out.sym.isResumable     = S("isResumable");
@@ -304,6 +319,7 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
     out.sym.ivNumerator     = S("_iv_numerator");
     out.sym.ivDenominator   = S("_iv_denominator");
     out.sym.initialize      = S("initialize");
+    out.sym.basicNew        = S("basicNew");
     out.sym.elementsForIteration = S("__elementsForIteration");
 
     // K14, D52: every built-in class gets its metaclass now, so the class-side
@@ -320,8 +336,9 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
              out.collectionProto,
              out.sequenceableCollectionProto, out.hashedCollectionProto, out.arrayProto,
              out.orderedCollectionProto, out.intervalProto, out.setProto, out.bagProto,
-             out.dictionaryProto, out.associationProto, out.behaviorProto, out.classProto,
-             out.metaclassProto})
+             out.dictionaryProto, out.associationProto, out.valueSequenceProto,
+             out.valueMapProto, out.valueSetProto,
+             out.behaviorProto, out.classProto, out.metaclassProto})
         ensureMetaclass(out, ctx, cls);
 
     // The closure and Array templates (Bootstrap.h). Their slots hold nil
@@ -338,6 +355,39 @@ void bootstrapPrototypes(proto::ProtoSpace& sp, proto::ProtoContext* ctx, Bootst
         const proto::ProtoObject* bare = out.arrayProto->newChild(ctx, /*isMutable=*/false);
         TransientPin pinBare(ctx, bare);
         out.arrayTemplate = bare->setAttribute(ctx, out.sym.data, ctx->newList()->asObject(ctx));
+    }
+    // The Association template holds nil key and value: Association new,
+    // sent to Association itself, answers it as it is (addendum §5.4).
+    {
+        const proto::ProtoString* names[2] = { out.sym.assocKey, out.sym.assocValue };
+        const proto::ProtoObject* nils[2] = { PROTO_NONE, PROTO_NONE };
+        const proto::ProtoObject* bare = out.associationProto->newChild(ctx, /*isMutable=*/false);
+        TransientPin pinBare(ctx, bare);
+        out.associationTemplate = bare->setAttributes(ctx, 2, names, nils);
+    }
+    // The ValueSequence template holds an empty list, as the Array template
+    // does: an empty ValueSequence is then list-backed (isListBacked) and
+    // iterates its snapshot, never the user-collection path.
+    {
+        const proto::ProtoObject* bare = out.valueSequenceProto->newChild(ctx, /*isMutable=*/false);
+        TransientPin pinBare(ctx, bare);
+        out.valueSequenceTemplate = bare->setAttribute(ctx, out.sym.data, ctx->newList()->asObject(ctx));
+    }
+    // The ValueMap and ValueSet templates hold an empty map and a zero count,
+    // set in one setAttributes, so every instance shares their shape and an
+    // empty one reads as empty.
+    {
+        const proto::ProtoString* names[2] = { out.sym.data, out.sym.size };
+        for (const proto::ProtoObject** slot : {&out.valueMapTemplate, &out.valueSetTemplate}) {
+            const proto::ProtoObject* proto =
+                slot == &out.valueMapTemplate ? out.valueMapProto : out.valueSetProto;
+            const proto::ProtoObject* bare = proto->newChild(ctx, /*isMutable=*/false);
+            TransientPin pinBare(ctx, bare);
+            const proto::ProtoObject* empty = ctx->newMap()->asObject(ctx);
+            TransientPin pinEmpty(ctx, empty);
+            const proto::ProtoObject* values[2] = { empty, ctx->fromLong(0) };
+            *slot = bare->setAttributes(ctx, 2, names, values);
+        }
     }
 }
 
