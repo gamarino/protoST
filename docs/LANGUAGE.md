@@ -1483,8 +1483,7 @@ new`, and the `new` of `SortedCollection`, `WriteStream`, `Random` and `UUID`)
 sends `initialize` once and runs the check, so a subclass whose `initialize`
 sets its constants is made with `new`. The other kernel and library
 constructors (`SortedCollection sortBlock:`, `WriteStream on:`,
-`Random seed:`, `Fraction numerator:denominator:`, the network constructors
-...) do not send `initialize`, as in Pharo, where `initialize` belongs to
+`Random seed:`, the network constructors ...) do not send `initialize`, as in Pharo, where `initialize` belongs to
 `new`; they only run the check. So a subclass with constants built through
 one of them gets the end-of-construction error naming that constructor, and
 **writes its own constructor**, which goes through the generated one:
@@ -4789,6 +4788,21 @@ receiver-side primitives read it as the empty string, so it answers
 `isString` true, `size` 0 and prints as `''` (STATUS D81). On `String` or `Symbol` itself, given
 `Exception` behaviour with `addBehavior: Error`, `signal:` is refused, as on
 the other kernel classes whose instances are born immutable (0.20.1, S64).
+
+**A class that inherits from `Fraction` follows the same rule** *(0.20.2,
+D84)*. A `Fraction` is born immutable with its two parts, so on a
+program's subclass of `Fraction`, or a class given it as a mixin, every
+`basicNew` route (the message, `new`, `perform: #basicNew`, a class-side
+`super basicNew`) answers an immutable `Fraction` of that class without
+parts, which a write cannot fill; the arithmetic and `numerator:denominator:`
+make the subclass's numbers. The two allocators that fill a new instance
+(a constant constructor, the `signal:` of a class composed with `Exception`)
+refuse such a class, and a class that inherits from `Fraction` cannot
+declare instance variables of its own: the declaration signals `F3 inherits
+from Fraction and cannot declare instance variables (unit): a Fraction is
+born immutable with its numerator and denominator only (D84); hold other
+state in another object`. `newChild`, the prototype derivation a class
+declaration sends, keeps the exception it has for `String` (STATUS D81).
 
 ```smalltalk
 String basicNew = ''                  "=> true"

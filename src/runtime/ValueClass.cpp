@@ -1049,7 +1049,11 @@ bool mayBuildInstanceTemplate(STRuntime& rt, proto::ProtoContext* ctx, const pro
     // template either, so a class-side super send to basicNew inherited from
     // String's metaclass answers '' too (S60). The chain read runs on this
     // cold path only, so every allocation of such a subclass takes it.
-    return !(b.stringProto && inheritsFromProto(ctx, cls, b.stringProto, b.objectProto));
+    // A class that inherits from the kernel's Fraction (a program's
+    // subclass, a class given it as a mixin) holds none either: every
+    // allocation answers its immutable empty form (D84, the same rule).
+    if (b.stringProto && inheritsFromProto(ctx, cls, b.stringProto, b.objectProto)) return false;
+    return !(b.fractionClass && inheritsFromProto(ctx, cls, b.fractionClass, b.objectProto));
 }
 
 void refusePendingValueParent(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* parent) {
@@ -1098,8 +1102,12 @@ const proto::ProtoObject* copyValueWithFields(STRuntime& rt, proto::ProtoContext
 void refuseKernelValueFill(STRuntime& rt, proto::ProtoContext* ctx, const proto::ProtoObject* cls) {
     if (!isChained(ctx, cls)) return;
     const Bootstrap& b = rt.bootstrap();
+    // A class that inherits from the kernel's Fraction is refused too (D84):
+    // its instances are born immutable, and it holds no template, so this
+    // chain read runs only on the allocators' cold path.
     if (cls->getOwnAttributeDirect(ctx, valueClassKey(b))
-        == reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass))
+            == reinterpret_cast<const proto::ProtoObject*>(b.sym.kernelValueClass)
+        || (b.fractionClass && inheritsFromProto(ctx, cls, b.fractionClass, b.objectProto)))
         refuse(classNameOf(b, ctx, cls)
                + " makes only immutable instances: signal and a constant constructor, which fill a new instance, make none");
 }

@@ -3268,7 +3268,11 @@ const proto::ProtoObject* kernelImmutableEmptyForm(STRuntime& rt, proto::ProtoCo
         const proto::ProtoObject* none[3] = {PROTO_NONE, PROTO_NONE, PROTO_NONE};
         return prim_Interval_classImmutableFrom(rt, ctx, cls, none, 3);
     }
-    if (b.fractionClass && cls == b.fractionClass)
+    // The kernel's Fraction, by identity, and a class that inherits from it
+    // (a program's subclass, a class given it as a mixin), by a chain read
+    // on this cold path: the immutable Fraction without parts, of that class
+    // (D84, the String rule of S60).
+    if (b.fractionClass && isFractionClass(rt, ctx, cls))
         return makeImmutableFraction(rt, ctx, cls, PROTO_NONE, PROTO_NONE);
     if (cls == b.valueSequenceProto) return makeValueSequence(rt, ctx, ctx->newList());
     if (cls == b.valueMapProto) return makeValueMap(rt, ctx, ctx->newMap(), 0);

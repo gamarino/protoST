@@ -847,6 +847,17 @@ void declareInstVarNames(STRuntime& rt, proto::ProtoContext* ctx,
             if (!seen.insert(iv).second)
                 throw ClassedErrorSignal("Error",
                     "instance variable '" + iv + "' is declared twice in " + name);
+        // D84: a Fraction is born with its two parts only (the one-step
+        // birth, __immutableNumerator:denominator:), so a class that inherits
+        // from the kernel's Fraction, a subclass or a class given it as a
+        // mixin, could never set a variable of its own. The chain read runs
+        // at declaration only.
+        if (!declared.empty() && b.fractionClass && cls != b.fractionClass
+            && isFractionClass(rt, ctx, cls))
+            throw ClassedErrorSignal("Error",
+                name + " inherits from Fraction and cannot declare instance variables ("
+                + str->toStdString(ctx) + "): a Fraction is born immutable with its numerator and "
+                "denominator only (D84); hold other state in another object");
         if (const proto::ProtoList* chain = cls->getParents(ctx)) {
             TransientPin pinChain(ctx, reinterpret_cast<const proto::ProtoObject*>(chain));
             const proto::proto_ulong n = chain->getSize(ctx);

@@ -9,8 +9,11 @@
  parts and reduces nothing. A reflective write signals ModificationForbidden,
  copy and shallowCopy answer the receiver, and basicNew answers an immutable
  Fraction without parts. (valueSubclass: cannot declare it: Number has a
- native representation, V18.) A program's subclass of Fraction is an
- ordinary class whose instances the same primitive makes immutable."
+ native representation, V18.) A class that inherits from Fraction (a
+ program's subclass, a class given it as a mixin) declares no instance
+ variables of its own (refused at declaration), its births go through the
+ same primitive, and its basicNew answers an immutable Fraction of it
+ without parts, as String's rule (LANGUAGE.md 12.4, STATUS D81)."
 Number subclass: #Fraction instanceVariableNames: 'numerator denominator'.
 
 "The reduced Fraction n/d, or the Integer when d divides n."

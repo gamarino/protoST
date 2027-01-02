@@ -65,7 +65,11 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   range, is made in one step by a private primitive; a reflective write is
   refused, and `copy`, `shallowCopy` and `deepCopy` answer the receiver.
   `setNumerator:denominator:` is removed. `=`, `hash` and the arithmetic
-  answer as before.
+  answer as before. A class that inherits from `Fraction` follows the
+  `String` rule: its `basicNew` and `new` answer an immutable `Fraction`
+  of it without parts (they were writable), its `signal:` and constant
+  constructors are refused, and it cannot declare instance variables of
+  its own.
 - `Import from: 'time'` no longer breaks the kernel's `Time` and `Duration`
   (STATUS S67): the module's classes, still bound to the globals, are value
   subclasses of the kernel's, so `Time utcMicroseconds`, `Time

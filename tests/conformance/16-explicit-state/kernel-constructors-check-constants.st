@@ -1,4 +1,4 @@
-"EXPECT: #(#(#KSortedCollection 1 1) #(#KWriteStream 1 1) #(#KRandom 1 1) 'the constant ''k'' of a KSortedCollection is not set at the end of construction (sortBlock:)' 'the constant ''k'' of a KWriteStream is not set at the end of construction (on:)' 'the constant ''k'' of a KWriteStream is not set at the end of construction (with:)' 'the constant ''k'' of a KReadStream is not set at the end of construction (on:)' 'the constant ''k'' of a KRandom is not set at the end of construction (seed:)' 'the constant ''k'' of a KFraction is not set at the end of construction (numerator:denominator:)' 'the constant ''k'' of a KNumericInterval is not set at the end of construction (from:to:by:)' 'the constant ''k'' of a KIOStream is not set at the end of construction (onDescriptor:)' 0 1 3)"
+"EXPECT: #(#(#KSortedCollection 1 1) #(#KWriteStream 1 1) #(#KRandom 1 1) 'the constant ''k'' of a KSortedCollection is not set at the end of construction (sortBlock:)' 'the constant ''k'' of a KWriteStream is not set at the end of construction (on:)' 'the constant ''k'' of a KWriteStream is not set at the end of construction (with:)' 'the constant ''k'' of a KReadStream is not set at the end of construction (on:)' 'the constant ''k'' of a KRandom is not set at the end of construction (seed:)' 'the constant ''k'' of a KNumericInterval is not set at the end of construction (from:to:by:)' 'the constant ''k'' of a KIOStream is not set at the end of construction (onDescriptor:)' 0 1 3)"
 "Spec §6.2 and the Task 8 rulings: class-side constructors.
  - new (SortedCollection, WriteStream, Random) sends initialize once,
    as Object class>>new does, then checks the constants: a user subclass
@@ -17,9 +17,9 @@
  classes, which have no mutable subclass and no constants, so the check has
  nothing to run on them; so did the kernel's Duration, Time, Date,
  FileReference, MessagePackExt and MessagePackMap in the same release
- (STATUS S66), and Point (D84, STATUS S68). A Fraction is born immutable
- since 0.20.2 but its class stays an ordinary Number subclass, so a
- subclass with a constant still gets M13."
+ (STATUS S66), and Point and Fraction (D84, STATUS S68, S69): a class that
+ inherits from Fraction cannot declare instance variables, constants
+ included."
 SortedCollection yourself subclass: #KSortedCollection
   instanceVariableNames: 'inits'
   constantNames: 'k'
@@ -65,16 +65,6 @@ KReadStream >> initialize
 KReadStream >> probe
   ^ {self class name. k. inits}
 
-Fraction yourself subclass: #KFraction
-  instanceVariableNames: 'inits'
-  constantNames: 'k'
-  writeOnceNames: ''
-  atomicNames: ''.
-KFraction >> initialize
-  k := 1.
-  inits := (inits ifNil: [0]) + 1
-KFraction >> probe
-  ^ {self class name. k. inits}
 
 
 
@@ -128,7 +118,6 @@ results add: (m13 value: [KWriteStream on: String new]).
 results add: (m13 value: [KWriteStream with: 'ab']).
 results add: (m13 value: [KReadStream on: #(1 2)]).
 results add: (m13 value: [KRandom seed: 42]).
-results add: (m13 value: [KFraction numerator: 1 denominator: 2]).
 results add: (m13 value: [KNumericInterval from: 1 to: 5 by: 2]).
 results add: (m13 value: [KIOStream onDescriptor: 1]).
 results add: (CountSorted sortBlock: [:a :b | a < b]) inits.
