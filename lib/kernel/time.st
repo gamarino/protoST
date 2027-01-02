@@ -8,19 +8,24 @@
 
 "Duration, Time and Date are value classes (LANGUAGE.md 4.14.9, STATUS
  S66): each is born complete from its generated constructor (Duration
- milliseconds:, Time hours:minutes:seconds:, Date year:month:day:weekday:),
+ milliseconds:, Time hours:minutes:seconds:, Date year:month:day:),
  which the other constructors call, and a reflective write into one signals
  ModificationForbidden."
 Object valueSubclass: #Duration instanceVariableNames: 'milliseconds'.
 
-"The generated constructor is milliseconds:; the count is an Integer
- (seconds: rounds)."
+"The generated constructor is milliseconds:. The count is any number whose
+ value is an exact Integer, kept as that Integer: seconds: 1.5 (1500.0) is
+ 1500 milliseconds; seconds: 1.0005 (1000.5) is refused, not
+ rounded. The module's Duration (lib/time.st) inherits the rule, so its
+ minutes: 1.5 is 90000 milliseconds."
 Duration >> initialize
+  (milliseconds isFloat and: [milliseconds isFinite and: [milliseconds truncated = milliseconds]])
+    ifTrue: [milliseconds := milliseconds truncated].
   milliseconds isInteger ifFalse: [
     ^ Error signal: 'Duration: the milliseconds must be an Integer, not ' , milliseconds printString ].
 
 Duration class >> seconds: aNumber
-  ^ self milliseconds: (aNumber * 1000) rounded.
+  ^ self milliseconds: aNumber * 1000.
 
 Duration >> asMilliseconds
   ^ milliseconds.
@@ -41,7 +46,7 @@ Duration >> < aDuration
   ^ milliseconds < aDuration asMilliseconds.
 
 Duration >> = aDuration
-  ^ (aDuration isKindOf: Duration) and: [milliseconds = aDuration asMilliseconds].
+  ^ (self _isSameValueKind: aDuration) and: [milliseconds = aDuration asMilliseconds].
 
 Duration >> hash
   ^ milliseconds hash.
@@ -106,7 +111,7 @@ Time >> asSeconds
   ^ hours * 3600 + (minutes * 60) + seconds.
 
 Time >> = aTime
-  ^ (aTime isKindOf: Time) and: [self asSeconds = aTime asSeconds].
+  ^ (self _isSameValueKind: aTime) and: [self asSeconds = aTime asSeconds].
 
 Time >> hash
   ^ self asSeconds hash.
@@ -119,15 +124,28 @@ Time >> printOn: aStream
 
 "--- Date -----------------------------------------------------------------------"
 
-Object valueSubclass: #Date instanceVariableNames: 'year month day weekday'.
+"The weekday is derived from the date, so a generated update (withDay:,
+ withMonth:, withYear:) cannot leave it contradicting the date, and there is
+ no withWeekday:. The generated constructor is year:month:day:."
+Object valueSubclass: #Date instanceVariableNames: 'year month day' derivedNames: 'weekday'.
+
+"The weekday, 1 = Sunday, from the day number (1970-01-01 was a Thursday;
+ the arithmetic is epochDays', inlined: a pre-birth initialize has no self).
+ A Date with a part that is not an Integer has no weekday (nil)."
+Date >> initialize
+  | y era yoe doy doe |
+  (year isInteger and: [month isInteger and: [day isInteger]]) ifFalse: [^ nil].
+  y := month <= 2 ifTrue: [year - 1] ifFalse: [year].
+  era := y // 400.
+  yoe := y - (era * 400).
+  doy := (153 * ((month + 9) \\ 12) + 2) // 5 + day - 1.
+  doe := yoe * 365 + (yoe // 4) - (yoe // 100) + doy.
+  weekday := era * 146097 + doe - 719468 + 4 \\ 7 + 1.
 
 Date class >> today
   | f |
   f := nil __localTimeFields.
-  ^ self year: (f at: 1) month: (f at: 2) day: (f at: 3) weekday: (f at: 7).
-
-Date class >> year: y month: m day: d
-  ^ self year: y month: m day: d weekday: nil.
+  ^ self year: (f at: 1) month: (f at: 2) day: (f at: 3).
 
 Date >> year
   ^ year.
@@ -138,7 +156,7 @@ Date >> monthIndex
 Date >> dayOfMonth
   ^ day.
 
-"1 = Sunday, as in Smalltalk-80 (nil for a Date built from its parts)."
+"1 = Sunday, as in Smalltalk-80, derived from the date."
 Date >> dayOfWeek
   ^ weekday.
 
@@ -222,7 +240,7 @@ Date >> >= aDate
   ^ (self < aDate) not.
 
 Date >> = aDate
-  ^ (aDate isKindOf: Date)
+  ^ (self _isSameValueKind: aDate)
     and: [year = aDate year and: [month = aDate monthIndex and: [day = aDate dayOfMonth]]].
 
 Date >> hash

@@ -486,6 +486,9 @@ private:
     // Captures, pins and marks the kernel's NumericInterval (loadKernel, right
     // after collection.st declares it).
     void captureNumericInterval();
+    // Captures, pins and marks the kernel's Fraction (loadKernel, right after
+    // fraction.st declares it).
+    void captureFraction();
     // S37: tells the compiler the class names the runtime built in C++ (see
     // Compiler::publishNativeClasses).
     void publishNativeClasses();

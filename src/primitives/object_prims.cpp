@@ -6,6 +6,7 @@
 #include "protoST/primitives.h"
 #include "primitives/ArgSupport.h"
 #include "primitives/CollectionSupport.h"
+#include "primitives/FractionSupport.h"
 #include "primitives/StringSupport.h"
 #include "primitives/state_prims.h"
 #include "runtime/BlockCode.h"
@@ -2615,6 +2616,8 @@ const proto::ProtoObject* prim_Object_copyWithInstVarValues(STRuntime& rt,
     // asked, so an ordinary copy pays nothing.
     //   - A value (spec §5.8): through its class's constructor.
     //   - The kernel's NumericInterval: as from:to:by: builds it.
+    //   - A Fraction, the kernel's or a program subclass's (0.20.2): as
+    //     the kernel's arithmetic builds one (__immutableNumerator:denominator:).
     //   - Every other kernel object born immutable (an Association, an
     //     Interval, a value collection) declares no instance variable, so
     //     nothing is replaced and the answer is the receiver itself, below.
@@ -2623,6 +2626,8 @@ const proto::ProtoObject* prim_Object_copyWithInstVarValues(STRuntime& rt,
     if (copy == r && isValueReceiver(rt, ctx, r)) return copyValueWithFields(rt, ctx, r, keys, values);
     if (copy == r && cls == rt.bootstrap().numericIntervalClass && cls)
         return copyNumericIntervalWithFields(rt, ctx, r, keys, values);
+    if (copy == r && isFractionClass(rt, ctx, cls))
+        return copyFractionWithFields(rt, ctx, r, keys, values);
     if (keys.empty()) return copy;
     TransientPin pinCopy(ctx, copy);
     if (copy == r || copy->setAttributes(ctx, static_cast<unsigned>(keys.size()), keys.data(),

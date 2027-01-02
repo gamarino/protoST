@@ -3668,6 +3668,7 @@ void STRuntime::loadKernel() {
         } catch (const std::exception& ex) {
             throw NativeError("kernel: " + file.string() + ": " + nativeErrorText(ex));
         }
+        if (name == "fraction.st") captureFraction();
         if (name == "collection.st") captureNumericInterval();
     }
     // From here on, classes are declared by user code (see __subclassNamed:).
@@ -3719,6 +3720,25 @@ void STRuntime::captureNumericInterval() {
         ->setAttribute(rootCtx(), ptrRegistryKey(rootCtx(), ni), ni);
     b.numericIntervalClass = ni;
     markKernelValueClass(*this, rootCtx(), ni);
+}
+
+// The kernel's Fraction (Bootstrap::fractionClass), captured as
+// captureNumericInterval captures NumericInterval: the class
+// __immutableNumerator:denominator: builds, whatever the global is bound to
+// later, marked as a kernel class whose own instances are born immutable
+// (0.20.2). Called right after fraction.st, so every Fraction a later kernel
+// file makes at load time is born immutable too.
+void STRuntime::captureFraction() {
+    Bootstrap& b = impl_->bootstrap;
+    const proto::ProtoObject* g = globals();
+    const proto::ProtoObject* fr = g
+        ? g->getOwnAttributeDirect(rootCtx(), proto::ProtoString::createSymbol(rootCtx(), "Fraction"))
+        : nullptr;
+    if (!fr || fr == PROTO_NONE || !impl_->liveRegistry) return;
+    const_cast<proto::ProtoObject*>(impl_->liveRegistry)
+        ->setAttribute(rootCtx(), ptrRegistryKey(rootCtx(), fr), fr);
+    b.fractionClass = fr;
+    markKernelValueClass(*this, rootCtx(), fr);
 }
 
 // F5-M1: Read, parse, compile, and execute a module file. Wraps the classes

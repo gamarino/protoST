@@ -12,7 +12,12 @@
  correction of every path (SmallInteger, LargeInteger, Float); the first two
  F2 cases check that an instance of another class, in either order, is
  decided by the general code, which reads F2's overrides; the last two, that
- the general code answers false for <= and >= against NaN (S41)."
+ the general code answers false for <= and >= against NaN (S41). Since
+ 0.20.2 a Fraction is born immutable (D84): the unnormalized operands are
+ made by the kernel's private one-step birth, __immutableNumerator:
+ denominator:, which reduces nothing (the kernel's double dispatch builds
+ its n/1 with it), no longer by basicNew and a setter; an F2 is made by the
+ kernel constructor, which the subclass inherits."
 Fraction subclass: #F2 instanceVariableNames: ''.
 
 "F2 changes what the general comparison code reads: numerator answers ten
@@ -26,8 +31,8 @@ F2 >> - aNumber
 
 | half twoFourths eightHalves big small n m f out ops tinyBelowHalf |
 half := 1/2.
-twoFourths := Fraction basicNew setNumerator: 2 denominator: 4.
-eightHalves := Fraction basicNew setNumerator: 8 denominator: 2.
+twoFourths := Fraction __immutableNumerator: 2 denominator: 4.
+eightHalves := Fraction __immutableNumerator: 8 denominator: 2.
 big := (10 raisedTo: 40) + 1 / ((10 raisedTo: 40) + 3).
 small := (10 raisedTo: 40) + 2 / ((10 raisedTo: 40) + 4).
 n := 9007199254740991.
@@ -49,16 +54,16 @@ f := {
   ((1/3) < (1/3) asFloat) not. (1/3) > -0.0. (1 / (2 raisedTo: 1075)) < (0.5 raisedTo: 1074).
   (1 / (2 raisedTo: 1074)) = (0.5 raisedTo: 1074). ((10 raisedTo: 299) / 3) < 1.0e300.
   ((3/2) max: 1) = (3/2). ((1/2) between: 0 and: 1).
-  (Fraction basicNew setNumerator: -1 denominator: -2) = (1/2).
-  (Fraction basicNew setNumerator: 1 denominator: -3) < 0.1.
-  0 > (Fraction basicNew setNumerator: 1 denominator: -3).
-  (Fraction basicNew setNumerator: 1 denominator: (2 raisedTo: 70) negated) < (1 / (2 raisedTo: 80)).
-  (Fraction basicNew setNumerator: 1 denominator: (2 raisedTo: 70) negated) < 1.0e-30.
-  (1 / (2 raisedTo: 80)) > (Fraction basicNew setNumerator: 1 denominator: (2 raisedTo: 70) negated).
-  (F2 basicNew setNumerator: 1 denominator: 3) < (1/2).
-  (1/2) = (F2 basicNew setNumerator: 1 denominator: 2).
-  ((F2 basicNew setNumerator: 1 denominator: 3) <= Float nan) not.
-  ((F2 basicNew setNumerator: 1 denominator: 3) >= Float nan) not }.
+  (Fraction __immutableNumerator: -1 denominator: -2) = (1/2).
+  (Fraction __immutableNumerator: 1 denominator: -3) < 0.1.
+  0 > (Fraction __immutableNumerator: 1 denominator: -3).
+  (Fraction __immutableNumerator: 1 denominator: (2 raisedTo: 70) negated) < (1 / (2 raisedTo: 80)).
+  (Fraction __immutableNumerator: 1 denominator: (2 raisedTo: 70) negated) < 1.0e-30.
+  (1 / (2 raisedTo: 80)) > (Fraction __immutableNumerator: 1 denominator: (2 raisedTo: 70) negated).
+  (F2 numerator: 1 denominator: 3) < (1/2).
+  (1/2) = (F2 numerator: 1 denominator: 2).
+  ((F2 numerator: 1 denominator: 3) <= Float nan) not.
+  ((F2 numerator: 1 denominator: 3) >= Float nan) not }.
 out := WriteStream on: String new.
 ops := #(#< #<= #> #>= #= #~=).
 {1/3. (10 raisedTo: 400) / 3. ((10 raisedTo: 400) / 3) negated} do: [:x |

@@ -388,7 +388,7 @@ FileReference >> renameTo: aString
   ^ self moveTo: self parent / aString.
 
 FileReference >> = other
-  ^ (other isKindOf: FileReference) and: [self fullName = other fullName].
+  ^ (self _isSameValueKind: other) and: [self fullName = other fullName].
 
 FileReference >> hash
   ^ self fullName hash.

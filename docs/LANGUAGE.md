@@ -492,7 +492,7 @@ Counter >> increment             "unary selector: increment"
   value := value + 1.
 
 Point >> + aPoint                 "binary selector: +, one argument"
-  ^ Point new setX: x + aPoint x setY: y + aPoint y.
+  ^ (x + aPoint x) @ (y + aPoint y).
 
 Dictionary >> at: aKey put: aValue   "keyword selector: at:put:, two args"
   ...
@@ -857,10 +857,10 @@ the values after the first can neither run code nor read a variable the run
 has already assigned, the run is published as **one** version:
 
 ```smalltalk
-Point >> setX: ax y: ay
+Particle >> setX: ax y: ay
   x := ax. y := ay.          "one new version of self, not two"
 
-Point >> moveBy: d
+Particle >> moveBy: d
   x := x + d. y := y + d.    "one version, while + stays on SmallIntegers"
 ```
 
@@ -1482,23 +1482,36 @@ its first read). Do not publish `self` from `initialize`.
 new`, and the `new` of `SortedCollection`, `WriteStream`, `Random` and `UUID`)
 sends `initialize` once and runs the check, so a subclass whose `initialize`
 sets its constants is made with `new`. The other kernel and library
-constructors (`Point x:y:`, `SortedCollection sortBlock:`, `WriteStream on:`,
-`Random seed:`, the network constructors ...) do not
-send `initialize`, as in Pharo, where `initialize` belongs to `new`; they
-only run the check. So a subclass with constants built through one of them
-gets the end-of-construction error naming that constructor, and **writes its
-own constructor**, which goes through the generated one:
+constructors (`SortedCollection sortBlock:`, `WriteStream on:`,
+`Random seed:`, `Fraction numerator:denominator:`, the network constructors
+...) do not send `initialize`, as in Pharo, where `initialize` belongs to
+`new`; they only run the check. So a subclass with constants built through
+one of them gets the end-of-construction error naming that constructor, and
+**writes its own constructor**, which goes through the generated one:
 
 ```smalltalk
-Point subclass: #Pin instanceVariableNames: '' constantNames: 'label'.
-Pin >> label  ^ label.
-Pin class >> x: ax y: ay label: aString
-  ^ (self label: aString) setX: ax y: ay.
+SortedCollection subclass: #Ranking instanceVariableNames: '' constantNames: 'title'.
+Ranking >> title  ^ title.
+Ranking class >> sortBlock: aBlock title: aString
+  ^ (self title: aString) setSortBlock: aBlock.
 
-[Pin x: 1 y: 2]
+[Ranking sortBlock: [:a :b | a > b]]
   on: Error
-  do: [:e | e messageText].   "=> 'the constant ''label'' of a Pin is not set at the end of construction (x:y:)'"
-(Pin x: 1 y: 2 label: 'home') label.                   "=> 'home'"
+  do: [:e | e messageText].   "=> 'the constant ''title'' of a Ranking is not set at the end of construction (sortBlock:)'"
+(Ranking sortBlock: [:a :b | a > b] title: 'top') title.          "=> 'top'"
+```
+
+A `Point` needs none of this: since 0.20.2 it is a value class (§4.14.9,
+D84), whose fields are fixed at birth, and it has no setter. A point with a
+label is a value subclass, made by its generated constructor, and a point is
+"changed" by making another one, with `@` or a generated update:
+
+```smalltalk
+Point valueSubclass: #Pin instanceVariableNames: 'label'.
+
+(Pin x: 1 y: 2 label: 'home') label.             "=> 'home'"
+((Pin x: 1 y: 2 label: 'home') withX: 5) x.      "=> 5"
+(3 @ 4) withY: 9.                                 "=> 3@9"
 ```
 
 The same holds for inherited methods that build instances of the receiver's
@@ -2298,7 +2311,7 @@ classes: `Decimal` (§12.13), the calendar values `CalendarDate`,
 `UUID` (§12.16), the `Timestamp` and `Duration` of the `time` module, and
 the `HTTPRequest` of the `http` module; and, in the kernel *(STATUS S66)*,
 `Duration`, `Time`, `Date`, `FileReference`, `OSProcessResult`,
-`MessagePackExt` and `MessagePackMap`. Each is born complete from its generated constructor, which every other
+`MessagePackExt`, `MessagePackMap` and `Point` (D84). Each is born complete from its generated constructor, which every other
 constructor, parser and arithmetic result calls, and its pre-birth
 `initialize` checks the fields, so a generated update such as `withDay:` is
 checked as a construction is. Everything in §4.14.6 and §4.14.7 holds for
@@ -2323,28 +2336,48 @@ their own `=`, `hash`, `printString` and comparisons.
 | `Timestamp` (`time`) | `millis:` | |
 | `Duration` (kernel; the `time` module's is a value subclass of it, S67) | `milliseconds:` | |
 | `Time` (kernel; the `time` module's is a value subclass of it, S67) | `hours:minutes:seconds:` | |
-| `Date` | `year:month:day:weekday:` (`weekday` is `nil` for a date built from its parts) | |
+| `Date` | `year:month:day:` | `weekday` (`dayOfWeek`, 1 = Sunday; `nil` when a part is not an Integer) |
 | `FileReference` | `path:` | |
 | `OSProcessResult` | `exitCode:output:errorOutput:` | |
 | `MessagePackExt` | `type:data:` (the type from -128 to 127, a `ByteArray`) | |
 | `MessagePackMap` | `associations:` (an `Array` of `Association`s; `withAll:` checks it) | |
-| `HTTPRequest` (`http`) | `method:path:query:headers:body:peer:` | |
+| `HTTPRequest` (`http`) | `method:path:query:headers:body:peer:` (the server passes the query and the headers as `ValueMap`s) | |
+| `Point` | `x:y:` (`x @ y` calls it; `withX:`, `withY:`) | |
 
 The documented constructors are unchanged; most of them are the generated
 constructor itself. `DateTime`'s takes the zone first, so that the
 wall-clock constructor `year:month:day:hour:minute:second:microsecond:fold:zone:`
 keeps refusing a `ZoneName` with `TimeZoneUnavailable`. An instant form (a
 `ZoneName` zone) has fold 0, whichever route builds it. A `Timestamp`'s
-`millis:` and a `Duration`'s `milliseconds:` take an Integer (`Duration
-seconds:` rounds). A `MessagePackMap`'s `Array` and an `HTTPRequest`'s
-headers `Dictionary` are shallow state (§4.14.6): the value never changes
-which object it holds, and that object is the decoder's, the caller's or
-the connection's.
+`millis:` takes an Integer. A `Duration`'s `milliseconds:` takes any number
+whose value is an exact Integer and keeps that Integer, so `Duration
+seconds: 1.5` is 1500 milliseconds and the `time` module's `Duration
+minutes: 1.5` is 90000, while `Duration seconds: 1.0005` is refused, with
+the text `Duration: the milliseconds must be an Integer, not 1000.5` (it is
+not rounded). A `Date`'s weekday is derived from the date, so `withDay:`
+derives it again and there is no `withWeekday:`. A `MessagePackMap`'s
+`Array` is shallow state (§4.14.6): the value never changes which object it
+holds, and that object is the decoder's or the caller's. The server gives an
+`HTTPRequest` its query and its headers as `ValueMap`s, so a request holds
+values only.
 
-`Point` and `Fraction` are not value classes in 0.20.2: each has a public
-setter with callers (`setX:y:`, the documented remedy of §4.13.2, and
-`setNumerator:denominator:`), which a value class would remove. They are
-open items for the maintainer (STATUS S68, S69).
+A `Fraction` is born immutable too (D84), but it is not declared with
+`valueSubclass:`: `Number` has a native representation (V18). The kernel
+marks the class, as it marks `NumericInterval`, and every `Fraction` (the
+reducing `numerator:denominator:`, every inexact division, the arithmetic,
+`Float asExactFraction`, a Fraction range's elements) comes from one private
+birth that stores both parts in one step. A reflective write signals
+`ModificationForbidden`, `copy`, `shallowCopy` and `deepCopy` answer the
+receiver, as an Integer's do, and `basicNew` answers an immutable Fraction
+without parts. `setNumerator:denominator:` is removed (it had no caller
+outside the kernel). Its `=`, `hash` (equal to the hash of an equal
+Integer, Float and Decimal) and arithmetic are unchanged.
+
+```smalltalk
+[(1/2) instVarAt: 1 put: 3. 'written'] on: ModificationForbidden do: [:e | 'refused'].   "=> 'refused'"
+([:h | h copy == h] value: 1/2).                                                      "=> true"
+((1/3) + (1/6)) printString.                                                          "=> '(1/2)'"
+```
 
 **A generated update replaces a stored field and converts nothing.** On a
 `DateTime` the stored fields are the wall clock, or the UTC instant in the
@@ -3302,9 +3335,8 @@ Fraction or LargeInteger bounds) is a `NumericInterval`, the kernel's
 `instVarNamed:put:` on one is refused in the same way (up to 0.20.0 it wrote
 the variable). So is `setFrom:to:by:` on `NumericInterval basicNew`, the
 way Pharo-style code fills a range it allocated: build one with
-`from:to:by:` (or `to:by:`) instead. The Fraction arithmetic of a Fraction
-range's `size` and elements still makes mutable `Fraction`s; the range
-itself is not one. An instance of a program's subclass of `Interval` or
+`from:to:by:` (or `to:by:`) instead. Since 0.20.2 the `Fraction`s a
+Fraction range's `size` and elements compute are born immutable too (D84). An instance of a program's subclass of `Interval` or
 `NumericInterval` is an ordinary mutable object.
 
 No copy of either is writable (0.20.1, S59). A super send from a program's
@@ -4388,7 +4420,13 @@ tutorial, chapter 9). Importing `time` rebinds `Time` and `Duration` to the
 module's classes, which are value subclasses of the kernel's *(0.20.2,
 STATUS S67)*: they keep every kernel message (`Time utcMicroseconds`,
 `Time hour:minute:second:`, a `Duration`'s `printString`), and add or
-redefine the module's own (`Time now` answers a `Timestamp`).
+redefine the module's own. So code that reads the global `Time` after the
+import gets the module's `Time now`, which answers a `Timestamp`, not a time
+of day (the kernel's is `Time superclass now`). The module keeps binding its
+classes, as every module does (D64), and the kernel's `=` and `hash` do not
+read the globals: they compare through the receiver's own class chain, so a
+`Time` or a `Duration` made before the import equals one made after it, in
+both directions.
 
 Module resolution goes through protoCore's **Unified Module Discovery (UMD)**.
 A protoST module provider resolves `.st` files. UMD is shared by the protoCore
@@ -5080,7 +5118,8 @@ sent. A request without a body sends no `Content-Length` (except `POST`,
 `stop`; `startInBackground` serves on an actor and answers the server;
 `stop` ends serving; `isRunning`. Each connection is handled by its own actor.
 The handler receives an `HTTPRequest` (`method`, `path` percent-decoded,
-`query` a Dictionary, `headers`, `headerAt:`, `body`, `json`, `peer`) and
+`query` a `ValueMap`, `headers` a `ValueMap`, `headerAt:`, `body`, `json`,
+`peer`; a value, §4.14.9) and
 answers an `HTTPResponse` (built with `ok:`, `json:`, `status:body:`,
 `notFound`, `noContent`, adjusted with `contentType:` / `headerAt:put:`), a
 String (200, `text/plain`), nil (204) or any other object (200, its JSON). An

@@ -313,8 +313,11 @@ Time utcMicroseconds > 1767225600000000      "=> true"
 ```
 
 There are no time zones: `Time now` and `Date today` are local wall-clock
-readings. A `Date` built with `year:month:day:` answers `nil` to `dayOfWeek`;
-only `Date today` knows its weekday.
+readings. A `Date` derives its weekday from the date (1 = Sunday):
+
+```smalltalk
+(Date year: 2027 month: 1 day: 2) dayOfWeek      "=> 7"
+```
 
 The older `time` module (`Import from: 'time'`) has a different model: its
 `Time now` answers a `Timestamp` (epoch milliseconds) that composes with its
@@ -324,9 +327,13 @@ module's classes, as with `random` above. Since 0.20.2 these are value
 subclasses of the kernel's classes, so the rest of the kernel protocol
 (`Time utcMicroseconds`, `Time hour:minute:second:`, a `Duration`'s
 `printString`) keeps working after the import; only `Time now` changes
-meaning.
+meaning (it answers a `Timestamp`). A `Time` or a `Duration` made before the
+import still equals one made after it: the kernel compares them through
+their own classes, not through the globals.
 
-`Duration`, `Time` and `Date` are values: a reflective write into one
+`Duration`, `Time` and `Date` are values: a `Duration` holds an Integer
+count of milliseconds (`Duration seconds: 1.5` is 1500 of them; `Duration
+seconds: 1.0005` is refused rather than rounded), a reflective write into one
 signals `ModificationForbidden`, and `copy` answers the value itself
 ([LANGUAGE.md §4.14.9](../LANGUAGE.md)).
 

@@ -45,6 +45,7 @@
 #include "runtime/BytecodeModule.h"
 #include "protoST/primitives.h"
 #include "primitives/CollectionSupport.h"
+#include "primitives/FractionSupport.h"
 #include "primitives/IndexArg.h"
 #include "primitives/state_prims.h"
 #include "debugger/DebuggerRuntime.h"
@@ -3267,6 +3268,8 @@ const proto::ProtoObject* kernelImmutableEmptyForm(STRuntime& rt, proto::ProtoCo
         const proto::ProtoObject* none[3] = {PROTO_NONE, PROTO_NONE, PROTO_NONE};
         return prim_Interval_classImmutableFrom(rt, ctx, cls, none, 3);
     }
+    if (b.fractionClass && cls == b.fractionClass)
+        return makeImmutableFraction(rt, ctx, cls, PROTO_NONE, PROTO_NONE);
     if (cls == b.valueSequenceProto) return makeValueSequence(rt, ctx, ctx->newList());
     if (cls == b.valueMapProto) return makeValueMap(rt, ctx, ctx->newMap(), 0);
     if (cls == b.valueSetProto) return makeValueSet(rt, ctx, ctx->newMap(), 0);

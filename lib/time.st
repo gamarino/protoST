@@ -32,7 +32,15 @@ USAGE
  millisecondsToRun:, and inherits every other class-side message of the
  kernel's (utcMicroseconds, hour:minute:second:, the clocks), so code that
  reads the global Time after the import, DateTime nowUTC included, keeps
- working. It is never instantiated by this module."
+ working. It is never instantiated by this module.
+
+ Importing the module binds the globals Time and Duration to the module's
+ subclasses, as every module binds the classes it declares (D64). Code that
+ reads the global after the import therefore gets the module's protocol:
+ Time now answers a Timestamp, not a kernel Time of day (the kernel's is
+ still reachable as Time superclass now). The kernel's = and hash do not
+ read the globals (Object >> _isSameValueKind:), so a Time or a Duration
+ made before the import equals the one made after it, both ways."
 Time valueSubclass: #Time.
 
 "A Timestamp for the current instant, taken from the system (wall) clock."
@@ -112,9 +120,11 @@ Timestamp >> + aDuration
  the other orderings; arithmetic answers fresh Duration values."
 Duration valueSubclass: #Duration.
 
-"Class-side constructor: a Duration of the given number of minutes."
-Duration class >> minutes: anInteger
-  ^ self milliseconds: anInteger * 60000.
+"Class-side constructor: a Duration of the given number of minutes. The
+ millisecond count must be an exact Integer (the kernel's rule): minutes: 1.5
+ is 90000 milliseconds."
+Duration class >> minutes: aNumber
+  ^ self milliseconds: aNumber * 60000.
 
 "True when the receiver is no longer than aDuration."
 Duration >> <= aDuration

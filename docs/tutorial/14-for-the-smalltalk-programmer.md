@@ -344,12 +344,20 @@ once, or changed only by compare-and-swap (D60; [Chapter 5](05-classes-and-metho
 - `setInstVar:from:to:`, the pre-0.17.0 name of `compareAndSet:from:to:`,
   deprecated since 0.17.0, is removed in 0.20.0: a send is
   `MessageNotUnderstood` (D63, closed).
-- A kernel or library constructor other than `new` (`Point x:y:`,
-  `WriteStream on:`, `Random seed:`, …) does not send `initialize`, as in
-  Pharo; so a subclass with constants built through one of them fails the
-  end-of-construction check (`… not set at the end of construction (x:y:)`).
-  Write a class-side constructor that goes through the generated one:
-  `KP class >> x: ax y: ay  ^ (self label: 'k') setX: ax y: ay` (D72).
+- A kernel or library constructor other than `new` (`SortedCollection
+  sortBlock:`, `WriteStream on:`, `Random seed:`, …) does not send
+  `initialize`, as in Pharo; so a subclass with constants built through one
+  of them fails the end-of-construction check (`… not set at the end of
+  construction (sortBlock:)`). Write a class-side constructor that goes
+  through the generated one:
+  `Ranking class >> sortBlock: b title: t  ^ (self title: t) setSortBlock: b`
+  (D72).
+- `Point` is a value class *(0.20.2, D84)*: Pharo's `setX:y:` is gone. Make
+  a new point instead, `3 @ 4` or `p withX: 7`; a point with more fields is
+  a value subclass, `Point valueSubclass: #Pin instanceVariableNames:
+  'label'`, built with `Pin x: 1 y: 2 label: 'home'`. A `Fraction` is born
+  immutable too, and `setNumerator:denominator:` is gone; a `Date`'s weekday
+  is derived from the date.
 
 ### Explicit state II: values — D74 to D78
 

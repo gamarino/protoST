@@ -129,8 +129,9 @@ HTTPResponse >> printOn: aStream
   aStream nextPutAll: 'an HTTPResponse (' , status printString , ' ' , reason , ')'.
 
 "An HTTPRequest is a value class (LANGUAGE.md 4.14.9, STATUS S66), made by its
- generated constructor method:path:query:headers:body:peer:. Its headers are
- the Dictionary the connection parsed: shallow state, which a handler reads."
+ generated constructor method:path:query:headers:body:peer:. The connection
+ gives it its query and its headers as ValueMaps (lower-case header names),
+ so a request holds values only and its generated = and hash read values."
 Object valueSubclass: #HTTPRequest instanceVariableNames: 'method path query headers body peer'.
 
 HTTPRequest >> method
@@ -480,7 +481,7 @@ HTTPConnection >> serve
       on: BodyTooLarge do: [:e | ^ self refuse: 413]]
     on: NetworkError do: [:e | ^ self refuse: 400].
   request := HTTPRequest method: (words at: 1) path: (HTTP percentDecode: path)
-    query: (HTTP parseQuery: query) headers: headers body: body peer: socket peerName.
+    query: (HTTP parseQuery: query) asValueMap headers: headers asValueMap body: body peer: socket peerName.
   result := [handler value: request] on: Error do: [:e | self internalError: e].
   response := (result isKindOf: HTTPResponse)
     ifTrue: [result]

@@ -203,6 +203,13 @@ struct Bootstrap {
     // compared by identity (0.20.1). nullptr when no kernel is loaded.
     const proto::ProtoObject* numericIntervalClass        = nullptr;
 
+    // The kernel class Fraction (lib/kernel/fraction.st), captured, pinned
+    // and marked as numericIntervalClass is (0.20.2). The private
+    // constructor __immutableNumerator:denominator: builds instances of it
+    // and of a program's subclass of it only. nullptr when no kernel is
+    // loaded.
+    const proto::ProtoObject* fractionClass               = nullptr;
+
     // Pre-interned hot-path attribute symbols.
     //
     // Interning is idempotent — the same content always yields the same

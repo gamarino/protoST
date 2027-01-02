@@ -3,8 +3,17 @@
  both directions (the native primitives ask a Fraction argument to adapt the
  receiver: adaptToNumber:andSend:)."
 
+"A Fraction is born immutable (0.20.2, D84): the kernel marks the class, as
+ it marks NumericInterval, and every Fraction is made in one step by the
+ private primitive __immutableNumerator:denominator:, which stores the two
+ parts and reduces nothing. A reflective write signals ModificationForbidden,
+ copy and shallowCopy answer the receiver, and basicNew answers an immutable
+ Fraction without parts. (valueSubclass: cannot declare it: Number has a
+ native representation, V18.) A program's subclass of Fraction is an
+ ordinary class whose instances the same primitive makes immutable."
 Number subclass: #Fraction instanceVariableNames: 'numerator denominator'.
 
+"The reduced Fraction n/d, or the Integer when d divides n."
 Fraction class >> numerator: n denominator: d
   | g num den |
   d = 0 ifTrue: [^ ZeroDivide new signal: 'ZeroDivide'].
@@ -13,12 +22,17 @@ Fraction class >> numerator: n denominator: d
   den := d // g.
   den < 0 ifTrue: [num := num negated. den := den negated].
   den = 1 ifTrue: [^ num].
-  ^ self __checkConstructed: (self basicNew setNumerator: num denominator: den)
+  ^ self __checkConstructed: (self __immutableNumerator: num denominator: den)
       selector: #numerator:denominator:.
 
-Fraction >> setNumerator: n denominator: d
-  numerator := n.
-  denominator := d.
+"A Fraction is a number: shallowCopy (and so copy) and deepCopy answer the
+ receiver, as an Integer's do. The kernel's mark answers so for a Fraction
+ already; these methods answer so for a program subclass's instance too,
+ whose class owns no mark."
+Fraction >> shallowCopy
+  ^ self.
+
+Fraction >> deepCopy
   ^ self.
 
 Fraction >> numerator
@@ -168,13 +182,13 @@ Fraction >> adaptToNumber: rcvr andSend: selector
       ifTrue: [rcvr asExactFraction perform: selector with: self]
       ifFalse: [rcvr asFloat perform: selector with: self asFloat]].
   rcvr isFloat ifTrue: [^ rcvr perform: selector with: self asFloat].
-  ^ (Fraction basicNew setNumerator: rcvr denominator: 1) perform: selector with: self.
+  ^ (Fraction __immutableNumerator: rcvr denominator: 1) perform: selector with: self.
 
 Integer >> / aNumber
   aNumber isInteger ifTrue: [^ Fraction numerator: self denominator: aNumber].
   aNumber isFloat ifTrue: [^ self asFloat / aNumber].
   (self _isAdaptor: aNumber) ifTrue: [^ aNumber adaptToNumber: self andSend: #/].
-  ^ (Fraction basicNew setNumerator: self denominator: 1) / aNumber.
+  ^ (Fraction __immutableNumerator: self denominator: 1) / aNumber.
 
 Integer >> numerator
   ^ self.

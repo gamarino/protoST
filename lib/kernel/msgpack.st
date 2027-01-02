@@ -105,7 +105,7 @@ MessagePackMap >> at: aKey ifAbsent: aBlock
   ^ aBlock value.
 
 MessagePackMap >> = other
-  ^ (other isKindOf: MessagePackMap) and: [associations = other associations].
+  ^ (self _isSameValueKind: other) and: [associations = other associations].
 
 MessagePackMap >> hash
   "The size and the keys of the first three entries: equal maps (= compares the
@@ -136,7 +136,7 @@ MessagePackExt >> data
   ^ data.
 
 MessagePackExt >> = other
-  ^ (other isKindOf: MessagePackExt) and: [type = other type and: [data = other data]].
+  ^ (self _isSameValueKind: other) and: [type = other type and: [data = other data]].
 
 MessagePackExt >> hash
   ^ type hash bitXor: data hash.

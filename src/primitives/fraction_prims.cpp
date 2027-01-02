@@ -1,7 +1,13 @@
 #include "protoST/STRuntime.h"
 #include "protoST/primitives.h"
 #include "runtime/Bootstrap.h"
+#include "runtime/ClassRecords.h"
+#include "runtime/ClassedErrorSignal.h"
+#include "runtime/InstanceTemplate.h"
+#include "runtime/NativeError.h"
 #include "runtime/TransientPin.h"
+#include "primitives/CollectionSupport.h"
+#include "primitives/FractionSupport.h"
 #include "protoCore.h"
 
 #include <cmath>
@@ -253,7 +259,60 @@ const PO* prim_FractionCompareFrom(STRuntime& rt, proto::ProtoContext* ctx, cons
     return holds(op, -c) ? PROTO_TRUE : PROTO_FALSE;
 }
 
+// aClass __immutableNumerator: n denominator: d → an immutable Fraction
+// (makeImmutableFraction). Bound on Number's metaclass, since the kernel's
+// Fraction is declared after the primitives are installed; every other
+// receiver is refused.
+const PO* prim_Fraction_classImmutable(STRuntime& rt, proto::ProtoContext* ctx, const PO* cls,
+                                       const PO* const* a, int argc) {
+    if (argc != 2) throw NativeError("__immutableNumerator:denominator: expects 2 args");
+    return makeImmutableFraction(rt, ctx, cls, a[0], a[1]);
+}
+
 } // namespace
+
+bool isFractionClass(STRuntime& rt, proto::ProtoContext* ctx, const PO* cls) {
+    const Bootstrap& b = rt.bootstrap();
+    if (!b.fractionClass || !cls || cls == PROTO_NONE) return false;
+    return cls == b.fractionClass || inheritsFromProto(ctx, cls, b.fractionClass, b.objectProto);
+}
+
+const PO* makeImmutableFraction(STRuntime& rt, proto::ProtoContext* ctx, const PO* cls,
+                                const PO* numerator, const PO* denominator) {
+    const Bootstrap& b = rt.bootstrap();
+    // The identity test first: every kernel birth passes it, and only a
+    // program's subclass reads the chain.
+    if (!b.fractionClass || (cls != b.fractionClass && !isFractionClass(rt, ctx, cls)))
+        throw ClassedErrorSignal("Error",
+            "__immutableNumerator:denominator: builds only a Fraction, not "
+            + (cls && cls != PROTO_NONE ? classrecords::classNameOf(b, ctx, cls) : std::string("this receiver"))
+            + "; send numerator:denominator:");
+    const PO* tmpl = valueTemplate(rt, ctx, cls);
+    if (!tmpl) throw NativeError("__immutableNumerator:denominator: expects a class");
+    const bool none = (!numerator || numerator == PROTO_NONE) && (!denominator || denominator == PROTO_NONE);
+    if (none) return tmpl->newClone(ctx, /*isMutable=*/false);
+    if (!isIntegerValue(ctx, numerator) || !isIntegerValue(ctx, denominator)
+        || integerSign(ctx, denominator) == 0)
+        throw ClassedErrorSignal("Error",
+            "a Fraction is made of an Integer numerator and a non-zero Integer denominator");
+    TransientPin pinTmpl(ctx, tmpl);
+    const proto::ProtoString* keys[2] = {b.sym.ivNumerator, b.sym.ivDenominator};
+    const PO* values[2] = {numerator, denominator};
+    return tmpl->setAttributes(ctx, 2, keys, values);
+}
+
+const PO* copyFractionWithFields(STRuntime& rt, proto::ProtoContext* ctx, const PO* r,
+                                 const std::vector<const proto::ProtoString*>& keys,
+                                 const std::vector<const PO*>& values) {
+    const Bootstrap& b = rt.bootstrap();
+    const PO* num = r->getOwnAttributeDirect(ctx, b.sym.ivNumerator);
+    const PO* den = r->getOwnAttributeDirect(ctx, b.sym.ivDenominator);
+    for (std::size_t j = 0; j < keys.size(); ++j) {
+        if (keys[j] == b.sym.ivNumerator) num = values[j];
+        if (keys[j] == b.sym.ivDenominator) den = values[j];
+    }
+    return makeImmutableFraction(rt, ctx, r->getFirstParent(ctx), num, den);
+}
 
 void installFractionPrimitives(STRuntime& rt) {
     // On the shared number prototype, which Fraction (a Number subclass)
@@ -261,6 +320,8 @@ void installFractionPrimitives(STRuntime& rt) {
     const PO* N = rt.bootstrap().numberProto;
     bindPrimitive(rt, N, "__fractionCompare:by:", primitiveMethod<prim_FractionCompare>);
     bindPrimitive(rt, N, "__fractionCompareFrom:by:", primitiveMethod<prim_FractionCompareFrom>);
+    bindClassPrimitive(rt, N, "__immutableNumerator:denominator:",
+                       primitiveMethod<prim_Fraction_classImmutable>);
 }
 
 } // namespace protoST

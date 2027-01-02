@@ -45,15 +45,36 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `setHours:minutes:seconds:`, `setYear:month:day:weekday:`, `setPath:`,
   `setExitCode:output:errorOutput:`, `__setAssociations:`, `__setType:data:`,
   `setMethod:path:query:headers:body:peer:`), undocumented and without other
-  callers, are removed. **Visible changes:** as for the library values, and
-  `Duration milliseconds:` refuses a count that is not an Integer.
-  `Point` and `Fraction` stay mutable, open for the maintainer (S68, S69).
+  callers, are removed. **Visible changes:** as for the library values;
+  `Duration milliseconds:` (and so `seconds:` and the `time` module's
+  `minutes:`) takes any number whose value is an exact Integer and refuses
+  the others (`seconds: 1.5` is 1500 ms, `minutes: 1.5` 90000 ms;
+  `seconds: 1.0005`, which 0.20.1 rounded, is refused); a `Date`'s weekday
+  is derived from the date (`dayOfWeek` answered `nil` for a `Date` built
+  from its parts; the generated constructor is `year:month:day:`, and there
+  is no `withWeekday:`); the `http` server gives an `HTTPRequest` its query
+  and its headers as `ValueMap`s (they were `Dictionary`s).
+- `Point` is a value class (STATUS S68, D84, the maintainer's decision):
+  `x:y:` and `x @ y` answer the same Points, `withX:` and `withY:` answer
+  new ones, and **`setX:y:` is removed**; a reflective write is refused,
+  `copy` answers the receiver, `Point new` is refused, and a subclass is
+  declared with `valueSubclass:` (LANGUAGE.md §4.13.2 shows a labelled
+  point as `Point valueSubclass: #Pin instanceVariableNames: 'label'`).
+- A `Fraction` is born immutable (STATUS S69, D84): every `Fraction`, from
+  the constructor, a division, the arithmetic, `asExactFraction` or a
+  range, is made in one step by a private primitive; a reflective write is
+  refused, and `copy`, `shallowCopy` and `deepCopy` answer the receiver.
+  `setNumerator:denominator:` is removed. `=`, `hash` and the arithmetic
+  answer as before.
 - `Import from: 'time'` no longer breaks the kernel's `Time` and `Duration`
   (STATUS S67): the module's classes, still bound to the globals, are value
   subclasses of the kernel's, so `Time utcMicroseconds`, `Time
   hour:minute:second:` and `DateTime nowUTC` keep working after the import.
   The module's `Duration` is made by `milliseconds:` (was `millis:`) and
-  prints as the kernel's.
+  prints as the kernel's. The kernel's `=` no longer reads the rebound
+  globals, so a `Time` or a `Duration` made before the import equals one
+  made after it, both ways, and `=` agrees with `hash` (it did not, on
+  0.20.1 either); the module's `Time now` still answers a `Timestamp`.
 
 ## 0.20.1 — 2026-12-31
 

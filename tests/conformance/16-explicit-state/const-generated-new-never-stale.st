@@ -1,4 +1,4 @@
-"EXPECT: #('built' 'M13 new' 'built' 'M13 new' 'built' 'built' 'M13 new' 'built' 'M13 new' 'built' 'M13 new' 'built' 'M13 x:y:' 'built' 'M13 new')"
+"EXPECT: #('built' 'M13 new' 'built' 'M13 new' 'built' 'built' 'M13 new' 'built' 'M13 new' 'built' 'M13 new' 'built' 'M13 seed:' 'built' 'M13 new')"
 "Spec §6.2 and the maintainer ruling of 2026-11-23: a class with constants,
  own or inherited, gets a generated new that checks them, and a class that
  loses them loses it; the kernel constructors ask the class records each time.
@@ -10,7 +10,8 @@
  - addBehavior: bringing a constant;
  - a uses: mixin redeclared in place, gaining a constant;
  - one of two mixins redeclared in place, gaining a constant and losing it;
- - a Point subclass (the x:y: kernel constructor) redeclared in place;
+ - a Random subclass (the seed: kernel constructor) redeclared in place
+   (0.20.2: a Point subclass until Point became a value class, D84);
  - an OrderedCollection subclass (the built-in collection path)."
 Object subclass: #Base instanceVariableNames: 'x'.
 Base subclass: #Kid instanceVariableNames: 'k'.
@@ -21,7 +22,7 @@ Object subclass: #User uses: {Mix}.
 Object subclass: #Left instanceVariableNames: 'l'.
 Object subclass: #Right instanceVariableNames: 'r'.
 Object subclass: #Both uses: {Left. Right}.
-Point subclass: #Point3 instanceVariableNames: 'z'.
+Random subclass: #Random3 instanceVariableNames: 'z'.
 OrderedCollection subclass: #Pile instanceVariableNames: 'top'.
 
 | r try |
@@ -59,9 +60,9 @@ Both new.
 Object subclass: #Left instanceVariableNames: 'l' constantNames: 'lc' writeOnceNames: 'w'.
 r add: (try value: [Both new] value: 'new').
 
-r add: (try value: [Point3 x: 1 y: 2] value: 'x:y:').
-Point subclass: #Point3 instanceVariableNames: 'z' constantNames: 'w'.
-r add: (try value: [Point3 x: 1 y: 2] value: 'x:y:').
+r add: (try value: [Random3 seed: 1] value: 'seed:').
+Random subclass: #Random3 instanceVariableNames: 'z' constantNames: 'w'.
+r add: (try value: [Random3 seed: 1] value: 'seed:').
 
 r add: (try value: [Pile new] value: 'new').
 OrderedCollection subclass: #Pile instanceVariableNames: 'top' constantNames: 'bottom'.

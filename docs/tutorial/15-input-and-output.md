@@ -520,8 +520,9 @@ one request per connection (`Connection: close`).
 ## 15.8 A small HTTP server
 
 `HTTPServer on: port handler: aBlock` builds a server; the block receives an
-`HTTPRequest` — `method`, `path`, `query` (a Dictionary of the decoded query
-parameters), `headers`, `headerAt:`, `body`, `json`, `peer` — and answers the
+`HTTPRequest` — `method`, `path`, `query` (a `ValueMap` of the decoded query
+parameters), `headers` (a `ValueMap`), `headerAt:`, `body`, `json`, `peer` —
+and answers the
 response:
 
 | The handler answers | The client receives |

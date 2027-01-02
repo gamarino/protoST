@@ -21,6 +21,21 @@ Object >> value
 Object >> isMemberOf: aClass
   ^ self class == aClass.
 
+"Private: whether anObject is an instance of the receiver's value-class root
+ (the topmost value class on the receiver's superclass chain) or of a class
+ that inherits from it. The kernel's value types compare with it instead of
+ isKindOf: against their global: a module may bind the global to a subclass
+ (the time module binds Time and Duration, D64), and a comparison that read
+ the global would then treat instances made before and after the import as
+ different kinds (STATUS S67). The receiver's own class chain does not
+ change, so the answer is symmetric between a kernel instance and an
+ instance of a value subclass."
+Object >> _isSameValueKind: anObject
+  | root up |
+  root := self class.
+  [up := root superclass. up notNil and: [up isValueClass]] whileTrue: [root := up].
+  ^ anObject isKindOf: root.
+
 Object >> isString
   ^ false.
 
