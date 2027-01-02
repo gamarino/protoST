@@ -188,14 +188,10 @@ Stdio class >> stderr
 
 "-- Files and directories ----------------------------------------------------"
 
-Object subclass: #FileReference instanceVariableNames: 'path'.
-
-FileReference class >> path: aString
-  ^ self __checkConstructed: (self basicNew setPath: aString) selector: #path:.
-
-FileReference >> setPath: aString
-  path := aString.
-  ^ self.
+"A FileReference is a value class (LANGUAGE.md 4.14.9, STATUS S66): born
+ complete from its generated constructor path:, so a reflective write never
+ redirects it to another file."
+Object valueSubclass: #FileReference instanceVariableNames: 'path'.
 
 FileReference >> pathString
   ^ path.
@@ -494,13 +490,9 @@ SmalltalkImage >> changeDirectory: aPath
 
 "-- Other programs -------------------------------------------------------------"
 
-Object subclass: #OSProcessResult instanceVariableNames: 'exitCode output errorOutput'.
-
-OSProcessResult >> setExitCode: anInteger output: out errorOutput: err
-  exitCode := anInteger.
-  output := out.
-  errorOutput := err.
-  ^ self.
+"An OSProcessResult is a value class (LANGUAGE.md 4.14.9, STATUS S66), made
+ by its generated constructor exitCode:output:errorOutput:."
+Object valueSubclass: #OSProcessResult instanceVariableNames: 'exitCode output errorOutput'.
 
 OSProcessResult >> exitCode
   ^ exitCode.
@@ -528,7 +520,7 @@ OSProcess class >> run: aCommand arguments: anArray
 OSProcess class >> run: aCommand arguments: anArray input: aStringOrNil
   | r |
   r := self __osRun: (Array with: aCommand) , anArray asArray input: aStringOrNil.
-  ^ OSProcessResult new setExitCode: (r at: 1) output: (r at: 2) errorOutput: (r at: 3).
+  ^ OSProcessResult exitCode: (r at: 1) output: (r at: 2) errorOutput: (r at: 3).
 
 OSProcess class >> shell: aString
   ^ self shell: aString input: nil.
@@ -539,7 +531,7 @@ OSProcess class >> shell: aString input: input
    metacharacters mean what they mean to cmd."
   | r |
   r := self __osShell: aString input: input.
-  ^ OSProcessResult new setExitCode: (r at: 1) output: (r at: 2) errorOutput: (r at: 3).
+  ^ OSProcessResult exitCode: (r at: 1) output: (r at: 2) errorOutput: (r at: 3).
 
 OSProcess class >> command: aString
   "The output of a shell command line, without its final newline; signals

@@ -25,17 +25,35 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   generated constructor. New selectors: each class's generated constructor,
   readers and updates (`Decimal sign:coefficient:exponent:kind:`, `UUID
   bytes:`, `DateTime zone:year:month:day:hour:minute:second:microsecond:fold:`,
-  `Timestamp millis:`, `Duration millis:`, the readers `kind`, `integer`,
+  `Timestamp millis:`, the readers `kind`, `integer`,
   `local`, `total`, `millis`). Removed: the private initialisers and the
   `time` module's `setMillis:`. `UUID`'s second instance variable is
   `integer` (was `value`) and `DateTime`'s variables start with `zone`.
   The `time` module's `Timestamp` and `Duration` hash by their count, so
   `hash` agrees with `=` (it was the identity hash: two equal values were
-  two `Set` elements), and `millis:` refuses a count that is not an Integer
-  (`Duration seconds: 1.5` signals an `Error`). A generated update replaces
+  two `Set` elements), and `Timestamp millis:` and `Duration milliseconds:`
+  refuse a count that is not an Integer. A generated update replaces
   a stored field and converts nothing: `DateTime withZone:` keeps the
   fields, so a wall clock `withZone:` a `ZoneName` is read as the UTC
   instant; an instant form keeps fold 0 (`withFold: 1` is refused).
+
+- The kernel's values are born immutable too (STATUS S66, D83): `Duration`,
+  `Time`, `Date`, `FileReference`, `OSProcessResult`, `MessagePackExt` and
+  `MessagePackMap`, and the `http` module's `HTTPRequest`, are value classes
+  (LANGUAGE.md §4.14.9). Their documented constructors answer the same
+  values; the setters their constructors used (`setMilliseconds:`,
+  `setHours:minutes:seconds:`, `setYear:month:day:weekday:`, `setPath:`,
+  `setExitCode:output:errorOutput:`, `__setAssociations:`, `__setType:data:`,
+  `setMethod:path:query:headers:body:peer:`), undocumented and without other
+  callers, are removed. **Visible changes:** as for the library values, and
+  `Duration milliseconds:` refuses a count that is not an Integer.
+  `Point` and `Fraction` stay mutable, open for the maintainer (S68, S69).
+- `Import from: 'time'` no longer breaks the kernel's `Time` and `Duration`
+  (STATUS S67): the module's classes, still bound to the globals, are value
+  subclasses of the kernel's, so `Time utcMicroseconds`, `Time
+  hour:minute:second:` and `DateTime nowUTC` keep working after the import.
+  The module's `Duration` is made by `milliseconds:` (was `millis:`) and
+  prints as the kernel's.
 
 ## 0.20.1 — 2026-12-31
 

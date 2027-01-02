@@ -1483,7 +1483,7 @@ new`, and the `new` of `SortedCollection`, `WriteStream`, `Random` and `UUID`)
 sends `initialize` once and runs the check, so a subclass whose `initialize`
 sets its constants is made with `new`. The other kernel and library
 constructors (`Point x:y:`, `SortedCollection sortBlock:`, `WriteStream on:`,
-`Random seed:`, the calendar, decimal and network constructors ...) do not
+`Random seed:`, the network constructors ...) do not
 send `initialize`, as in Pharo, where `initialize` belongs to `new`; they
 only run the check. So a subclass with constants built through one of them
 gets the end-of-construction error naming that constructor, and **writes its
@@ -1781,7 +1781,7 @@ checks (§4.14.1), the generated constructor and readers (§4.14.2), birth
 through `initialize` (§4.14.3), the compile-time rules (§4.14.4), updates
 (§4.14.5), equality and copying (§4.14.6), the run-time refusals and
 reflection (§4.14.7), values shared between actors (§4.14.8) and the
-library's value types (§4.14.9). Its
+library's and the kernel's value types (§4.14.9). Its
 collection counterparts, `ValueSequence`, `ValueMap` and `ValueSet`, are in
 §9.11; a value in an atomic variable is the pattern of §10.9. Tutorial
 [chapter 11](tutorial/11-advanced-object-model.md#115-values-versions-and-retries)
@@ -2290,13 +2290,15 @@ exchange: 2 collections, measured with `PROTOCORE_HEAP_TRACE=1`) check this,
 and run under ThreadSanitizer with no report (§9.11 has the value-collection
 counterparts).
 
-#### 4.14.9 The library's value types
+#### 4.14.9 The library's and the kernel's value types
 
 *(0.20.2, STATUS S65, D82.)* The standard library's values are value
 classes: `Decimal` (§12.13), the calendar values `CalendarDate`,
 `TimeOfDay`, `DateTime`, `TimeSpan`, `ZoneOffset` and `ZoneName` (§12.14),
-`UUID` (§12.16), and the `Timestamp` and `Duration` of the `time` module.
-Each is born complete from its generated constructor, which every other
+`UUID` (§12.16), the `Timestamp` and `Duration` of the `time` module, and
+the `HTTPRequest` of the `http` module; and, in the kernel *(STATUS S66)*,
+`Duration`, `Time`, `Date`, `FileReference`, `OSProcessResult`,
+`MessagePackExt` and `MessagePackMap`. Each is born complete from its generated constructor, which every other
 constructor, parser and arithmetic result calls, and its pre-birth
 `initialize` checks the fields, so a generated update such as `withDay:` is
 checked as a construction is. Everything in §4.14.6 and §4.14.7 holds for
@@ -2318,14 +2320,31 @@ their own `=`, `hash`, `printString` and comparisons.
 | `TimeSpan` | `days:seconds:microseconds:`, normalised before birth as Python's `timedelta` | `total` (`totalMicroseconds`) |
 | `ZoneOffset` | `microseconds:name:` | |
 | `ZoneName` | `key:` | |
-| `Timestamp`, `Duration` (`time`) | `millis:` | |
+| `Timestamp` (`time`) | `millis:` | |
+| `Duration` (kernel; the `time` module's is a value subclass of it, S67) | `milliseconds:` | |
+| `Time` (kernel; the `time` module's is a value subclass of it, S67) | `hours:minutes:seconds:` | |
+| `Date` | `year:month:day:weekday:` (`weekday` is `nil` for a date built from its parts) | |
+| `FileReference` | `path:` | |
+| `OSProcessResult` | `exitCode:output:errorOutput:` | |
+| `MessagePackExt` | `type:data:` (the type from -128 to 127, a `ByteArray`) | |
+| `MessagePackMap` | `associations:` (an `Array` of `Association`s; `withAll:` checks it) | |
+| `HTTPRequest` (`http`) | `method:path:query:headers:body:peer:` | |
 
 The documented constructors are unchanged; most of them are the generated
 constructor itself. `DateTime`'s takes the zone first, so that the
 wall-clock constructor `year:month:day:hour:minute:second:microsecond:fold:zone:`
 keeps refusing a `ZoneName` with `TimeZoneUnavailable`. An instant form (a
-`ZoneName` zone) has fold 0, whichever route builds it. The `time` module's
-`millis:` takes an Integer.
+`ZoneName` zone) has fold 0, whichever route builds it. A `Timestamp`'s
+`millis:` and a `Duration`'s `milliseconds:` take an Integer (`Duration
+seconds:` rounds). A `MessagePackMap`'s `Array` and an `HTTPRequest`'s
+headers `Dictionary` are shallow state (§4.14.6): the value never changes
+which object it holds, and that object is the decoder's, the caller's or
+the connection's.
+
+`Point` and `Fraction` are not value classes in 0.20.2: each has a public
+setter with callers (`setX:y:`, the documented remedy of §4.13.2, and
+`setNumerator:denominator:`), which a value class would remove. They are
+open items for the maintainer (STATUS S68, S69).
 
 **A generated update replaces a stored field and converts nothing.** On a
 `DateTime` the stored fields are the wall clock, or the UTC instant in the
@@ -4362,10 +4381,14 @@ standard library `lib/`; `.st` is appended when missing. The directory of the
 importing file is not searched.
 
 The classes a module declares are also bound as globals of the running
-program, as a class declaration always is (§4.3). Importing `random` or `time`
-from `lib/` therefore rebinds the globals `Random`, `Time` and `Duration` to
-that module's classes, which have a different protocol from the kernel classes
-of the same names (see the tutorial, chapter 9).
+program, as a class declaration always is (§4.3). Importing `random` from
+`lib/` therefore rebinds the global `Random` to that module's class, which
+has a different protocol from the kernel class of the same name (see the
+tutorial, chapter 9). Importing `time` rebinds `Time` and `Duration` to the
+module's classes, which are value subclasses of the kernel's *(0.20.2,
+STATUS S67)*: they keep every kernel message (`Time utcMicroseconds`,
+`Time hour:minute:second:`, a `Duration`'s `printString`), and add or
+redefine the module's own (`Time now` answers a `Timestamp`).
 
 Module resolution goes through protoCore's **Unified Module Discovery (UMD)**.
 A protoST module provider resolves `.st` files. UMD is shared by the protoCore

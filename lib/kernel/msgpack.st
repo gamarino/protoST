@@ -66,7 +66,13 @@ MessagePack class >> decodeOrdered: aByteArray strictKeys: aBoolean
   ^ self __msgpackDecode: aByteArray strict: aBoolean ordered: true
       map: MessagePackMap ext: MessagePackExt first: false.
 
-Object subclass: #MessagePackMap instanceVariableNames: 'associations'.
+"MessagePackMap and MessagePackExt are value classes (LANGUAGE.md 4.14.9,
+ STATUS S66): a MessagePackMap is born from its generated constructor
+ associations:, which __fromAssociations: (the decoder's builder) and
+ withAll: call; a MessagePackExt from its generated constructor type:data:,
+ which checks its fields before birth. The Array of a MessagePackMap is
+ shallow state: it is the caller's (withAll:) or the decoder's."
+Object valueSubclass: #MessagePackMap instanceVariableNames: 'associations'.
 
 MessagePackMap class >> withAll: anArrayOfAssociations
   "A value that encodes as a map with exactly these entries, in this order."
@@ -79,11 +85,7 @@ MessagePackMap class >> withAll: anArrayOfAssociations
 
 MessagePackMap class >> __fromAssociations: anArray
   "Unchecked: the decoder builds the Array itself."
-  ^ self __checkConstructed: (self basicNew __setAssociations: anArray) selector: #__fromAssociations:.
-
-MessagePackMap >> __setAssociations: anArray
-  associations := anArray.
-  ^ self.
+  ^ self associations: anArray.
 
 MessagePackMap >> associations
   "The Associations, in wire order."
@@ -117,20 +119,15 @@ MessagePackMap >> hash
 MessagePackMap >> printOn: aStream
   aStream nextPutAll: 'a MessagePackMap'; print: associations.
 
-Object subclass: #MessagePackExt instanceVariableNames: 'type data'.
+Object valueSubclass: #MessagePackExt instanceVariableNames: 'type data'.
 
-MessagePackExt class >> type: anInteger data: aByteArray
-  "An application extension: anInteger is its type, from -128 to 127 (msgpack reserves -1 for timestamps); aByteArray its payload."
-  (anInteger isInteger and: [anInteger >= -128 and: [anInteger <= 127]])
-    ifFalse: [^ self error: 'MessagePackExt: the ext type must be an Integer from -128 to 127'].
-  (aByteArray isKindOf: ByteArray)
-    ifFalse: [^ self error: 'MessagePackExt: a ByteArray was expected for the data'].
-  ^ self __checkConstructed: (self basicNew __setType: anInteger data: aByteArray) selector: #type:data:.
-
-MessagePackExt >> __setType: anInteger data: aByteArray
-  type := anInteger.
-  data := aByteArray.
-  ^ self.
+"The generated constructor type:data: builds an application extension: type is
+ from -128 to 127 (msgpack reserves -1 for timestamps), data its payload."
+MessagePackExt >> initialize
+  (type isInteger and: [type >= -128 and: [type <= 127]])
+    ifFalse: [^ Error signal: 'MessagePackExt: the ext type must be an Integer from -128 to 127'].
+  (data isKindOf: ByteArray)
+    ifFalse: [^ Error signal: 'MessagePackExt: a ByteArray was expected for the data'].
 
 MessagePackExt >> type
   ^ type.

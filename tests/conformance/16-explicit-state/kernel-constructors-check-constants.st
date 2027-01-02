@@ -1,4 +1,4 @@
-"EXPECT: #(#(#KSortedCollection 1 1) #(#KWriteStream 1 1) #(#KRandom 1 1) 'the constant ''k'' of a KSortedCollection is not set at the end of construction (sortBlock:)' 'the constant ''k'' of a KWriteStream is not set at the end of construction (on:)' 'the constant ''k'' of a KWriteStream is not set at the end of construction (with:)' 'the constant ''k'' of a KReadStream is not set at the end of construction (on:)' 'the constant ''k'' of a KRandom is not set at the end of construction (seed:)' 'the constant ''k'' of a KPoint is not set at the end of construction (x:y:)' 'the constant ''k'' of a KFraction is not set at the end of construction (numerator:denominator:)' 'the constant ''k'' of a KDuration is not set at the end of construction (milliseconds:)' 'the constant ''k'' of a KTime is not set at the end of construction (hour:minute:second:)' 'the constant ''k'' of a KDate is not set at the end of construction (year:month:day:)' 'the constant ''k'' of a KDate is not set at the end of construction (today)' 'the constant ''k'' of a KNumericInterval is not set at the end of construction (from:to:by:)' 'the constant ''k'' of a KFileReference is not set at the end of construction (path:)' 'the constant ''k'' of a KIOStream is not set at the end of construction (onDescriptor:)' 'the constant ''k'' of a KMessagePackExt is not set at the end of construction (type:data:)' 'the constant ''k'' of a KMessagePackMap is not set at the end of construction (__fromAssociations:)' 0 0 1 3)"
+"EXPECT: #(#(#KSortedCollection 1 1) #(#KWriteStream 1 1) #(#KRandom 1 1) 'the constant ''k'' of a KSortedCollection is not set at the end of construction (sortBlock:)' 'the constant ''k'' of a KWriteStream is not set at the end of construction (on:)' 'the constant ''k'' of a KWriteStream is not set at the end of construction (with:)' 'the constant ''k'' of a KReadStream is not set at the end of construction (on:)' 'the constant ''k'' of a KRandom is not set at the end of construction (seed:)' 'the constant ''k'' of a KPoint is not set at the end of construction (x:y:)' 'the constant ''k'' of a KFraction is not set at the end of construction (numerator:denominator:)' 'the constant ''k'' of a KNumericInterval is not set at the end of construction (from:to:by:)' 'the constant ''k'' of a KIOStream is not set at the end of construction (onDescriptor:)' 0 0 1 3)"
 "Spec §6.2 and the Task 8 rulings: class-side constructors.
  - new (SortedCollection, WriteStream, Random) sends initialize once,
    as Object class>>new does, then checks the constants: a user subclass
@@ -15,7 +15,9 @@
  open operating-system resources. The library values (Decimal, UUID and the
  calendar values) left this test in 0.20.2 (STATUS S65): they are value
  classes, which have no mutable subclass and no constants, so the check has
- nothing to run on them."
+ nothing to run on them; so did the kernel's Duration, Time, Date,
+ FileReference, MessagePackExt and MessagePackMap in the same release
+ (STATUS S66)."
 SortedCollection yourself subclass: #KSortedCollection
   instanceVariableNames: 'inits'
   constantNames: 'k'
@@ -83,38 +85,8 @@ KFraction >> initialize
 KFraction >> probe
   ^ {self class name. k. inits}
 
-Duration yourself subclass: #KDuration
-  instanceVariableNames: 'inits'
-  constantNames: 'k'
-  writeOnceNames: ''
-  atomicNames: ''.
-KDuration >> initialize
-  k := 1.
-  inits := (inits ifNil: [0]) + 1
-KDuration >> probe
-  ^ {self class name. k. inits}
 
-Time yourself subclass: #KTime
-  instanceVariableNames: 'inits'
-  constantNames: 'k'
-  writeOnceNames: ''
-  atomicNames: ''.
-KTime >> initialize
-  k := 1.
-  inits := (inits ifNil: [0]) + 1
-KTime >> probe
-  ^ {self class name. k. inits}
 
-Date yourself subclass: #KDate
-  instanceVariableNames: 'inits'
-  constantNames: 'k'
-  writeOnceNames: ''
-  atomicNames: ''.
-KDate >> initialize
-  k := 1.
-  inits := (inits ifNil: [0]) + 1
-KDate >> probe
-  ^ {self class name. k. inits}
 
 NumericInterval yourself subclass: #KNumericInterval
   instanceVariableNames: 'inits'
@@ -127,16 +99,6 @@ KNumericInterval >> initialize
 KNumericInterval >> probe
   ^ {self class name. k. inits}
 
-FileReference yourself subclass: #KFileReference
-  instanceVariableNames: 'inits'
-  constantNames: 'k'
-  writeOnceNames: ''
-  atomicNames: ''.
-KFileReference >> initialize
-  k := 1.
-  inits := (inits ifNil: [0]) + 1
-KFileReference >> probe
-  ^ {self class name. k. inits}
 
 IOStream yourself subclass: #KIOStream
   instanceVariableNames: 'inits'
@@ -149,27 +111,7 @@ KIOStream >> initialize
 KIOStream >> probe
   ^ {self class name. k. inits}
 
-MessagePackExt yourself subclass: #KMessagePackExt
-  instanceVariableNames: 'inits'
-  constantNames: 'k'
-  writeOnceNames: ''
-  atomicNames: ''.
-KMessagePackExt >> initialize
-  k := 1.
-  inits := (inits ifNil: [0]) + 1
-KMessagePackExt >> probe
-  ^ {self class name. k. inits}
 
-MessagePackMap yourself subclass: #KMessagePackMap
-  instanceVariableNames: 'inits'
-  constantNames: 'k'
-  writeOnceNames: ''
-  atomicNames: ''.
-KMessagePackMap >> initialize
-  k := 1.
-  inits := (inits ifNil: [0]) + 1
-KMessagePackMap >> probe
-  ^ {self class name. k. inits}
 
 
 
@@ -203,15 +145,8 @@ results add: (m13 value: [KReadStream on: #(1 2)]).
 results add: (m13 value: [KRandom seed: 42]).
 results add: (m13 value: [KPoint x: 1 y: 2]).
 results add: (m13 value: [KFraction numerator: 1 denominator: 2]).
-results add: (m13 value: [KDuration milliseconds: 5]).
-results add: (m13 value: [KTime hour: 1 minute: 2 second: 3]).
-results add: (m13 value: [KDate year: 2026 month: 11 day: 23]).
-results add: (m13 value: [KDate today]).
 results add: (m13 value: [KNumericInterval from: 1 to: 5 by: 2]).
-results add: (m13 value: [KFileReference path: '/tmp']).
 results add: (m13 value: [KIOStream onDescriptor: 1]).
-results add: (m13 value: [KMessagePackExt type: 1 data: (ByteArray new: 2)]).
-results add: (m13 value: [KMessagePackMap __fromAssociations: #()]).
 results add: (CountPoint x: 1 y: 2) inits.
 results add: (CountSorted sortBlock: [:a :b | a < b]) inits.
 results add: CountSorted new inits.

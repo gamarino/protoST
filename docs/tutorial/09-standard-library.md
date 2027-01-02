@@ -141,7 +141,7 @@ The standard modules:
 | `json` | `Import from: 'json'` | `JSON` — `parse:` and `stringify:` |
 | `stream` | `Import from: 'stream'` | `ReadStream`, `WriteStream` — thin subclasses of the kernel classes |
 | `random` | `Import from: 'random'` | `Random` — a fixed-seed LCG; replaces the kernel `Random` |
-| `time` | `Import from: 'time'` | `Time`, `Timestamp`, `Duration` — replaces the kernel `Time` and `Duration` |
+| `time` | `Import from: 'time'` | `Time`, `Timestamp`, `Duration` — value subclasses of the kernel `Time` and `Duration`, bound to their globals |
 | `net` | `Import from: 'net'` | `Socket`, `ServerSocket`, `UDPSocket` — TCP, TLS client, UDP ([Chapter 15](15-input-and-output.md)) |
 | `http` | `Import from: 'http'` | `HTTPClient`, `HTTPServer`, `HTTPResponse`, `HTTPRequest` ([Chapter 15](15-input-and-output.md)) |
 
@@ -320,7 +320,15 @@ The older `time` module (`Import from: 'time'`) has a different model: its
 `Time now` answers a `Timestamp` (epoch milliseconds) that composes with its
 `Duration` (`Timestamp - Timestamp` → `Duration`, and a `Duration minutes:`
 constructor). Importing it **rebinds the globals `Time` and `Duration`** to the
-module's classes, as with `random` above.
+module's classes, as with `random` above. Since 0.20.2 these are value
+subclasses of the kernel's classes, so the rest of the kernel protocol
+(`Time utcMicroseconds`, `Time hour:minute:second:`, a `Duration`'s
+`printString`) keeps working after the import; only `Time now` changes
+meaning.
+
+`Duration`, `Time` and `Date` are values: a reflective write into one
+signals `ModificationForbidden`, and `copy` answers the value itself
+([LANGUAGE.md §4.14.9](../LANGUAGE.md)).
 
 ## 9.8 Exact decimals — the `decimal` module
 

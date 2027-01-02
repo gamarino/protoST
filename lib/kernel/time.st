@@ -6,16 +6,21 @@
 
 "--- Duration -------------------------------------------------------------------"
 
-Object subclass: #Duration instanceVariableNames: 'milliseconds'.
+"Duration, Time and Date are value classes (LANGUAGE.md 4.14.9, STATUS
+ S66): each is born complete from its generated constructor (Duration
+ milliseconds:, Time hours:minutes:seconds:, Date year:month:day:weekday:),
+ which the other constructors call, and a reflective write into one signals
+ ModificationForbidden."
+Object valueSubclass: #Duration instanceVariableNames: 'milliseconds'.
 
-Duration class >> milliseconds: anInteger
-  ^ self __checkConstructed: (self basicNew setMilliseconds: anInteger) selector: #milliseconds:.
+"The generated constructor is milliseconds:; the count is an Integer
+ (seconds: rounds)."
+Duration >> initialize
+  milliseconds isInteger ifFalse: [
+    ^ Error signal: 'Duration: the milliseconds must be an Integer, not ' , milliseconds printString ].
 
 Duration class >> seconds: aNumber
   ^ self milliseconds: (aNumber * 1000) rounded.
-
-Duration >> setMilliseconds: anInteger
-  milliseconds := anInteger.
 
 Duration >> asMilliseconds
   ^ milliseconds.
@@ -56,7 +61,7 @@ Duration >> printOn: aStream
 
 "--- Time -----------------------------------------------------------------------"
 
-Object subclass: #Time instanceVariableNames: 'hours minutes seconds'.
+Object valueSubclass: #Time instanceVariableNames: 'hours minutes seconds'.
 
 Time class >> now
   | f |
@@ -64,8 +69,7 @@ Time class >> now
   ^ self hour: (f at: 4) minute: (f at: 5) second: (f at: 6).
 
 Time class >> hour: h minute: m second: s
-  ^ self __checkConstructed: (self basicNew setHours: h minutes: m seconds: s)
-      selector: #hour:minute:second:.
+  ^ self hours: h minutes: m seconds: s.
 
 Time class >> millisecondClockValue
   "A monotonic clock in milliseconds, from an unspecified origin: only the
@@ -88,9 +92,6 @@ Time class >> millisecondsToRun: aBlock
   start := self millisecondClockValue.
   aBlock value.
   ^ self millisecondClockValue - start.
-
-Time >> setHours: h minutes: m seconds: s
-  hours := h. minutes := m. seconds := s.
 
 Time >> hours
   ^ hours.
@@ -118,20 +119,15 @@ Time >> printOn: aStream
 
 "--- Date -----------------------------------------------------------------------"
 
-Object subclass: #Date instanceVariableNames: 'year month day weekday'.
+Object valueSubclass: #Date instanceVariableNames: 'year month day weekday'.
 
 Date class >> today
   | f |
   f := nil __localTimeFields.
-  ^ self __checkConstructed: (self basicNew setYear: (f at: 1) month: (f at: 2) day: (f at: 3)
-      weekday: (f at: 7)) selector: #today.
+  ^ self year: (f at: 1) month: (f at: 2) day: (f at: 3) weekday: (f at: 7).
 
 Date class >> year: y month: m day: d
-  ^ self __checkConstructed: (self basicNew setYear: y month: m day: d weekday: nil)
-      selector: #year:month:day:.
-
-Date >> setYear: y month: m day: d weekday: w
-  year := y. month := m. day := d. weekday := w.
+  ^ self year: y month: m day: d weekday: nil.
 
 Date >> year
   ^ year.

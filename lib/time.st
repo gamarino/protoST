@@ -27,10 +27,13 @@ USAGE
 
 "=== Time ==================================================================="
 
-"Time is a namespace class — it owns the class-side entry points `now` and
- `millisecondsToRun:`. It is never instantiated."
-Object subclass: #Time
-  instanceVariableNames: ''.
+"The module's Time is a value subclass of the kernel's Time (STATUS S67): it
+ owns the class-side entry points now, which answers a Timestamp here, and
+ millisecondsToRun:, and inherits every other class-side message of the
+ kernel's (utcMicroseconds, hour:minute:second:, the clocks), so code that
+ reads the global Time after the import, DateTime nowUTC included, keeps
+ working. It is never instantiated by this module."
+Time valueSubclass: #Time.
 
 "A Timestamp for the current instant, taken from the system (wall) clock."
 Time class >> now
@@ -102,62 +105,25 @@ Timestamp >> + aDuration
 
 "=== Duration ==============================================================="
 
-"Duration wraps a span of time as an integer count of milliseconds. It is a
- value class (LANGUAGE.md 4.14, STATUS S65): born complete from its generated
- constructor millis:, never written after birth; arithmetic answers fresh
- Duration values."
-Object valueSubclass: #Duration
-  instanceVariableNames: 'millis'.
-
-"The generated constructor is millis:; the count is an Integer."
-Duration >> initialize
-  millis isInteger ifFalse: [
-    ^ Error signal: 'Duration: the milliseconds must be an Integer, not ' , millis printString ].
-
-"Class-side constructor: a Duration of the given millisecond span."
-Duration class >> milliseconds: anInteger
-  ^ self millis: anInteger.
-
-"Class-side constructor: a Duration of the given number of seconds."
-Duration class >> seconds: anInteger
-  ^ self milliseconds: anInteger * 1000.
+"The module's Duration is a value subclass of the kernel's Duration (STATUS
+ S67), which holds the span as an integer count of milliseconds
+ (milliseconds:, seconds:, asMilliseconds, asSeconds, +, -, <, =, hash,
+ printOn:) and refuses a count that is not an Integer. It adds minutes: and
+ the other orderings; arithmetic answers fresh Duration values."
+Duration valueSubclass: #Duration.
 
 "Class-side constructor: a Duration of the given number of minutes."
 Duration class >> minutes: anInteger
   ^ self milliseconds: anInteger * 60000.
 
-"The span as a millisecond count — the raw integer."
-Duration >> asMilliseconds
-  ^ millis.
-
-"The span as whole seconds (truncated)."
-Duration >> asSeconds
-  ^ millis // 1000.
-
-"The sum of two Durations — a fresh Duration."
-Duration >> + aDuration
-  ^ Duration milliseconds: millis + aDuration asMilliseconds.
-
-"The difference of two Durations — a fresh Duration."
-Duration >> - aDuration
-  ^ Duration milliseconds: millis - aDuration asMilliseconds.
-
-"True when the two Durations span the same number of milliseconds."
-Duration >> = aDuration
-  ^ millis = aDuration asMilliseconds.
-
-"True when the receiver is strictly shorter than aDuration."
-Duration >> < aDuration
-  ^ millis < aDuration asMilliseconds.
-
 "True when the receiver is no longer than aDuration."
 Duration >> <= aDuration
-  ^ millis <= aDuration asMilliseconds.
+  ^ self asMilliseconds <= aDuration asMilliseconds.
 
 "True when the receiver is strictly longer than aDuration."
 Duration >> > aDuration
-  ^ millis > aDuration asMilliseconds.
+  ^ self asMilliseconds > aDuration asMilliseconds.
 
 "True when the receiver is no shorter than aDuration."
 Duration >> >= aDuration
-  ^ millis >= aDuration asMilliseconds.
+  ^ self asMilliseconds >= aDuration asMilliseconds.

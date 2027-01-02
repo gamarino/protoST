@@ -128,16 +128,10 @@ HTTPResponse >> isSuccess
 HTTPResponse >> printOn: aStream
   aStream nextPutAll: 'an HTTPResponse (' , status printString , ' ' , reason , ')'.
 
-Object subclass: #HTTPRequest instanceVariableNames: 'method path query headers body peer'.
-
-HTTPRequest >> setMethod: m path: p query: q headers: h body: b peer: aString
-  method := m.
-  path := p.
-  query := q.
-  headers := h.
-  body := b.
-  peer := aString.
-  ^ self.
+"An HTTPRequest is a value class (LANGUAGE.md 4.14.9, STATUS S66), made by its
+ generated constructor method:path:query:headers:body:peer:. Its headers are
+ the Dictionary the connection parsed: shallow state, which a handler reads."
+Object valueSubclass: #HTTPRequest instanceVariableNames: 'method path query headers body peer'.
 
 HTTPRequest >> method
   ^ method.
@@ -485,7 +479,7 @@ HTTPConnection >> serve
   body := [[HTTP readBodyFrom: socket headers: headers max: maxBody]
       on: BodyTooLarge do: [:e | ^ self refuse: 413]]
     on: NetworkError do: [:e | ^ self refuse: 400].
-  request := HTTPRequest new setMethod: (words at: 1) path: (HTTP percentDecode: path)
+  request := HTTPRequest method: (words at: 1) path: (HTTP percentDecode: path)
     query: (HTTP parseQuery: query) headers: headers body: body peer: socket peerName.
   result := [handler value: request] on: Error do: [:e | self internalError: e].
   response := (result isKindOf: HTTPResponse)
