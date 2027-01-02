@@ -3,6 +3,33 @@
 All notable changes to protoST are recorded here. The living, item-by-item
 state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
 
+## Unreleased
+
+### Fixed
+
+- The standard library's values are born immutable (STATUS S65, protoBaseST
+  review finding R3-1). `Decimal`, `UUID`, `CalendarDate`, `TimeOfDay`,
+  `DateTime`, `TimeSpan`, `ZoneOffset`, `ZoneName` and the `time` module's
+  `Timestamp` and `Duration` are value classes (LANGUAGE.md §4.14.9, STATUS
+  D82): a reflective write (`instVarAt:put:`, `instVarNamed:put:`) signals
+  `ModificationForbidden` and writes nothing, so a value held in shared
+  state, such as the `Decimal` constant of a stored invariant, can no longer
+  be changed under the threads that read it. Every constructor, parser and
+  arithmetic result answers the same value as 0.20.1; the checks run in each
+  class's pre-birth `initialize`, so the generated updates (`withDay:`, …)
+  are checked too.
+  **Visible changes:** `copy` and `shallowCopy` answer the receiver;
+  `basicNew` and `new` are refused (`UUID new` still answers a fresh UUID);
+  a program subclass is declared with `valueSubclass:` (`Decimal subclass:
+  #Money` is refused), and one with fields of its own is made by its own
+  generated constructor. New selectors: each class's generated constructor,
+  readers and updates (`Decimal sign:coefficient:exponent:kind:`, `UUID
+  bytes:`, `DateTime zone:year:month:day:hour:minute:second:microsecond:fold:`,
+  `Timestamp millis:`, `Duration millis:`, the readers `kind`, `integer`,
+  `local`, `total`, `millis`). Removed: the private initialisers and the
+  `time` module's `setMillis:`. `UUID`'s second instance variable is
+  `integer` (was `value`) and `DateTime`'s variables start with `zone`.
+
 ## 0.20.1 — 2026-12-31
 
 The maintainer's decisions on the 0.20.0 open items. `String =` is symmetric

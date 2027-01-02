@@ -50,8 +50,26 @@ COMPARISON (as Python compares the values)
   with = everywhere. ZoneOffset is = by offset alone (the name is not
   compared, as Python's timezone); ZoneName by key. Zones have no order.
 
-All values are immutable: each class has one private initialiser, used by
-its class-side constructors, which refuses a second call."
+IMMUTABILITY
+  ZoneOffset, ZoneName, CalendarDate, TimeOfDay, DateTime and TimeSpan are
+  value classes (LANGUAGE.md 4.14, STATUS S65). A value is born complete from
+  its class's generated constructor, which every other constructor calls,
+  and its pre-birth initialize checks the fields (and derives DateTime's
+  local and TimeSpan's total), so a generated update (withDay:, ...) is
+  checked as a construction is. Nothing writes a value after birth: a
+  reflective write (instVarAt:put:, instVarNamed:put:) signals
+  ModificationForbidden, copy and shallowCopy answer the receiver, and
+  basicNew is refused. A subclass is declared with valueSubclass:.
+
+  Most generated constructors are the constructors these values always had
+  (CalendarDate year:month:day:, TimeOfDay
+  hour:minute:second:microsecond:fold:zone:, ZoneOffset microseconds:name:,
+  ZoneName key:, TimeSpan days:seconds:microseconds:). DateTime's takes the
+  zone first, zone:year:month:day:hour:minute:second:microsecond:fold:, and
+  builds the value from its stored fields: a wall clock for a naive or
+  fixed-offset zone, the UTC instant for a ZoneName. The wall-clock
+  constructor year:month:day:hour:minute:second:microsecond:fold:zone: keeps
+  refusing a ZoneName (TimeZoneUnavailable)."
 
 Error subclass: #TimeZoneUnavailable.
 
@@ -147,14 +165,14 @@ _CalendarValue class >> _printHour: h minute: mi second: s microsecond: us on: a
 
 "A fixed offset east of UTC, in microseconds (|offset| < 24 h), with a name:
  Python's datetime.timezone. = compares the offset alone."
-_CalendarValue subclass: #ZoneOffset instanceVariableNames: 'microseconds name'.
+_CalendarValue valueSubclass: #ZoneOffset instanceVariableNames: 'microseconds name'.
 
-ZoneOffset class >> microseconds: anInteger name: aString
-  self _check: anInteger from: -86399999999 to: 86399999999 named: 'the offset in microseconds'.
-  aString isString ifFalse: [
-    ^ Error signal: 'ZoneOffset: the name must be a String, not ' , aString printString ].
-  ^ self __checkConstructed: (self basicNew _setMicroseconds: anInteger name: aString)
-      selector: #microseconds:name:.
+"The generated constructor is microseconds:name:."
+ZoneOffset >> initialize
+  ZoneOffset _check: microseconds from: -86399999999 to: 86399999999
+    named: 'the offset in microseconds'.
+  name isString ifFalse: [
+    ^ Error signal: 'ZoneOffset: the name must be a String, not ' , name printString ].
 
 "A fixed offset named as Python names an unnamed timezone: UTC for 0, else
  UTC followed by the offset (UTC-03:00, UTC+05:30:07.000008)."
@@ -181,12 +199,6 @@ ZoneOffset class >> _isoOffset: anInteger
       rest \\ 1000000 = 0 ifFalse: [
         w nextPut: $.; nextPutAll: (rest \\ 1000000 printPaddedWith: $0 to: 6)]]].
 
-ZoneOffset >> _setMicroseconds: anInteger name: aString
-  microseconds isNil ifFalse: [^ Error signal: 'ZoneOffset is immutable: ' , self printString].
-  microseconds := anInteger.
-  name := aString.
-  ^ self.
-
 ZoneOffset >> microseconds
   ^ microseconds.
 
@@ -210,18 +222,12 @@ ZoneOffset >> printOn: aStream
 
 "An IANA time zone, by key (America/Argentina/Buenos_Aires). The key is
  kept as text: there is no database, so no rules and no offsets."
-_CalendarValue subclass: #ZoneName instanceVariableNames: 'key'.
+_CalendarValue valueSubclass: #ZoneName instanceVariableNames: 'key'.
 
-ZoneName class >> key: aString
-  (aString isString and: [aString isEmpty not]) ifFalse: [
-    ^ Error signal: 'ZoneName: the key must be a non-empty String, not ' , aString printString ].
-  ^ self __checkConstructed: (self basicNew _setKey: aString)
-      selector: #key:.
-
-ZoneName >> _setKey: aString
-  key isNil ifFalse: [^ Error signal: 'ZoneName is immutable: ' , self printString].
-  key := aString.
-  ^ self.
+"The generated constructor is key:."
+ZoneName >> initialize
+  (key isString and: [key isEmpty not]) ifFalse: [
+    ^ Error signal: 'ZoneName: the key must be a non-empty String, not ' , key printString ].
 
 ZoneName >> key
   ^ key.
@@ -238,12 +244,11 @@ ZoneName >> printOn: aStream
 "=== CalendarDate ============================================================"
 
 "A day of the proleptic Gregorian calendar, years 1 to 9999 (Python's date)."
-_CalendarValue subclass: #CalendarDate instanceVariableNames: 'year month day'.
+_CalendarValue valueSubclass: #CalendarDate instanceVariableNames: 'year month day'.
 
-CalendarDate class >> year: y month: m day: d
-  self _checkYear: y month: m day: d.
-  ^ self __checkConstructed: (self basicNew _setYear: y month: m day: d)
-      selector: #year:month:day:.
+"The generated constructor is year:month:day:."
+CalendarDate >> initialize
+  CalendarDate _checkYear: year month: month day: day.
 
 "The date of day number anInteger (1 is 0001-01-01); Python's
  date.fromordinal."
@@ -260,13 +265,6 @@ CalendarDate class >> fromOrdinal: anInteger
   month := 12.
   [(self _daysBeforeMonth: month year: year) > n] whileTrue: [month := month - 1].
   ^ self year: year month: month day: n - (self _daysBeforeMonth: month year: year) + 1.
-
-CalendarDate >> _setYear: y month: m day: d
-  year isNil ifFalse: [^ Error signal: 'CalendarDate is immutable: ' , self printString].
-  year := y.
-  month := m.
-  day := d.
-  ^ self.
 
 CalendarDate >> year
   ^ year.
@@ -304,25 +302,19 @@ CalendarDate >> printOn: aStream
 "A wall-clock time with fold and an optional zone: nil (naive), a
  ZoneOffset, or a ZoneName (Python's time with a ZoneInfo, which has no
  offset because a time has no date)."
-_CalendarValue subclass: #TimeOfDay
+_CalendarValue valueSubclass: #TimeOfDay
   instanceVariableNames: 'hour minute second microsecond fold zone'.
 
-TimeOfDay class >> hour: h minute: mi second: s microsecond: us fold: f zone: z
-  self _checkHour: h minute: mi second: s microsecond: us fold: f.
-  ((z isNil or: [z isKindOf: ZoneOffset]) or: [z isKindOf: ZoneName]) ifFalse: [
+"The generated constructor is hour:minute:second:microsecond:fold:zone:."
+TimeOfDay >> initialize
+  TimeOfDay _checkHour: hour minute: minute second: second microsecond: microsecond fold: fold.
+  ((zone isNil or: [zone isKindOf: ZoneOffset]) or: [zone isKindOf: ZoneName]) ifFalse: [
     ^ Error signal: 'TimeOfDay: the zone must be nil, a ZoneOffset or a ZoneName, not '
-      , z printString ].
-  ^ self __checkConstructed: (self basicNew _setHour: h minute: mi second: s microsecond: us fold: f zone: z)
-      selector: #hour:minute:second:microsecond:fold:zone:.
+      , zone printString ].
 
 "A naive time, microsecond 0, fold 0."
 TimeOfDay class >> hour: h minute: mi second: s
   ^ self hour: h minute: mi second: s microsecond: 0 fold: 0 zone: nil.
-
-TimeOfDay >> _setHour: h minute: mi second: s microsecond: us fold: f zone: z
-  hour isNil ifFalse: [^ Error signal: 'TimeOfDay is immutable: ' , self printString].
-  hour := h. minute := mi. second := s. microsecond := us. fold := f. zone := z.
-  ^ self.
 
 TimeOfDay >> hour
   ^ hour.
@@ -384,9 +376,25 @@ TimeOfDay >> printOn: aStream
 
 "A date and a time: naive (zone nil), at a fixed offset (a ZoneOffset; the
  fields are the wall clock), or the instant form (a ZoneName; the fields are
- the UTC instant and fold is 0)."
-_CalendarValue subclass: #DateTime
-  instanceVariableNames: 'year month day hour minute second microsecond fold zone local'.
+ the UTC instant and fold is 0). The zone is the first field, so that the
+ generated constructor, zone:year:month:day:hour:minute:second:microsecond:fold:,
+ which builds the value from its stored fields, is not the wall-clock
+ constructor below."
+_CalendarValue valueSubclass: #DateTime
+  instanceVariableNames: 'zone year month day hour minute second microsecond fold'
+  derivedNames: 'local'.
+
+"Checks the stored fields and derives local, their microseconds since
+ 0001-01-01T00:00. A ZoneName is accepted here: the fields are then the UTC
+ instant (utcFields:zoneName: and utcOrdinalMicroseconds:zone: give fold 0)."
+DateTime >> initialize
+  DateTime _checkYear: year month: month day: day.
+  DateTime _checkHour: hour minute: minute second: second microsecond: microsecond fold: fold.
+  ((zone isNil or: [zone isKindOf: ZoneOffset]) or: [zone isKindOf: ZoneName]) ifFalse: [
+    ^ Error signal: 'DateTime: the zone must be nil, a ZoneOffset or a ZoneName, not '
+      , zone printString ].
+  local := ((CalendarDate _ordinalYear: year month: month day: day) - 1) * 86400000000
+    + ((((hour * 60) + minute) * 60 + second) * 1000000 + microsecond).
 
 "A naive (zone nil) or fixed-offset (a ZoneOffset) value from its wall
  clock. A ZoneName signals TimeZoneUnavailable: without a time-zone database
@@ -401,9 +409,7 @@ DateTime class >> year: y month: m day: d hour: h minute: mi second: s microseco
   (z isNil or: [z isKindOf: ZoneOffset]) ifFalse: [
     ^ Error signal: 'DateTime: the zone must be nil, a ZoneOffset or a ZoneName, not '
       , z printString ].
-  ^ self __checkConstructed: (self basicNew _setYear: y month: m day: d hour: h minute: mi second: s
-      microsecond: us fold: f zone: z)
-      selector: #year:month:day:hour:minute:second:microsecond:fold:zone:.
+  ^ self zone: z year: y month: m day: d hour: h minute: mi second: s microsecond: us fold: f.
 
 "The instant form: anArray holds the UTC instant as year, month, day, hour,
  minute, second, microsecond; fold is 0 and the zone is aZoneName."
@@ -417,11 +423,10 @@ DateTime class >> utcFields: anArray zoneName: aZoneName
   self _checkYear: (anArray at: 1) month: (anArray at: 2) day: (anArray at: 3).
   self _checkHour: (anArray at: 4) minute: (anArray at: 5) second: (anArray at: 6)
     microsecond: (anArray at: 7) fold: 0.
-  ^ self __checkConstructed: (self basicNew
-      _setYear: (anArray at: 1) month: (anArray at: 2) day: (anArray at: 3)
+  ^ self zone: aZoneName
+      year: (anArray at: 1) month: (anArray at: 2) day: (anArray at: 3)
       hour: (anArray at: 4) minute: (anArray at: 5) second: (anArray at: 6)
-      microsecond: (anArray at: 7) fold: 0 zone: aZoneName)
-      selector: #utcFields:zoneName:.
+      microsecond: (anArray at: 7) fold: 0.
 
 "The value of the UTC instant anInteger (microseconds since 0001-01-01T00:00)
  at a fixed offset; with a ZoneName, the instant form. Its wall clock must
@@ -461,12 +466,11 @@ DateTime class >> _fromLocal: anInteger zone: aZone
   days := anInteger // 86400000000.
   rest := anInteger \\ 86400000000.
   date := CalendarDate fromOrdinal: days + 1.
-  ^ self __checkConstructed: (self basicNew
-      _setYear: date year month: date month day: date day
+  ^ self zone: aZone
+      year: date year month: date month day: date day
       hour: rest // 3600000000 minute: rest // 60000000 \\ 60
       second: rest // 1000000 \\ 60 microsecond: rest \\ 1000000
-      fold: 0 zone: aZone)
-      selector: #_fromLocal:zone:.
+      fold: 0.
 
 DateTime class >> _fieldsText: anArray
   ^ String streamContents: [:w |
@@ -475,15 +479,6 @@ DateTime class >> _fieldsText: anArray
       nextPutAll: ((anArray at: 3) printPaddedWith: $0 to: 2); nextPut: $ .
     self _printHour: (anArray at: 4) minute: (anArray at: 5) second: (anArray at: 6)
       microsecond: (anArray at: 7) on: w].
-
-DateTime >> _setYear: y month: m day: d hour: h minute: mi second: s microsecond: us fold: f zone: z
-  local isNil ifFalse: [^ Error signal: 'DateTime is immutable: ' , self printString].
-  year := y. month := m. day := d.
-  hour := h. minute := mi. second := s. microsecond := us.
-  fold := f. zone := z.
-  local := ((CalendarDate _ordinalYear: y month: m day: d) - 1) * 86400000000
-    + ((((h * 60) + mi) * 60 + s) * 1000000 + us).
-  ^ self.
 
 DateTime >> year
   ^ year.
@@ -583,31 +578,33 @@ DateTime >> printOn: aStream
 
 "A signed duration in microseconds, kept as Python's timedelta keeps it:
  days (|days| <= 999999999), 0 <= seconds < 86400, 0 <= microseconds < 10^6."
-_CalendarValue subclass: #TimeSpan instanceVariableNames: 'days seconds microseconds total'.
+_CalendarValue valueSubclass: #TimeSpan
+  instanceVariableNames: 'days seconds microseconds'
+  derivedNames: 'total'.
 
-"Normalised exactly as timedelta(days=d, seconds=s, microseconds=us), for
- Integer arguments."
-TimeSpan class >> days: d seconds: s microseconds: us
-  (d isInteger and: [s isInteger and: [us isInteger]]) ifFalse: [
+"The generated constructor, days:seconds:microseconds:, normalises its Integer
+ arguments exactly as timedelta(days=d, seconds=s, microseconds=us) does,
+ before birth: the value's fields are the normalised ones, and total is the
+ signed duration in microseconds."
+TimeSpan >> initialize
+  | n d rest |
+  (days isInteger and: [seconds isInteger and: [microseconds isInteger]]) ifFalse: [
     ^ Error signal: 'TimeSpan: days, seconds and microseconds must be Integers, not '
-      , { d. s. us } printString ].
-  ^ self microseconds: (d * 86400000000) + (s * 1000000) + us.
-
-TimeSpan class >> microseconds: anInteger
-  | d rest |
-  anInteger isInteger ifFalse: [
-    ^ Error signal: 'TimeSpan: microseconds must be an Integer, not ' , anInteger printString ].
-  d := anInteger // 86400000000.
+      , { days. seconds. microseconds } printString ].
+  n := (days * 86400000000) + (seconds * 1000000) + microseconds.
+  d := n // 86400000000.
   d abs <= 999999999 ifFalse: [
     ^ Error signal: 'TimeSpan: |days| must be at most 999999999, not ' , d printString ].
-  rest := anInteger \\ 86400000000.
-  ^ self __checkConstructed: (self basicNew _setDays: d seconds: rest // 1000000 microseconds: rest \\ 1000000 total: anInteger)
-      selector: #microseconds:.
+  rest := n \\ 86400000000.
+  days := d.
+  seconds := rest // 1000000.
+  microseconds := rest \\ 1000000.
+  total := n.
 
-TimeSpan >> _setDays: d seconds: s microseconds: us total: n
-  total isNil ifFalse: [^ Error signal: 'TimeSpan is immutable: ' , self printString].
-  days := d. seconds := s. microseconds := us. total := n.
-  ^ self.
+TimeSpan class >> microseconds: anInteger
+  anInteger isInteger ifFalse: [
+    ^ Error signal: 'TimeSpan: microseconds must be an Integer, not ' , anInteger printString ].
+  ^ self days: 0 seconds: 0 microseconds: anInteger.
 
 TimeSpan >> days
   ^ days.

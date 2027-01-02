@@ -6,7 +6,8 @@
  offset name, an empty ZoneName key, utcFields: of 6 fields, utcFields: with
  a ZoneOffset, utcOrdinalMicroseconds:zone: with nil, a TimeSpan of -10^9 days, a
  non-Integer TimeSpan field, ordering a TimeSpan against an Integer, and a
- second call of a private initialiser on a live value (immutability)."
+ reflective write into a live value (immutability: ModificationForbidden, an
+ Error, since 0.20.2; a private initialiser refused a second call before)."
 | m n DT T |
 m := Import from: 'calendar'.
 DT := m DateTime. T := m TimeOfDay.
@@ -30,6 +31,6 @@ n := 0.
   [m TimeSpan days: -1000000000 seconds: 0 microseconds: 0].
   [m TimeSpan days: 0 seconds: 1.5 microseconds: 0].
   [(m TimeSpan microseconds: 1) < 2].
-  [(m CalendarDate year: 2026 month: 11 day: 10) _setYear: 2000 month: 1 day: 1] }
+  [(m CalendarDate year: 2026 month: 11 day: 10) instVarNamed: 'year' put: 2000] }
   do: [:blk | blk on: Error do: [:e | n := n + 1]].
 n printString , ' refused'.

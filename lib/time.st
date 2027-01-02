@@ -48,20 +48,15 @@ Time class >> millisecondsToRun: aBlock
 "=== Timestamp =============================================================="
 
 "Timestamp wraps a single instant as an integer count of epoch milliseconds.
- It is immutable: arithmetic answers fresh Timestamp / Duration objects."
-Object subclass: #Timestamp
+ It is a value class (LANGUAGE.md 4.14, STATUS S65): born complete from its
+ generated constructor millis:, never written after birth; arithmetic
+ answers fresh Timestamp / Duration values."
+Object valueSubclass: #Timestamp
   instanceVariableNames: 'millis'.
 
 "Class-side constructor: a Timestamp at the given epoch-millisecond count."
 Timestamp class >> fromMilliseconds: anInteger
-  | t |
-  t := self new.
-  t setMillis: anInteger.
-  ^ t.
-
-"Private initialiser used by the constructor."
-Timestamp >> setMillis: anInteger
-  millis := anInteger.
+  ^ self millis: anInteger.
 
 "The instant as epoch milliseconds — the raw integer."
 Timestamp >> asMilliseconds
@@ -102,17 +97,16 @@ Timestamp >> + aDuration
 
 "=== Duration ==============================================================="
 
-"Duration wraps a span of time as an integer count of milliseconds. It is
- immutable; arithmetic answers fresh Duration objects."
-Object subclass: #Duration
+"Duration wraps a span of time as an integer count of milliseconds. It is a
+ value class (LANGUAGE.md 4.14, STATUS S65): born complete from its generated
+ constructor millis:, never written after birth; arithmetic answers fresh
+ Duration values."
+Object valueSubclass: #Duration
   instanceVariableNames: 'millis'.
 
 "Class-side constructor: a Duration of the given millisecond span."
 Duration class >> milliseconds: anInteger
-  | d |
-  d := self new.
-  d setMillis: anInteger.
-  ^ d.
+  ^ self millis: anInteger.
 
 "Class-side constructor: a Duration of the given number of seconds."
 Duration class >> seconds: anInteger
@@ -121,10 +115,6 @@ Duration class >> seconds: anInteger
 "Class-side constructor: a Duration of the given number of minutes."
 Duration class >> minutes: anInteger
   ^ self milliseconds: anInteger * 60000.
-
-"Private initialiser used by the constructors."
-Duration >> setMillis: anInteger
-  millis := anInteger.
 
 "The span as a millisecond count — the raw integer."
 Duration >> asMilliseconds

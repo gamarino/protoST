@@ -46,30 +46,56 @@ COMPARISON
   across Integer, Fraction and Float. sameRepresentationAs: compares the
   representation instead: kind, sign, coefficient (or payload) and exponent.
 
-The value is immutable: the only initialiser is private (_setSign:...),
-used by the class-side constructors, and refuses a second call."
+IMMUTABILITY
+  Decimal is a value class (LANGUAGE.md 4.14, STATUS S65): a Decimal is born
+  complete from its generated constructor,
+  sign:coefficient:exponent:kind:, which every other constructor and the
+  parser call, and its pre-birth initialize checks the fields. Nothing writes
+  a Decimal after birth: a reflective write (instVarAt:put:,
+  instVarNamed:put:) signals ModificationForbidden, copy and shallowCopy
+  answer the receiver, and basicNew and new are refused. A subclass is
+  declared with valueSubclass:."
 
-Object subclass: #Decimal
+Object valueSubclass: #Decimal
   instanceVariableNames: 'sign coefficient exponent kind'.
+
+"The fields of every birth, whichever constructor or update made it: sign 0
+ or 1; kind #finite, #infinite, #nan or #snan; a finite value's coefficient
+ a non-negative Integer and its exponent an Integer; an infinity's
+ coefficient and exponent 0; a NaN's payload (its coefficient) a
+ non-negative Integer and its exponent 0."
+Decimal >> initialize
+  Decimal _checkSign: sign.
+  kind == #finite ifTrue: [
+    (coefficient isInteger and: [coefficient >= 0]) ifFalse: [
+      ^ Error signal: 'Decimal: the coefficient must be a non-negative Integer, not '
+        , coefficient printString ].
+    exponent isInteger ifFalse: [
+      ^ Error signal: 'Decimal: the exponent must be an Integer, not ' , exponent printString ].
+    ^ nil].
+  kind == #infinite ifTrue: [
+    (coefficient = 0 and: [exponent = 0]) ifFalse: [
+      ^ Error signal: 'Decimal: an infinity has coefficient 0 and exponent 0, not '
+        , coefficient printString , ' and ' , exponent printString ].
+    ^ nil].
+  (kind == #nan or: [kind == #snan]) ifFalse: [
+    ^ Error signal: 'Decimal: the kind must be #finite, #infinite, #nan or #snan, not '
+      , kind printString ].
+  (coefficient isInteger and: [coefficient >= 0]) ifFalse: [
+    ^ Error signal: 'Decimal: a NaN payload must be a non-negative Integer, not '
+      , coefficient printString ].
+  exponent = 0 ifFalse: [
+    ^ Error signal: 'Decimal: a NaN has exponent 0, not ' , exponent printString ].
 
 "=== class side: constructors ==============================================="
 
 "A finite decimal: (-1)^sign * coefficient * 10^exponent."
 Decimal class >> sign: aSign coefficient: aCoefficient exponent: anExponent
-  self _checkSign: aSign.
-  (aCoefficient isInteger and: [aCoefficient >= 0]) ifFalse: [
-    ^ Error signal: 'Decimal: the coefficient must be a non-negative Integer, not '
-      , aCoefficient printString ].
-  anExponent isInteger ifFalse: [
-    ^ Error signal: 'Decimal: the exponent must be an Integer, not ' , anExponent printString ].
-  ^ self __checkConstructed: (self basicNew _setSign: aSign coefficient: aCoefficient exponent: anExponent kind: #finite)
-      selector: #sign:coefficient:exponent:.
+  ^ self sign: aSign coefficient: aCoefficient exponent: anExponent kind: #finite.
 
 "Infinity (sign 0) or -Infinity (sign 1)."
 Decimal class >> infinity: aSign
-  self _checkSign: aSign.
-  ^ self __checkConstructed: (self basicNew _setSign: aSign coefficient: 0 exponent: 0 kind: #infinite)
-      selector: #infinity:.
+  ^ self sign: aSign coefficient: 0 exponent: 0 kind: #infinite.
 
 "A NaN with a non-negative Integer payload; signaling when aBoolean is true."
 Decimal class >> nan: aPayload signaling: aBoolean sign: aSign
@@ -79,10 +105,8 @@ Decimal class >> nan: aPayload signaling: aBoolean sign: aSign
       , aPayload printString ].
   (aBoolean == true or: [aBoolean == false]) ifFalse: [
     ^ Error signal: 'Decimal: signaling: must be a Boolean, not ' , aBoolean printString ].
-  ^ self __checkConstructed: (self basicNew
-      _setSign: aSign coefficient: aPayload exponent: 0
-      kind: (aBoolean ifTrue: [#snan] ifFalse: [#nan]))
-      selector: #nan:signaling:sign:.
+  ^ self sign: aSign coefficient: aPayload exponent: 0
+      kind: (aBoolean ifTrue: [#snan] ifFalse: [#nan]).
 
 Decimal class >> _checkSign: aSign
   (aSign == 0 or: [aSign == 1]) ifFalse: [
@@ -160,17 +184,6 @@ Decimal class >> _isDigit: aCode
 
 Decimal class >> _invalid: aString
   ^ Error signal: 'Decimal fromString: not a decimal string: ' , aString printString.
-
-"=== private initialiser ===================================================="
-
-Decimal >> _setSign: aSign coefficient: aCoefficient exponent: anExponent kind: aKind
-  "Runs once, on a fresh instance: a live Decimal never changes."
-  kind isNil ifFalse: [^ Error signal: 'Decimal is immutable: ' , self printString].
-  sign := aSign.
-  coefficient := aCoefficient.
-  exponent := anExponent.
-  kind := aKind.
-  ^ self.
 
 "=== accessors =============================================================="
 

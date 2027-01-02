@@ -7,9 +7,10 @@
  orderings compare asInteger, and ordering against a non-UUID signals Error.
  Equal UUIDs are one Set element and one Dictionary key. An instance of a
  subclass of UUID equals a UUID of the same value, in both directions, as
- Python's isinstance test makes it."
+ Python's isinstance test makes it. UUID is a value class since 0.20.2
+ (STATUS S65), so the subclass is declared with valueSubclass:."
 Import from: 'uuid'.
-UUID subclass: #TaggedUUID.
+UUID valueSubclass: #TaggedUUID.
 | m U a b low high set dict bad |
 m := Import from: 'uuid'.
 U := m UUID.

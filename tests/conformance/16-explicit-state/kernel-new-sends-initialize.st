@@ -1,9 +1,11 @@
-"EXPECT: #(1 1 1 1 #(1 2 3) true #() true)"
+"EXPECT: #(1 1 1 #(1 2 3) true #() true)"
 "Task 6 ruling: the class-side new of SortedCollection, Random, WriteStream
  and UUID sends initialize, as Object class>>new does, before the
  end-of-construction check. A user subclass whose initialize sets its
  constant can then be made with new; before, new skipped initialize and
- signalled M13 for the constant. The kernel classes still work as before."
+ signalled M13 for the constant. The kernel classes still work as before.
+ UUID is a value class since 0.20.2 (STATUS S65): it has no subclass with a
+ constant any more, and its new still answers a fresh UUID."
 | m |
 m := Import from: 'uuid'.
 SortedCollection subclass: #S2 instanceVariableNames: '' constantNames: 'k'.
@@ -24,22 +26,11 @@ W2 >> initialize
 W2 >> k
   ^ k
 
-UUID yourself subclass: #U2
-  instanceVariableNames: ''
-  constantNames: 'k'
-  writeOnceNames: ''
-  atomicNames: ''.
-U2 >> initialize
-  k := 1
-U2 >> k
-  ^ k
-
 | s |
 s := [S2 new] on: Error do: [:e | e messageText].
 {s k.
  ([R2 new] on: Error do: [:e | e messageText]) k.
  ([W2 new] on: Error do: [:e | e messageText]) k.
- ([U2 new] on: Error do: [:e | e messageText]) k.
  (s add: 3; add: 1; add: 2; yourself) asArray.
  (Random new next between: 0 and: 1).
  WriteStream new contents.

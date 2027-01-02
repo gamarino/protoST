@@ -1780,7 +1780,8 @@ change answers a new value. This section covers the declaration and its
 checks (§4.14.1), the generated constructor and readers (§4.14.2), birth
 through `initialize` (§4.14.3), the compile-time rules (§4.14.4), updates
 (§4.14.5), equality and copying (§4.14.6), the run-time refusals and
-reflection (§4.14.7) and values shared between actors (§4.14.8). Its
+reflection (§4.14.7), values shared between actors (§4.14.8) and the
+library's value types (§4.14.9). Its
 collection counterparts, `ValueSequence`, `ValueMap` and `ValueSet`, are in
 §9.11; a value in an atomic variable is the pattern of §10.9. Tutorial
 [chapter 11](tutorial/11-advanced-object-model.md#115-values-versions-and-retries)
@@ -2288,6 +2289,65 @@ on another, with a heap limit low enough that the collector runs during the
 exchange: 2 collections, measured with `PROTOCORE_HEAP_TRACE=1`) check this,
 and run under ThreadSanitizer with no report (§9.11 has the value-collection
 counterparts).
+
+#### 4.14.9 The library's value types
+
+*(0.20.2, STATUS S65, D82.)* The standard library's values are value
+classes: `Decimal` (§12.13), the calendar values `CalendarDate`,
+`TimeOfDay`, `DateTime`, `TimeSpan`, `ZoneOffset` and `ZoneName` (§12.14),
+`UUID` (§12.16), and the `Timestamp` and `Duration` of the `time` module.
+Each is born complete from its generated constructor, which every other
+constructor, parser and arithmetic result calls, and its pre-birth
+`initialize` checks the fields, so a generated update such as `withDay:` is
+checked as a construction is. Everything in §4.14.6 and §4.14.7 holds for
+them: a reflective write (`instVarAt:put:`, `instVarNamed:put:`, by
+`perform:` too) signals `ModificationForbidden` and writes nothing, `copy`
+and `shallowCopy` answer the receiver, `deepCopy` answers an equal new
+value, and `basicNew` and `new` (on a class with fields) are refused (V5).
+A value held in shared state, such as the constant of a check that other
+threads run, can therefore not be changed under them. The classes keep
+their own `=`, `hash`, `printString` and comparisons.
+
+| Class | Generated constructor | Derived fields |
+|---|---|---|
+| `Decimal` | `sign:coefficient:exponent:kind:` (`kind` is `#finite`, `#infinite`, `#nan` or `#snan`) | |
+| `UUID` | `bytes:` (16 bytes) | `integer` (`asInteger`) |
+| `CalendarDate` | `year:month:day:` | |
+| `TimeOfDay` | `hour:minute:second:microsecond:fold:zone:` | |
+| `DateTime` | `zone:year:month:day:hour:minute:second:microsecond:fold:`: the stored fields, a wall clock for `nil` or a `ZoneOffset`, the UTC instant for a `ZoneName` | `local` (`localOrdinalMicroseconds`) |
+| `TimeSpan` | `days:seconds:microseconds:`, normalised before birth as Python's `timedelta` | `total` (`totalMicroseconds`) |
+| `ZoneOffset` | `microseconds:name:` | |
+| `ZoneName` | `key:` | |
+| `Timestamp`, `Duration` (`time`) | `millis:` | |
+
+The documented constructors are unchanged; most of them are the generated
+constructor itself. `DateTime`'s takes the zone first, so that the
+wall-clock constructor `year:month:day:hour:minute:second:microsecond:fold:zone:`
+keeps refusing a `ZoneName` with `TimeZoneUnavailable`.
+
+A program's subclass of one of them is a value class too (§4.14.1): it is
+declared with `valueSubclass:`, and `subclass:` is refused (V3). A value
+subclass without fields of its own is made by the library's constructors
+and parsers; one with fields is made by its own generated constructor, and
+the library's constructors, which reach the superclass's, signal V6.
+
+<!-- snippet-group: library-values -->
+```smalltalk
+Import from: 'decimal'.
+Import from: 'calendar'.
+| limit d |
+limit := Decimal fromString: '500.5'.
+[limit instVarNamed: 'coefficient' put: 50000]
+  on: ModificationForbidden do: [:e | e messageText].   "=> 'Decimal is a value class: its field ''coefficient'' is fixed at birth; nothing was written'"
+limit printString.                                      "=> '500.5'"
+limit copy == limit.                                    "=> true"
+d := CalendarDate year: 2026 month: 1 day: 31.
+(d withDay: 30) printString.                            "=> '2026-01-30'"
+[d withMonth: 2] on: Error do: [:e | e messageText].    "=> 'CalendarDate: day must be an Integer in 1..28, not 31'"
+[Decimal subclass: #Money] on: Error do: [:e | e messageText].   "=> 'Decimal is a value class: subclass it with valueSubclass:'"
+Decimal valueSubclass: #Money.
+(Money fromString: '1.5') class.                         "=> Money"
+```
 
 ---
 
@@ -5216,7 +5276,9 @@ ProtoBase's `@dec` (format-spec "Decimal text"). It is written in protoST over
 A `Decimal` is a value **without arithmetic** (STATUS D49): it parses,
 prints, compares and converts to an exact fraction. There is no context, no
 precision and no rounding, so nothing is lost: `1.20` keeps its trailing
-zero, `-0` its sign.
+zero, `-0` its sign. `Decimal` is a value class (§4.14.9, since 0.20.2): a
+`Decimal` is born complete, and a reflective write into it signals
+`ModificationForbidden`.
 
 | Message | Meaning |
 |---------|---------|
@@ -5397,8 +5459,9 @@ Import from: 'calendar'.
 ```
 
 Every out-of-range field, wrong type or wrong zone signals `Error` naming the
-value. Each value is immutable: its one private initialiser, used by the
-class-side constructors, refuses a second call.
+value. Each class is a value class (§4.14.9, since 0.20.2): a value is born
+complete from its generated constructor, which checks its fields before
+birth, and a reflective write into it signals `ModificationForbidden`.
 
 ### 12.15 Clocks: `Time`
 
@@ -5439,8 +5502,9 @@ written in protoST over `ByteArray` (`lib/uuid.st`).
 | `=`, `hash` | equal bytes, with any `UUID`, an instance of a subclass included (as Python's `isinstance`); never `=` to a non-UUID (its own `bytes`, `hex` or `asInteger` included). `hash` is `asInteger hash`, so it equals Python's `hash(uuid)` |
 | `<`, `<=`, `>`, `>=` | compare `asInteger`; against a non-UUID they signal `Error` |
 
-A `UUID` is immutable: its one private initialiser, used by the class-side
-constructors, refuses a second call, and its bytes are a `ByteArray`.
+`UUID` is a value class (§4.14.9, since 0.20.2): a `UUID` is born complete
+from its generated constructor `bytes:`, a reflective write into it signals
+`ModificationForbidden`, and its bytes are a `ByteArray`, itself immutable.
 
 ```smalltalk
 Import from: 'uuid'.

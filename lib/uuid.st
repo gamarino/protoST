@@ -35,12 +35,26 @@ COMPARISON
   hash(uuid), which is hash(uuid.int). <, <=, >, >= order by asInteger (the
   unsigned big-endian value); ordering against a non-UUID signals Error.
 
-The value is immutable: its bytes are a ByteArray, itself immutable, and the
-only initialiser is private (_setBytes:), used by the class-side constructors,
-and refuses a second call."
+IMMUTABILITY
+  UUID is a value class (LANGUAGE.md 4.14, STATUS S65): a UUID is born
+  complete from its generated constructor, bytes:, which fromBytes:,
+  fromString: and new call; its pre-birth initialize checks the bytes and
+  derives the integer. Its bytes are a ByteArray, itself immutable. Nothing
+  writes a UUID after birth: a reflective write (instVarAt:put:,
+  instVarNamed:put:) signals ModificationForbidden, copy and shallowCopy
+  answer the receiver, and basicNew is refused. A subclass is declared with
+  valueSubclass:."
 
-Object subclass: #UUID
-  instanceVariableNames: 'bytes value'.
+Object valueSubclass: #UUID
+  instanceVariableNames: 'bytes'
+  derivedNames: 'integer'.
+
+"Checks the 16 bytes and derives their unsigned big-endian value."
+UUID >> initialize
+  ((bytes isKindOf: ByteArray) and: [bytes size = 16]) ifFalse: [
+    ^ Error signal: 'UUID bytes: a ByteArray of 16 bytes was expected, not '
+      , bytes printString].
+  integer := bytes inject: 0 into: [:acc :each | acc * 256 + each].
 
 "=== class side: constructors ==============================================="
 
@@ -49,7 +63,7 @@ UUID class >> fromBytes: aByteArray
   ((aByteArray isKindOf: ByteArray) and: [aByteArray size = 16]) ifFalse: [
     ^ Error signal: 'UUID fromBytes: a ByteArray of 16 bytes was expected, not '
       , aByteArray printString].
-  ^ self __checkConstructed: (self basicNew _setBytes: aByteArray) selector: #fromBytes:.
+  ^ self bytes: aByteArray.
 
 "The UUID of 32 hexadecimal digits or of the 36-character form, in either case."
 UUID class >> fromString: aString
@@ -65,17 +79,17 @@ UUID class >> fromString: aString
         , (aString copyFrom: 15 to: 18) , (aString copyFrom: 20 to: 23)
         , (aString copyFrom: 25 to: 36)].
   1 to: 32 do: [:i | (self _isHexDigit: (digits at: i) asInteger) ifFalse: [^ self _invalid: aString]].
-  ^ self __checkConstructed: (self basicNew _setBytes: (ByteArray fromHex: digits)) selector: #fromString:.
+  ^ self bytes: (ByteArray fromHex: digits).
 
 "A new version-4 UUID from the operating system's secure random bytes."
 UUID class >> new
   | random |
   random := ByteArray randomBytes: 16.
-  ^ self __checkedNew: (self basicNew _setBytes: (random
+  ^ self bytes: (random
       copyReplaceFrom: 7 to: 9
       with: { ((random at: 7) bitAnd: 16r0F) bitOr: 16r40.
               random at: 8.
-              ((random at: 9) bitAnd: 16r3F) bitOr: 16r80 })).
+              ((random at: 9) bitAnd: 16r3F) bitOr: 16r80 }).
 
 UUID class >> _isHexDigit: aCode
   ^ (aCode between: 48 and: 57) or: [(aCode between: 65 and: 70) or: [aCode between: 97 and: 102]].
@@ -83,15 +97,6 @@ UUID class >> _isHexDigit: aCode
 UUID class >> _invalid: aString
   ^ Error signal: 'UUID fromString: not 32 hexadecimal digits nor the 36-character form: '
     , aString printString.
-
-"=== private initialiser ===================================================="
-
-UUID >> _setBytes: aByteArray
-  "Runs once, on a fresh instance: a live UUID never changes."
-  bytes isNil ifFalse: [^ Error signal: 'UUID is immutable: ' , self printString].
-  bytes := aByteArray.
-  value := aByteArray inject: 0 into: [:acc :each | acc * 256 + each].
-  ^ self.
 
 "=== accessors =============================================================="
 
@@ -101,7 +106,7 @@ UUID >> bytes
 
 "The unsigned big-endian value, 0 to 2^128 - 1 (Python's uuid.int)."
 UUID >> asInteger
-  ^ value.
+  ^ integer.
 
 "The 32 lowercase hexadecimal digits (Python's uuid.hex)."
 UUID >> hex
@@ -123,22 +128,22 @@ UUID >> printOn: aStream
 "=== comparison ============================================================="
 
 UUID >> = other
-  ^ (other isKindOf: UUID) and: [value = other asInteger].
+  ^ (other isKindOf: UUID) and: [integer = other asInteger].
 
 UUID >> hash
-  ^ value hash.
+  ^ integer hash.
 
 UUID >> < other
-  ^ value < (self _orderKey: other).
+  ^ integer < (self _orderKey: other).
 
 UUID >> <= other
-  ^ value <= (self _orderKey: other).
+  ^ integer <= (self _orderKey: other).
 
 UUID >> > other
-  ^ value > (self _orderKey: other).
+  ^ integer > (self _orderKey: other).
 
 UUID >> >= other
-  ^ value >= (self _orderKey: other).
+  ^ integer >= (self _orderKey: other).
 
 UUID >> _orderKey: other
   (other isKindOf: UUID) ifFalse: [
