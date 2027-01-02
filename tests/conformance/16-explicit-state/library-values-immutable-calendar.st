@@ -1,4 +1,4 @@
-"EXPECT: #(#('CalendarDate' true true true true true true true) #('CalendarDate' true true true true true true true) #('TimeOfDay' true true true true true true true) #('TimeOfDay' true true true true true true true) #('DateTime' true true true true true true true) #('DateTime' true true true true true true true) #('DateTime' true true true true true true true) #('DateTime' true true true true true true true) #('TimeSpan' true true true true true true true) #('TimeSpan' true true true true true true true) #('ZoneOffset' true true true true true true true) #('ZoneOffset' true true true true true true true) #('ZoneName' true true true true true true true) 'CalendarDate is a value class: make one with year:month:day:' 'TimeSpan is a value class: make one with days:seconds:microseconds:')"
+"EXPECT: #(#('CalendarDate' true true true true true true true true) #('CalendarDate' true true true true true true true true) #('TimeOfDay' true true true true true true true true) #('TimeOfDay' true true true true true true true true) #('DateTime' true true true true true true true true) #('DateTime' true true true true true true true true) #('DateTime' true true true true true true true true) #('DateTime' true true true true true true true true) #('TimeSpan' true true true true true true true true) #('TimeSpan' true true true true true true true true) #('ZoneOffset' true true true true true true true true) #('ZoneOffset' true true true true true true true true) #('ZoneName' true true true true true true true true) 'CalendarDate is a value class: make one with year:month:day:' 'TimeSpan is a value class: make one with days:seconds:microseconds:')"
 "0.20.2 (STATUS S65, finding R3-1): the calendar values (CalendarDate,
  TimeOfDay, DateTime, TimeSpan, ZoneOffset, ZoneName) are born immutable.
  Every constructor, the calendar arithmetic and nowUTC answer a value; a
@@ -17,6 +17,7 @@ probe := [:v | | before |
     refused value: [v instVarAt: 1 put: 1].
     refused value: [v instVarNamed: (v class allInstVarNames last) put: 1].
     refused value: [v perform: #instVarAt:put: with: 1 with: 2].
+    v copy == v and: [v shallowCopy == v].
     refused value: [v shallowCopy instVarAt: 1 put: 3].
     refused value: [v deepCopy instVarAt: 1 put: 3].
     v deepCopy = v and: [v deepCopy ~~ v and: [v printString = before]] } ].

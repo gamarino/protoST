@@ -1,4 +1,4 @@
-"EXPECT: #(#('UUID' true true true true true true true true true) #('UUID' true true true true true true true true true) #('UUID' true true true true true true true true true) 'UUID is a value class: make one with bytes:' true)"
+"EXPECT: #(#('UUID' true true true true true true true true true true) #('UUID' true true true true true true true true true true) #('UUID' true true true true true true true true true true) 'UUID is a value class: make one with bytes:' true)"
 "0.20.2 (STATUS S65, finding R3-1): a UUID is born immutable. fromString:,
  fromBytes: and new answer a value; a reflective write by every route
  (instVarAt:put:, instVarNamed:put:, perform:, the answer of shallowCopy and
@@ -18,6 +18,7 @@ probe := [:v | | before |
     refused value: [v instVarAt: 2 put: 0].
     refused value: [v instVarNamed: 'bytes' put: (ByteArray new: 16)].
     refused value: [v perform: #instVarAt:put: with: 1 with: nil].
+    v copy == v and: [v shallowCopy == v].
     refused value: [v shallowCopy instVarAt: 1 put: nil].
     refused value: [v deepCopy instVarAt: 1 put: nil].
     v deepCopy = v and: [v deepCopy ~~ v].

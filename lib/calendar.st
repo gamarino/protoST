@@ -69,7 +69,16 @@ IMMUTABILITY
   builds the value from its stored fields: a wall clock for a naive or
   fixed-offset zone, the UTC instant for a ZoneName. The wall-clock
   constructor year:month:day:hour:minute:second:microsecond:fold:zone: keeps
-  refusing a ZoneName (TimeZoneUnavailable)."
+  refusing a ZoneName (TimeZoneUnavailable).
+
+  A generated update replaces a stored field and converts nothing. On a
+  DateTime, withHour: of the instant form sets the UTC hour, and withZone:
+  keeps the fields as they are: the wall clock 12:00 at -03:00 withZone: a
+  ZoneName is the instant 12:00Z in that zone (another instant), and the
+  instant form withZone: nil is a naive value with the UTC fields. To move
+  an instant to another zone, build it from the instant
+  (utcOrdinalMicroseconds:zone:); to state a wall clock, use the wall-clock
+  constructor. TimeOfDay withZone: likewise keeps the wall clock."
 
 Error subclass: #TimeZoneUnavailable.
 
@@ -386,13 +395,17 @@ _CalendarValue valueSubclass: #DateTime
 
 "Checks the stored fields and derives local, their microseconds since
  0001-01-01T00:00. A ZoneName is accepted here: the fields are then the UTC
- instant (utcFields:zoneName: and utcOrdinalMicroseconds:zone: give fold 0)."
+ instant, and fold must be 0, as utcFields:zoneName: and
+ utcOrdinalMicroseconds:zone: give it (an instant has no repeated hour)."
 DateTime >> initialize
   DateTime _checkYear: year month: month day: day.
   DateTime _checkHour: hour minute: minute second: second microsecond: microsecond fold: fold.
   ((zone isNil or: [zone isKindOf: ZoneOffset]) or: [zone isKindOf: ZoneName]) ifFalse: [
     ^ Error signal: 'DateTime: the zone must be nil, a ZoneOffset or a ZoneName, not '
       , zone printString ].
+  ((zone isKindOf: ZoneName) and: [fold ~= 0]) ifTrue: [
+    ^ Error signal: 'DateTime: the instant form (zone ' , zone key
+      , ') has fold 0, not ' , fold printString ].
   local := ((CalendarDate _ordinalYear: year month: month day: day) - 1) * 86400000000
     + ((((hour * 60) + minute) * 60 + second) * 1000000 + microsecond).
 

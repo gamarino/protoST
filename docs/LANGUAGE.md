@@ -2323,7 +2323,20 @@ their own `=`, `hash`, `printString` and comparisons.
 The documented constructors are unchanged; most of them are the generated
 constructor itself. `DateTime`'s takes the zone first, so that the
 wall-clock constructor `year:month:day:hour:minute:second:microsecond:fold:zone:`
-keeps refusing a `ZoneName` with `TimeZoneUnavailable`.
+keeps refusing a `ZoneName` with `TimeZoneUnavailable`. An instant form (a
+`ZoneName` zone) has fold 0, whichever route builds it. The `time` module's
+`millis:` takes an Integer.
+
+**A generated update replaces a stored field and converts nothing.** On a
+`DateTime` the stored fields are the wall clock, or the UTC instant in the
+instant form, so `withHour:` of an instant form sets the UTC hour, and
+`withZone:` keeps the fields as they are: 12:00 at -03:00 `withZone:` a
+`ZoneName` is the instant 12:00Z in that zone, another instant, and the
+instant form `withZone: nil` is a naive value holding the UTC fields. To move
+an instant to another zone, build it from the instant
+(`utcOrdinalMicroseconds:zone:`); to state a wall clock, use the wall-clock
+constructor. `TimeOfDay withZone:` likewise keeps the wall clock, and
+`TimeSpan`'s updates are normalised as a construction is.
 
 A program's subclass of one of them is a value class too (§4.14.1): it is
 declared with `valueSubclass:`, and `subclass:` is refused (V3). A value
@@ -2347,6 +2360,10 @@ d := CalendarDate year: 2026 month: 1 day: 31.
 [Decimal subclass: #Money] on: Error do: [:e | e messageText].   "=> 'Decimal is a value class: subclass it with valueSubclass:'"
 Decimal valueSubclass: #Money.
 (Money fromString: '1.5') class.                         "=> Money"
+| w |
+w := DateTime year: 2026 month: 11 day: 10 hour: 12 minute: 0 second: 0
+  microsecond: 0 fold: 0 zone: (ZoneOffset microseconds: -10800000000).
+(w withZone: (ZoneName key: 'Europe/Paris')) printString.   "=> '2026-11-10 12:00:00Z[Europe/Paris]'"
 ```
 
 ---
@@ -5461,7 +5478,9 @@ Import from: 'calendar'.
 Every out-of-range field, wrong type or wrong zone signals `Error` naming the
 value. Each class is a value class (§4.14.9, since 0.20.2): a value is born
 complete from its generated constructor, which checks its fields before
-birth, and a reflective write into it signals `ModificationForbidden`.
+birth, and a reflective write into it signals `ModificationForbidden`. Its
+generated updates (`withDay:`, `withZone:`, …) replace a stored field and
+convert nothing: `withZone:` of a `DateTime` keeps its fields (§4.14.9).
 
 ### 12.15 Clocks: `Time`
 

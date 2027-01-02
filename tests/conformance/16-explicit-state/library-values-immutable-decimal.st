@@ -1,4 +1,4 @@
-"EXPECT: #(#('Decimal' true true true true true true true true true true) #('Decimal' true true true true true true true true true true) #('Decimal' true true true true true true true true true true) #('Decimal' true true true true true true true true true true) #('Decimal' true true true true true true true true true true) 'Decimal is a value class: make one with sign:coefficient:exponent:kind:' 'Decimal is a value class: make one with sign:coefficient:exponent:kind:')"
+"EXPECT: #(#('Decimal' true true true true true true true true true true true) #('Decimal' true true true true true true true true true true true) #('Decimal' true true true true true true true true true true true) #('Decimal' true true true true true true true true true true true) #('Decimal' true true true true true true true true true true true) 'Decimal is a value class: make one with sign:coefficient:exponent:kind:' 'Decimal is a value class: make one with sign:coefficient:exponent:kind:')"
 "0.20.2 (STATUS S65, finding R3-1): a Decimal is born immutable. Every
  constructor and the parser answer a value; a reflective write by every route
  (instVarAt:put:, instVarNamed:put:, perform: of either, the answer of
@@ -19,6 +19,7 @@ probe := [:v | | before |
     refused value: [v instVarNamed: 'coefficient' put: 5000].
     refused value: [v perform: #instVarAt:put: with: 2 with: 9].
     refused value: [v perform: #instVarNamed:put: with: 'kind' with: #nan].
+    v copy == v and: [v shallowCopy == v].
     refused value: [v shallowCopy instVarAt: 2 put: 9].
     refused value: [v deepCopy instVarAt: 2 put: 9].
     (v deepCopy sameRepresentationAs: v) and: [v deepCopy ~~ v or: [v isNaN]].

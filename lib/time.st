@@ -54,6 +54,11 @@ Time class >> millisecondsToRun: aBlock
 Object valueSubclass: #Timestamp
   instanceVariableNames: 'millis'.
 
+"The generated constructor is millis:; the count is an Integer."
+Timestamp >> initialize
+  millis isInteger ifFalse: [
+    ^ Error signal: 'Timestamp: the milliseconds must be an Integer, not ' , millis printString ].
+
 "Class-side constructor: a Timestamp at the given epoch-millisecond count."
 Timestamp class >> fromMilliseconds: anInteger
   ^ self millis: anInteger.
@@ -103,6 +108,11 @@ Timestamp >> + aDuration
  Duration values."
 Object valueSubclass: #Duration
   instanceVariableNames: 'millis'.
+
+"The generated constructor is millis:; the count is an Integer."
+Duration >> initialize
+  millis isInteger ifFalse: [
+    ^ Error signal: 'Duration: the milliseconds must be an Integer, not ' , millis printString ].
 
 "Class-side constructor: a Duration of the given millisecond span."
 Duration class >> milliseconds: anInteger

@@ -29,6 +29,13 @@ state of the language is tracked in [`docs/STATUS.md`](docs/STATUS.md).
   `local`, `total`, `millis`). Removed: the private initialisers and the
   `time` module's `setMillis:`. `UUID`'s second instance variable is
   `integer` (was `value`) and `DateTime`'s variables start with `zone`.
+  The `time` module's `Timestamp` and `Duration` hash by their count, so
+  `hash` agrees with `=` (it was the identity hash: two equal values were
+  two `Set` elements), and `millis:` refuses a count that is not an Integer
+  (`Duration seconds: 1.5` signals an `Error`). A generated update replaces
+  a stored field and converts nothing: `DateTime withZone:` keeps the
+  fields, so a wall clock `withZone:` a `ZoneName` is read as the UTC
+  instant; an instant form keeps fold 0 (`withFold: 1` is refused).
 
 ## 0.20.1 — 2026-12-31
 
